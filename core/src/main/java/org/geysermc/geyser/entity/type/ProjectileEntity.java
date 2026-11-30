@@ -65,6 +65,8 @@ public class ProjectileEntity extends Entity implements Tickable {
         MoveEntityDeltaPacket moveEntityDeltaPacket = new MoveEntityDeltaPacket();
         moveEntityDeltaPacket.setRuntimeEntityId(geyserId);
 
+        // Since 26.40 the ground state is its own field instead of that flag
+        moveEntityDeltaPacket.setOnGround(isOnGround);
         if (isOnGround) {
             moveEntityDeltaPacket.getFlags().add(MoveEntityDeltaPacket.Flag.ON_GROUND);
         }
@@ -72,6 +74,8 @@ public class ProjectileEntity extends Entity implements Tickable {
 
         if (teleported) {
             moveEntityDeltaPacket.getFlags().add(MoveEntityDeltaPacket.Flag.TELEPORTING);
+            // Since 26.40 the snap is its own field instead of that flag
+            moveEntityDeltaPacket.setForceMove(true);
         }
 
         Vector3f oldBedrockPos = bedrockPosition();
@@ -119,7 +123,7 @@ public class ProjectileEntity extends Entity implements Tickable {
      */
     protected float getGravity() {
         if (getFlag(EntityFlag.HAS_GRAVITY)) {
-            switch (definition.entityType()) {
+            switch (getEntityType()) {
                 case LINGERING_POTION, SPLASH_POTION:
                     return 0.05f;
                 case EXPERIENCE_BOTTLE:
@@ -145,7 +149,7 @@ public class ProjectileEntity extends Entity implements Tickable {
         if (isInWater()) {
             return 0.8f;
         } else {
-            switch (definition.entityType()) {
+            switch (getEntityType()) {
                 case LINGERING_POTION, SPLASH_POTION:
                 case EXPERIENCE_BOTTLE:
                 case SNOWBALL:
@@ -174,7 +178,7 @@ public class ProjectileEntity extends Entity implements Tickable {
 
     @Override
     public void despawnEntity() {
-        if (definition.entityType() == EntityType.ENDER_PEARL) {
+        if (javaDefinition.is(EntityType.ENDER_PEARL)) {
             LevelEventPacket particlePacket = new LevelEventPacket();
             particlePacket.setType(LevelEvent.PARTICLE_TELEPORT);
             particlePacket.setPosition(bedrockPosition());

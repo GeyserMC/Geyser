@@ -237,7 +237,7 @@ public class VehicleComponent<T extends Entity & ClientVehicle> {
         double lavaHeight = getFluidHeightAndApplyMovement(ctx, iter, Fluid.LAVA, vehicle.getSession().getDimensionType().ultrawarm() ? 0.007 : 0.007 / 3, min.getY());
 
         // Apply upward motion if the vehicle is a Strider, and it is submerged in lava
-        if (lavaHeight > 0 && vehicle.getDefinition().entityType() == EntityType.STRIDER) {
+        if (lavaHeight > 0 && vehicle.getJavaDefinition().is(EntityType.STRIDER)) {
             Vector3i blockPos = ctx.centerPos().toInt();
             if (!CollisionManager.FLUID_COLLISION.isBelow(blockPos.getY(), boundingBox) || ctx.getBlock(blockPos.up()).is(Blocks.LAVA)) {
                 vehicle.setMotion(vehicle.getMotion().mul(0.5f).add(0, 0.05f, 0));
@@ -763,6 +763,8 @@ public class VehicleComponent<T extends Entity & ClientVehicle> {
         MoveEntityDeltaPacket moveEntityDeltaPacket = new MoveEntityDeltaPacket();
         moveEntityDeltaPacket.setRuntimeEntityId(vehicle.geyserId());
 
+        // Since 26.40 the ground state is its own field instead of that flag
+        moveEntityDeltaPacket.setOnGround(vehicle.isOnGround());
         if (vehicle.isOnGround()) {
             moveEntityDeltaPacket.getFlags().add(MoveEntityDeltaPacket.Flag.ON_GROUND);
         }
@@ -806,7 +808,7 @@ public class VehicleComponent<T extends Entity & ClientVehicle> {
 
     protected void sendServerboundMoveVehiclePacket(Vector3d javaPos) {
         ServerboundMoveVehiclePacket moveVehiclePacket = new ServerboundMoveVehiclePacket(javaPos, vehicle.getYaw(), vehicle.getPitch(), vehicle.isOnGround());
-        vehicle.getSession().sendDownstreamPacket(moveVehiclePacket);
+        vehicle.getSession().sendDownstreamGamePacket(moveVehiclePacket);
     }
 
     protected double getGravity() {

@@ -25,8 +25,8 @@
 
 package org.geysermc.geyser.scoreboard.network.sidebar;
 
-import static org.geysermc.geyser.util.AssertUtils.assertNextPacket;
-import static org.geysermc.geyser.util.AssertUtils.assertNoNextPacket;
+import static org.geysermc.geyser.scoreboard.network.util.AssertUtils.assertNextPacket;
+import static org.geysermc.geyser.scoreboard.network.util.AssertUtils.assertNoNextPacket;
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 
 import java.util.List;
@@ -190,7 +190,7 @@ public class VanillaSidebarScoreboardTests {
             assertNextPacket(context, () -> {
                 var packet = new SetScorePacket();
                 packet.setAction(SetScorePacket.Action.REMOVE);
-                packet.setInfos(List.of(new ScoreInfo(1, "0", 1, "hi")));
+                packet.setInfos(List.of(new ScoreInfo(1, "0", 0)));
                 return packet;
             });
             assertNextPacket(context, () -> {
@@ -251,7 +251,7 @@ public class VanillaSidebarScoreboardTests {
             assertNextPacket(context, () -> {
                 var packet = new SetScorePacket();
                 packet.setAction(SetScorePacket.Action.REMOVE);
-                packet.setInfos(List.of(new ScoreInfo(1, "0", 2, "hi")));
+                packet.setInfos(List.of(new ScoreInfo(1, "0", 0)));
                 return packet;
             });
             assertNextPacket(context, () -> {

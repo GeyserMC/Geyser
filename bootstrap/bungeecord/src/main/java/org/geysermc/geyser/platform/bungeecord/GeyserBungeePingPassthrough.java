@@ -26,8 +26,6 @@
 package org.geysermc.geyser.platform.bungeecord;
 
 import lombok.AllArgsConstructor;
-import net.kyori.adventure.text.serializer.bungeecord.BungeeComponentSerializer;
-import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.ServerPing;
 import net.md_5.bungee.api.chat.BaseComponent;
@@ -36,6 +34,7 @@ import net.md_5.bungee.api.config.ListenerInfo;
 import net.md_5.bungee.api.connection.PendingConnection;
 import net.md_5.bungee.api.event.ProxyPingEvent;
 import net.md_5.bungee.api.plugin.Listener;
+import net.md_5.bungee.chat.ComponentSerializer;
 import net.md_5.bungee.protocol.ProtocolConstants;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
@@ -55,8 +54,13 @@ public class GeyserBungeePingPassthrough implements IGeyserPingPassthrough, List
 
     @Override
     public GeyserPingInfo getPingInformation(InetSocketAddress inetSocketAddress) {
+        return getPingInformation(inetSocketAddress, null);
+    }
+
+    @Override
+    public GeyserPingInfo getPingInformation(InetSocketAddress inetSocketAddress, @Nullable InetSocketAddress virtualHost) {
         CompletableFuture<ProxyPingEvent> future = new CompletableFuture<>();
-        proxyServer.getPluginManager().callEvent(new ProxyPingEvent(new GeyserPendingConnection(inetSocketAddress), getPingInfo(), (event, throwable) -> {
+        proxyServer.getPluginManager().callEvent(new ProxyPingEvent(new GeyserPendingConnection(inetSocketAddress, virtualHost), getPingInfo(), (event, throwable) -> {
             if (throwable != null) {
                 future.completeExceptionally(throwable);
             } else {
@@ -76,7 +80,7 @@ public class GeyserBungeePingPassthrough implements IGeyserPingPassthrough, List
 
         ServerPing response = event.getResponse();
         return new GeyserPingInfo(
-                GsonComponentSerializer.gson().serialize(BungeeComponentSerializer.get().deserialize(new BaseComponent[]{ response.getDescriptionComponent() })),
+                ComponentSerializer.toString(new BaseComponent[]{ response.getDescriptionComponent() }),
                 response.getPlayers().getMax(),
                 response.getPlayers().getOnline()
         );
@@ -103,9 +107,11 @@ public class GeyserBungeePingPassthrough implements IGeyserPingPassthrough, List
         private static final UUID FAKE_UUID = UUID.nameUUIDFromBytes("geyser!internal".getBytes());
 
         private final InetSocketAddress remote;
+        private final @Nullable InetSocketAddress virtualHost;
 
-        public GeyserPendingConnection(InetSocketAddress remote) {
+        public GeyserPendingConnection(InetSocketAddress remote, @Nullable InetSocketAddress virtualHost) {
             this.remote = remote;
+            this.virtualHost = virtualHost;
         }
 
         @Override
@@ -120,7 +126,7 @@ public class GeyserBungeePingPassthrough implements IGeyserPingPassthrough, List
 
         @Override
         public @Nullable InetSocketAddress getVirtualHost() {
-            return null;
+            return virtualHost;
         }
 
         @Override

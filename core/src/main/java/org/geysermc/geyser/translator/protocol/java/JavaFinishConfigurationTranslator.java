@@ -28,8 +28,8 @@ package org.geysermc.geyser.translator.protocol.java;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
-import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.InventoryUtils;
@@ -49,31 +49,35 @@ public class JavaFinishConfigurationTranslator extends PacketTranslator<Clientbo
         // Clear the player list, as on Java the player list is cleared after transitioning from config to play phase
         List<PlayerListPacket.Entry> entries = new ArrayList<>();
         session.getEntityCache().forEachPlayerEntity(otherPlayer -> {
-            entries.add(new PlayerListPacket.Entry(otherPlayer.getTabListUuid()));
+            PlayerListPacket.Entry entry = new PlayerListPacket.Entry(otherPlayer.getTabListUuid());
+            entry.setAction(PlayerListPacket.Action.REMOVE);
+            entries.add(entry);
         });
         if (!entries.isEmpty()) {
             PlayerListUtils.batchSendPlayerList(session, entries, PlayerListPacket.Action.REMOVE);
         }
         session.getEntityCache().removeAllPlayerEntities();
 
-        // Potion mixes are registered by default, as they are needed to be able to put ingredients into the brewing stand.
+        // Freeze networked registries, after receiving the new ones from the server
+        ((JavaRegistryTagCache) session.javaRegistries()).freeze();
+
+        // Cartography recipes are registered by default, as they are needed to be able to put items into the cartography table.
         // (Also add it here so recipes get cleared on configuration - 1.21.3)
         CraftingDataPacket craftingDataPacket = new CraftingDataPacket();
         craftingDataPacket.setCleanRecipes(true);
-        craftingDataPacket.getCraftingData().addAll(CARTOGRAPHY_RECIPES);
-        craftingDataPacket.getPotionMixData().addAll(Registries.POTION_MIXES.forVersion(session.getUpstream().getProtocolVersion()));
+        craftingDataPacket.getMultiData().addAll(CARTOGRAPHY_RECIPES);
+
         if (session.isSentSpawnPacket()) {
             session.getUpstream().sendPacket(craftingDataPacket);
             session.getLastRecipeNetId().set(InventoryUtils.LAST_RECIPE_NET_ID + 1);
             session.getCraftingRecipes().clear();
             session.getJavaToBedrockRecipeIds().clear();
-            session.getSmithingRecipes().clear();
             session.setStonecutterRecipes(Int2ObjectMaps.emptyMap());
         } else {
             session.getUpstream().queuePostStartGamePacket(craftingDataPacket);
         }
 
-        // We can avoid re-sending potion mixes / crafting recipes again in the JavaUpdateRecipesTranslator
+        // We can avoid re-sending crafting recipes again in the JavaUpdateRecipesTranslator
         session.setCleanRecipesRequired(false);
 
         // while ClientboundLoginPacket holds the level, it doesn't hold the scoreboard.
@@ -84,5 +88,7 @@ public class JavaFinishConfigurationTranslator extends PacketTranslator<Clientbo
 
         // Resolve API components from non-vanilla registered items that required registry data to map to MCPL components
         session.getComponentCache().resolveComponents();
+        // This MUST be called after components are resolved. It uses both the collected data-driven registry information and the resolved components
+        session.getTrimRecipes().initializeBedrockTrimRecipes(session);
     }
 }

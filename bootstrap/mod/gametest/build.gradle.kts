@@ -50,17 +50,16 @@ tasks {
         enabled = false
     }
 
-    // it'd be processGametestResources if we had a separate source set for tests
-    getByName("processResources", ProcessResources::class) {
-        filesMatching("fabric.mod.json") {
-            expand(
-                "id" to "geyser",
-                "name" to "Geyser",
-                "version" to project.version,
-                "description" to project.description!!,
-                "url" to "https://geysermc.org",
-                "author" to "GeyserMC"
-            )
-        }
+    // Gametests are not published to Modrinth
+    modrinth.configure {
+        enabled = false
+        // hacks, love em
+        setDependsOn(emptyList<Any>())
+    }
+    modrinthSyncBody.configure {
+        enabled = false
+    }
+    renameModrinthJar.configure {
+        enabled = false
     }
 }

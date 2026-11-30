@@ -28,25 +28,61 @@ package org.geysermc.geyser.api.entity;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
+import org.geysermc.geyser.api.entity.type.player.GeyserAvatarEntity;
 import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * This class holds all the methods that relate to entities.
- * Can be accessed through {@link GeyserConnection#entities()}.
+ * Provides entity lookup and input-lock utilities for a specific connection.
+ * Accessed via {@link GeyserConnection#entities()}.
  */
 public interface EntityData {
 
     /**
-     * Returns a {@link GeyserEntity} to e.g. make them play an emote.
+     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
+     *
+     * @deprecated since 2.11.0: use {@link #byJavaId(int)}
+     * @since 2.3.0
+     */
+    @Deprecated(since = "2.11.0", forRemoval = true)
+    CompletableFuture<@Nullable GeyserEntity> entityByJavaId(@NonNegative int javaId);
+
+    /**
+     * Returns the {@link GeyserEntity} for the given Java entity ID if it is tracked
+     * in this connection's entity cache, or {@code null} if not found.
      *
      * @param javaId the Java entity ID to look up
-     * @return a {@link GeyserEntity} if present in this connection's entity tracker
+     * @return the entity, or {@code null} if not found
+     * @since 2.11.0
      */
-    CompletableFuture<@Nullable GeyserEntity> entityByJavaId(@NonNegative int javaId);
+    @ApiStatus.Experimental
+    @Nullable GeyserEntity byJavaId(@NonNegative int javaId);
+
+    /**
+     * Returns the {@link GeyserEntity} for the given Java entity UUID if it is tracked
+     * in this connection's entity cache, or {@code null} if not found.
+     *
+     * @param javaUuid the Java entity UUID to look up
+     * @return the entity, or {@code null} if not found
+     * @since 2.11.0
+     */
+    @ApiStatus.Experimental
+    @Nullable GeyserEntity byUuid(UUID javaUuid);
+
+    /**
+     * Returns the {@link GeyserEntity} for the given Geyser runtime entity ID if it is tracked
+     * in this connection's entity cache, or {@code null} if not found.
+     *
+     * @param geyserId the Geyser entity ID (as returned by {@link GeyserEntity#geyserId()})
+     * @return the entity, or {@code null} if not found
+     * @since 2.11.0
+     */
+    @ApiStatus.Experimental
+    @Nullable GeyserEntity byGeyserId(@NonNegative long geyserId);
 
     /**
      * (Un)locks the client's movement inputs, so that they cannot move.
@@ -67,20 +103,31 @@ public interface EntityData {
     boolean isMovementLocked();
 
     /**
-     * @deprecated use {@link GeyserConnection#requestOffhandSwap()} instead
+     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
+     *
+     * @deprecated since 2.9.3: use {@link GeyserConnection#requestOffhandSwap()} instead
      */
-    @Deprecated(since = "2.9.3")
+    @Deprecated(since = "2.9.3", forRemoval = true)
     void switchHands();
 
     /**
-     * @deprecated Use {@link GeyserConnection#showEmote(GeyserPlayerEntity, String)} instead.
+     * This is the equivalent of {@link GeyserAvatarEntity#showEmote(String, boolean)},
+     * with the emote chat announcement silencing set to false.
+     *
+     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
+     *
+     * @deprecated since 2.9.3: use {@link GeyserConnection#showEmote(GeyserPlayerEntity, String)} instead
      */
-    @Deprecated(since = "2.9.3")
-    void showEmote(GeyserPlayerEntity emoter, String emoteId);
+    @Deprecated(since = "2.9.3", forRemoval = true)
+    default void showEmote(GeyserPlayerEntity emoter, String emoteId) {
+        emoter.showEmote(emoteId);
+    }
 
     /**
-     * @deprecated Use {@link GeyserConnection#playerEntity} instead.
+     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
+     *
+     * @deprecated Use {@link GeyserConnection#playerEntity()} instead.
      */
-    @Deprecated(since = "2.9.3")
+    @Deprecated(since = "2.9.3", forRemoval = true)
     GeyserPlayerEntity playerEntity();
 }

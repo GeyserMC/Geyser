@@ -36,7 +36,7 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.geysermc.erosion.util.BlockPositionIterator;
-import org.geysermc.geyser.entity.EntityDefinitions;
+import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
@@ -61,7 +61,7 @@ public class CollisionManager {
     public static final BlockCollision FLUID_COLLISION = new OtherCollision(new BoundingBox[]{new BoundingBox(0.5, 0.25, 0.5, 1, 0.5, 1)});
     // If you read this, feel free to suggest a more proper way to detect the Bedrock player's own onGround status instead of using a margin
     private static final double POSITION_ADJUSTMENT_MARGIN = 0.05;
-    private static final double PLAYER_OFFSET = Double.parseDouble(Float.toString(EntityDefinitions.PLAYER.offset()));
+    private static final double PLAYER_OFFSET = Double.parseDouble(Float.toString(VanillaEntities.PLAYER.offset()));
 
     private final GeyserSession session;
 
@@ -101,6 +101,11 @@ public class CollisionManager {
      * the player is teleported to the correct position
      */
     private static final double INCORRECT_MOVEMENT_THRESHOLD = 0.08;
+
+    /**
+     * No real movement covers this many blocks on one axis in a tick
+     */
+    private static final double MAX_MOVEMENT_PER_TICK = 64;
 
     public CollisionManager(GeyserSession session) {
         this.session = session;
@@ -351,6 +356,11 @@ public class CollisionManager {
         double movementY = movement.getY();
         double movementZ = movement.getZ();
 
+        // The blocks walked below grow with the movement
+        if (!isPlausibleMovement(movementX) || !isPlausibleMovement(movementY) || !isPlausibleMovement(movementZ)) {
+            return Vector3d.ZERO;
+        }
+
         // Position might change slightly due to floating point error
         double originalX = boundingBox.getMiddleX();
         double originalY = boundingBox.getMiddleY();
@@ -382,6 +392,10 @@ public class CollisionManager {
         boundingBox.setMiddleZ(originalZ);
 
         return Vector3d.from(movementX, movementY, movementZ);
+    }
+
+    private static boolean isPlausibleMovement(double movement) {
+        return Double.isFinite(movement) && Math.abs(movement) <= MAX_MOVEMENT_PER_TICK;
     }
 
     private double computeCollisionOffset(BoundingBox boundingBox, Axis axis, double offset, BlockPositionIterator iter, boolean checkWorld, boolean walkOnLava) {

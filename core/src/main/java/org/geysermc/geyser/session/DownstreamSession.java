@@ -33,6 +33,7 @@ import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 
 @Getter
 @RequiredArgsConstructor
@@ -58,5 +59,10 @@ public class DownstreamSession {
 
     public boolean isClosed() {
         return !this.session.isConnected();
+    }
+
+    public boolean isState(ProtocolState state) {
+        // Inbound and outbound state should always be the same?
+        return session.getPacketProtocol().getInboundState() == state;
     }
 }

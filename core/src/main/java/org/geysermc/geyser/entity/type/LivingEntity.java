@@ -37,6 +37,7 @@ import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.MobArmorEquipmentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityDeltaPacket;
@@ -69,6 +70,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatE
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ColorParticleData;
@@ -95,12 +97,6 @@ public class LivingEntity extends Entity implements Tickable {
      */
     private boolean isMaxFrozenState = false;
 
-    /**
-     * The base scale entity data, without attributes applied. Used for such cases as baby variants.
-     */
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    private float scale;
     /**
      * The scale sent through the Java attributes packet
      */
@@ -201,7 +197,7 @@ public class LivingEntity extends Entity implements Tickable {
         this.attributeScale = 1f;
         super.initializeMetadata();
         // Matches Bedrock behavior; is always set to this
-        dirtyMetadata.put(EntityDataTypes.STRUCTURAL_INTEGRITY, 1);
+        metadata.put(EntityDataTypes.STRUCTURAL_INTEGRITY, 1);
     }
 
     @Override
@@ -219,9 +215,10 @@ public class LivingEntity extends Entity implements Tickable {
 
     @Override
     public void setCustomName(EntityMetadata<Optional<Component>, ?> entityMetadata) {
-        // Update custom name, but reset nametag to be empty when there are passengers
+        // Update custom name, but reset the nametag when there are passengers, or when this is the spectated
+        // entity (its name shouldn't float in the spectator's own first-person view)
         super.setCustomName(entityMetadata);
-        if (!passengers.isEmpty()) {
+        if (!passengers.isEmpty() || this == session.getSpectatedEntity()) {
             setNametag("", false);
         }
     }
@@ -234,12 +231,14 @@ public class LivingEntity extends Entity implements Tickable {
 
         boolean isUsingShield = hasShield(isUsingOffhand);
         boolean isUsingEnderEye = hasEnderEye(isUsingOffhand);
+        boolean isChargedProjectilesItem = hasChargedProjectiles();
 
         // We can't check for shield since the player is sneaking and not actually using it on their side.
         // For ender eye, it's not consider a consumable item on bedrock, so the player never sends release item use so USING_ITEM flags are always true
         // until you switch item, therefore we ignore it. Resolve https://github.com/GeyserMC/Geyser/issues/6316
+        // For charged projectiles items (like crossbows), Java is okay with the player continuing using a charged crossbow, but Bedrock is not.
 
-        setFlag(EntityFlag.USING_ITEM, isUsingItem && !isUsingShield && !isUsingEnderEye);
+        setFlag(EntityFlag.USING_ITEM, isUsingItem && !isUsingShield && !isUsingEnderEye && !isChargedProjectilesItem);
         // Override the blocking
         setFlag(EntityFlag.BLOCKING, isUsingItem && isUsingShield);
 
@@ -317,14 +316,14 @@ public class LivingEntity extends Entity implements Tickable {
             return;
         }
 
-        dirtyMetadata.put(EntityDataTypes.VISIBLE_MOB_EFFECTS, visibleEffects);
+        metadata.put(EntityDataTypes.VISIBLE_MOB_EFFECTS, visibleEffects);
     }
 
     public @Nullable Vector3i setBedPosition(EntityMetadata<Optional<Vector3i>, ?> entityMetadata) {
         Optional<Vector3i> optionalPos = entityMetadata.getValue();
         if (optionalPos.isPresent()) {
             Vector3i bedPosition = optionalPos.get();
-            dirtyMetadata.put(EntityDataTypes.BED_POSITION, bedPosition);
+            metadata.put(EntityDataTypes.BED_POSITION, bedPosition);
             // Required to sync position of entity to bed
             // 1.21.11 MojMap see LivingEntity#setPosToBed
             this.setPosition(bedPosition.toFloat().add(0.5, 0.6875, 0.5));
@@ -350,6 +349,11 @@ public class LivingEntity extends Entity implements Tickable {
         }
     }
 
+    protected boolean hasChargedProjectiles() {
+        List<ItemStack> chargedProjectiles = getMainHandItem().getComponent(DataComponentTypes.CHARGED_PROJECTILES);
+        return chargedProjectiles != null && !chargedProjectiles.isEmpty();
+    }
+
     @Override
     protected boolean isShaking() {
         return isMaxFrozenState;
@@ -373,19 +377,15 @@ public class LivingEntity extends Entity implements Tickable {
         return freezingPercentage;
     }
 
-    protected void setScale(float scale) {
-        this.scale = scale;
-        applyScale();
-    }
-
     protected void setAttributeScale(float scale) {
         this.attributeScale = MathUtils.clamp(scale, GeyserAttributeType.SCALE.getMinimum(), GeyserAttributeType.SCALE.getMaximum());
         applyScale();
     }
 
-    private void applyScale() {
+    @Override
+    protected void applyScale() {
         // Take any adjustments Bedrock requires, and compute it alongside the attribute's additional changes
-        this.dirtyMetadata.put(EntityDataTypes.SCALE, scale * attributeScale);
+        this.metadata.put(EntityDataTypes.SCALE, scale * attributeScale);
     }
 
     /**
@@ -487,6 +487,8 @@ public class LivingEntity extends Entity implements Tickable {
             MoveEntityDeltaPacket moveEntityPacket = new MoveEntityDeltaPacket();
             moveEntityPacket.getFlags().add(MoveEntityDeltaPacket.Flag.TELEPORTING);
             moveEntityPacket.setRuntimeEntityId(geyserId);
+            // Since 26.40 the ground state is its own field instead of that flag
+            moveEntityPacket.setOnGround(onGround);
             if (onGround) {
                 moveEntityPacket.getFlags().add(MoveEntityDeltaPacket.Flag.ON_GROUND);
             }
@@ -573,13 +575,20 @@ public class LivingEntity extends Entity implements Tickable {
 
         MobArmorEquipmentPacket armorEquipmentPacket = new MobArmorEquipmentPacket();
         armorEquipmentPacket.setRuntimeEntityId(geyserId);
-        armorEquipmentPacket.setHelmet(ItemTranslator.translateToBedrock(session, helmet));
-        armorEquipmentPacket.setChestplate(ItemTranslator.translateToBedrock(session, chestplate));
-        armorEquipmentPacket.setLeggings(ItemTranslator.translateToBedrock(session, getItemInSlot(EquipmentSlot.LEGGINGS)));
-        armorEquipmentPacket.setBoots(ItemTranslator.translateToBedrock(session, getItemInSlot(EquipmentSlot.BOOTS)));
-        armorEquipmentPacket.setBody(ItemTranslator.translateToBedrock(session, getItemInSlot(EquipmentSlot.BODY)));
+        armorEquipmentPacket.setHelmet(translateEquipment(helmet, EquipmentSlot.HELMET));
+        armorEquipmentPacket.setChestplate(translateEquipment(chestplate, EquipmentSlot.CHESTPLATE));
+        armorEquipmentPacket.setLeggings(translateEquipment(getItemInSlot(EquipmentSlot.LEGGINGS), EquipmentSlot.LEGGINGS));
+        armorEquipmentPacket.setBoots(translateEquipment(getItemInSlot(EquipmentSlot.BOOTS), EquipmentSlot.BOOTS));
+        armorEquipmentPacket.setBody(translateEquipment(getItemInSlot(EquipmentSlot.BODY), EquipmentSlot.BODY));
 
         session.sendUpstreamPacket(armorEquipmentPacket);
+    }
+
+    /**
+     * Translates an item this entity has equipped, as Bedrock should see it in the given slot.
+     */
+    protected ItemData translateEquipment(GeyserItemStack stack, EquipmentSlot slot) {
+        return ItemTranslator.translateToBedrock(session, stack);
     }
 
     public void updateMainHand() {
@@ -587,7 +596,7 @@ public class LivingEntity extends Entity implements Tickable {
 
         MobEquipmentPacket handPacket = new MobEquipmentPacket();
         handPacket.setRuntimeEntityId(geyserId);
-        handPacket.setItem(ItemTranslator.translateToBedrock(session, getMainHandItem()));
+        handPacket.setItem(translateEquipment(getMainHandItem(), EquipmentSlot.MAIN_HAND));
         handPacket.setHotbarSlot(-1);
         handPacket.setInventorySlot(0);
         handPacket.setContainerId(ContainerId.INVENTORY);
@@ -600,7 +609,7 @@ public class LivingEntity extends Entity implements Tickable {
 
         MobEquipmentPacket offHandPacket = new MobEquipmentPacket();
         offHandPacket.setRuntimeEntityId(geyserId);
-        offHandPacket.setItem(ItemTranslator.translateToBedrock(session, getOffHandItem()));
+        offHandPacket.setItem(translateEquipment(getOffHandItem(), EquipmentSlot.OFF_HAND));
         offHandPacket.setHotbarSlot(-1);
         offHandPacket.setInventorySlot(0);
         offHandPacket.setContainerId(ContainerId.OFFHAND);
@@ -702,6 +711,15 @@ public class LivingEntity extends Entity implements Tickable {
                         clientVehicle.getVehicleComponent().setMovementEfficiency(AttributeUtils.calculateValue(javaAttribute));
                     }
                 }
+                case FRICTION_MODIFIER -> {
+                    newAttributes.add(calculateAttribute(javaAttribute, GeyserAttributeType.FRICTION_MODIFIER));
+                }
+                case BOUNCINESS -> {
+                    newAttributes.add(calculateAttribute(javaAttribute, GeyserAttributeType.BOUNCINESS));
+                }
+                case AIR_DRAG_MODIFIER -> {
+                    newAttributes.add(calculateAttribute(javaAttribute, GeyserAttributeType.AIR_DRAG_MODIFIER));
+                }
             }
         }
     }
@@ -719,7 +737,7 @@ public class LivingEntity extends Entity implements Tickable {
             if (equippable != null) {
                 return slot == equippable.slot() &&
                     canUseSlot(slot) &&
-                    EntityUtils.equipmentUsableByEntity(session, equippable, this.definition.entityType());
+                    EntityUtils.equipmentUsableByEntity(session.javaRegistries(), equippable, javaDefinition);
             } else {
                 return slot == EquipmentSlot.MAIN_HAND && canUseSlot(EquipmentSlot.MAIN_HAND);
             }
@@ -733,7 +751,7 @@ public class LivingEntity extends Entity implements Tickable {
         if (equippable == null) {
             return slot == EquipmentSlot.MAIN_HAND && this.canUseSlot(EquipmentSlot.MAIN_HAND);
         } else {
-            return slot == equippable.slot() && this.canUseSlot(equippable.slot()) && EntityUtils.equipmentUsableByEntity(session, equippable, this.definition.entityType());
+            return slot == equippable.slot() && this.canUseSlot(equippable.slot()) && EntityUtils.equipmentUsableByEntity(session.javaRegistries(), equippable, javaDefinition);
         }
     }
 
