@@ -28,8 +28,10 @@ package org.geysermc.geyser.util;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.protocol.bedrock.data.sound.SoundAttachOptions;
 import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.SoundMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -57,6 +59,7 @@ public final class SoundUtils {
      * Translates a Java Custom or Builtin Sound to its Bedrock equivalent
      *
      * @param javaIdentifier the sound to translate
+     * @param position the position to play the sound at
      * @return a Bedrock sound
      */
     public static PlaySoundPacket translatePlaySound(Key javaIdentifier, Vector3f position, float volume, float pitch) {
@@ -67,6 +70,40 @@ public final class SoundUtils {
         playSoundPacket.setVolume(volume * soundMapping.volume());
         playSoundPacket.setPitch(pitch * soundMapping.pitch());
         return playSoundPacket;
+    }
+
+    /**
+     * Translates a Java Custom or Builtin Sound to its Bedrock equivalent
+     *
+     * @param javaIdentifier the sound to translate
+     * @param entity the entity to play the sound at
+     * @return a Bedrock sound
+     */
+    public static PlaySoundPacket translatePlaySound(Key javaIdentifier, Entity entity, float volume, float pitch) {
+        SoundMapping soundMapping = translateSoundEvent(javaIdentifier);
+        PlaySoundPacket playSoundPacket = new PlaySoundPacket();
+        playSoundPacket.setSound(soundMapping.sound());
+        playSoundPacket.setPosition(entity.bedrockPosition());
+        playSoundPacket.setVolume(volume * soundMapping.volume());
+        playSoundPacket.setPitch(pitch * soundMapping.pitch());
+        playSoundPacket.setSoundAttachOptions(new SoundAttachOptions(entity.geyserId()));
+        return playSoundPacket;
+    }
+
+    /**
+     * Translates and plays a Java sound event for a {@link GeyserSession}.
+     *
+     * @param session the Bedrock client session.
+     * @param javaSound the builtin sound to play
+     * @param entity the entity
+     * @param pitch the pitch
+     */
+    public static void playSound(GeyserSession session, Sound javaSound, Entity entity, float volume, float pitch) {
+        playSound(session, getKey(javaSound), entity, volume, pitch);
+    }
+
+    public static void playSound(GeyserSession session, Key javaSound, Entity entity, float volume, float pitch) {
+        session.sendUpstreamPacket(translatePlaySound(javaSound, entity, volume, pitch));
     }
 
     /**
