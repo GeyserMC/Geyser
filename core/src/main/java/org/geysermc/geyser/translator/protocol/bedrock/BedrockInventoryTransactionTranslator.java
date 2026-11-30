@@ -35,14 +35,17 @@ import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryActionData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventorySource;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetItemSlotData;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
+import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
@@ -68,6 +71,7 @@ import org.geysermc.geyser.level.block.type.CauldronBlock;
 import org.geysermc.geyser.level.block.type.DoorBlock;
 import org.geysermc.geyser.level.block.type.FlowerPotBlock;
 import org.geysermc.geyser.level.physics.Direction;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.FakeHeadProvider;
@@ -124,10 +128,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which means that if the player quickly switch to an item then drop it/use it within a single tick,
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
+        // But **only** switch the slot if we're even going to process this
         // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
-            switch (packet.getTransactionType()) {
-                case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
+        if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE)) {
+            if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
+                switch (packet.getTransactionType()) {
+                    case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
+                }
             }
         }
 
@@ -195,6 +202,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 }
                 switch (packet.getActionType()) {
                     case 0 -> {
+                        // TODO we might need to check this, but it allows offhand interactions to work
+                        if (packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) return;
+
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
                         Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace));
 
@@ -208,7 +218,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 default -> false;
                             };
                             if (isGodBridging) {
-                                BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
+                                BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                                 return;
                             }
                         }
@@ -223,7 +233,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.setLastInteractionBlockFace(packet.getBlockFace());
 
                         if (hasAlreadyClicked) {
-                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                            if (packet.getHand() == HandSlot.MAINHAND) {
+                                session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                            } else {
+                                session.getPlayerInventoryHolder().updateSlot(PlayerInventory.OFFHAND_SLOT);
+                            }
                             break;
                         } else {
                             // Only update the interaction time if it's valid - that way holding down still works.
@@ -231,7 +245,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         }
 
                         if (isIncorrectHeldItem(session, packet)) {
-                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
+                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                             return;
                         }
 
@@ -251,14 +265,14 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                          */
                         // Blocks cannot be placed or destroyed outside of the world border
                         if (!session.getWorldBorder().isInsideBorderBoundaries()) {
-                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
+                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                             return;
                         }
 
                         // As of 1.21, Paper does not have any additional range checks that would inconvenience normal players.
                         Vector3f playerPosition = session.getPlayerEntity().position().up(session.getEyeHeight());
                         if (!canInteractWithBlock(session, playerPosition, packetBlockPosition)) {
-                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
+                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                             return;
                         }
 
@@ -276,7 +290,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         double clickDistanceY = clickPositionFullY - blockCenter.getY();
                         double clickDistanceZ = clickPositionFullZ - blockCenter.getZ();
                         if (!(Math.abs(clickDistanceX) < 1.0000001D && Math.abs(clickDistanceY) < 1.0000001D && Math.abs(clickDistanceZ) < 1.0000001D)) {
-                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
+                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                             return;
                         }
 
@@ -324,7 +338,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
                                 packet.getBlockPosition(),
                                 Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace).mcpl(),
-                                Hand.MAIN_HAND,
+                                packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND,
                                 cursorX, cursorY, cursorZ,
                                 false,
                                 false,
@@ -357,6 +371,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 }
                             }
 
+                            // TODO Fix with bedrock offhand
                             // Fix https://github.com/GeyserMC/Geyser/issues/5295
                             // This is not an issue on 1.21.8, as there the Java server matches the client prediction
                             // However, plugins might change that, so, let's always stop Bedrock shenanigans
@@ -404,13 +419,19 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                     }
                     case 1 -> {
                         if (isIncorrectHeldItem(session, packet)) {
-                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                            if (packet.getHand() == HandSlot.MAINHAND) {
+                                session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                            } else {
+                                session.getPlayerInventoryHolder().updateSlot(PlayerInventory.OFFHAND_SLOT);
+                            }
                             break;
                         }
 
-                        // Handled when sneaking
-                        if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
-                            break;
+                        // Handled when sneaking, but 26.70+ gets offhand benefits
+                        if (!GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                            if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
+                                break;
+                            }
                         }
 
                         // Handled in ITEM_USE if the item is not milk
@@ -453,7 +474,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             }
                         }
 
-                        session.useItem(Hand.MAIN_HAND);
+                        session.useItem(packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND);
 
                         session.getBundleCache().awaitRelease();
 
@@ -464,7 +485,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             if (slotData.getContainerId() == 6 && !actionData.getFromItem().isNull()) {
                                 // The player is trying to swap out an armor piece that already has an item in it
                                 // 1.19.4 brings this natively, but we need this specific case for custom head rendering to work
-                                int bedrockHotbarSlot = packet.getHotbarSlot();
+                                int bedrockHotbarSlot = packet.getHand() == HandSlot.MAINHAND ? packet.getHotbarSlot() : PlayerInventory.OFFHAND_SLOT;
                                 Click click = InventoryUtils.getClickForHotbarSwap(bedrockHotbarSlot);
                                 if (click != null && slotData.getSlots().length != 0) {
                                     Inventory playerInventory = session.getPlayerInventory();
@@ -602,7 +623,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
     }
 
     private boolean isIncorrectHeldItem(GeyserSession session, InventoryTransactionPacket packet) {
-        int javaSlot = session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot());
+        int javaSlot = packet.getHand() == HandSlot.OFFHAND ? PlayerInventory.OFFHAND_SLOT : session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot());
         ItemDefinition expectedItem = ItemTranslator.getBedrockItemDefinition(session, session.getPlayerInventory().getItem(javaSlot));
         ItemDefinition heldItemId = packet.getItemInHand() == null ? ItemData.AIR.getDefinition() : packet.getItemInHand().getDefinition();
 
@@ -628,7 +649,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
     private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, boolean useTouchRotation) {
         // Update the player's inventory to remove any items added by the client itself
         PlayerInventory playerInventory = session.getPlayerInventory();
-        int heldItemSlot = playerInventory.getOffsetForHotbar(packet.getHotbarSlot());
+        int heldItemSlot = packet.getHand() == HandSlot.OFFHAND ? PlayerInventory.OFFHAND_SLOT : playerInventory.getOffsetForHotbar(packet.getHotbarSlot());
         session.getPlayerInventoryHolder().updateSlot(heldItemSlot);
         GeyserItemStack itemStack = playerInventory.getItem(heldItemSlot);
         if (itemStack.getAmount() > 1) {
@@ -660,7 +681,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             }
         }
 
-        session.useItem(Hand.MAIN_HAND, useTouchRotation);
+        session.useItem(packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND, useTouchRotation);
         return true;
     }
 

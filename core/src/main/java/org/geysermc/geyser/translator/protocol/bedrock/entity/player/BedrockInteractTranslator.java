@@ -34,11 +34,14 @@ import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.living.animal.horse.AbstractHorseEntity;
 import org.geysermc.geyser.entity.type.living.animal.nautilus.AbstractNautilusEntity;
+import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.InventoryUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerState;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundAttackPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket;
@@ -63,12 +66,29 @@ public class BedrockInteractTranslator extends PacketTranslator<InteractPacket> 
 
         switch (packet.getAction()) {
             case INTERACT:
-                if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
-                    break;
+                // TODO this is the roughest rough impl I could come up with, the client doesn't tell us
+                // which hand it used, so we need to predict, perhaps another packet is sent before?
+                // If so we can pull from that
+                if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                    // We need to know if an item can or cannot be used
+                    Hand selectedHand = Hand.MAIN_HAND;
+                    GeyserItemStack mainStack = session.getPlayerInventory().getItemInHand();
+                    GeyserItemStack offHandStack = session.getPlayerInventory().getItemInHand();
+                    if (!session.getWorldCache().hasCooldown(mainStack) && mainStack.canBeUsed(null, entity)) {
+                    } else if (!session.getWorldCache().hasCooldown(offHandStack) && offHandStack.canBeUsed(null, entity)) {
+                        selectedHand = Hand.OFF_HAND;
+                    }
+                    ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
+                        selectedHand, Vector3d.ZERO, session.isSneaking());
+                    session.sendDownstreamGamePacket(interactPacket);
+                } else {
+                    if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
+                        break;
+                    }
+                    ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
+                        Vector3d.ZERO, session.isSneaking());
+                    session.sendDownstreamGamePacket(interactPacket);
                 }
-                ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
-                    Vector3d.ZERO, session.isSneaking());
-                session.sendDownstreamGamePacket(interactPacket);
                 break;
             case DAMAGE:
                 ServerboundAttackPacket attackPacket = new ServerboundAttackPacket(entity.getEntityId());
