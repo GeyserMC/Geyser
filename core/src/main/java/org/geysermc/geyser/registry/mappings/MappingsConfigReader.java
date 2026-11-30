@@ -32,6 +32,7 @@ import com.google.gson.JsonParser;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.configuration.GeyserConfigDirectory;
+import org.geysermc.geyser.pack.GeyserAssetPack;
 import org.geysermc.geyser.registry.Registries;
 import org.jetbrains.annotations.VisibleForTesting;
 
@@ -56,7 +57,8 @@ public final class MappingsConfigReader {
             }
         });
         // Then, read the mappings provided by Geyser packs
-        Registries.GEYSER_ASSET_PACKS.get().forEach(pack -> pack.mappings(mapping -> readCustomMappings(type, mapping, consumer)));
+        Registries.GEYSER_ASSET_PACKS.get().forEach(pack -> pack.enumerate(GeyserAssetPack.ContentType.MAPPINGS,
+            mapping -> readCustomMappings(type, mapping, consumer)));
     }
 
     public static Optional<Path> getCustomMappingsDirectoryAndEnsureItExists() {

@@ -27,6 +27,7 @@ package org.geysermc.geyser.pack;
 
 import com.google.gson.JsonElement;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.geysermc.geyser.item.exception.InvalidCustomMappingsFileException;
 import org.geysermc.geyser.registry.mappings.util.MappingsUtil;
 import org.geysermc.geyser.registry.mappings.util.NodeReader;
@@ -50,19 +51,15 @@ public record GeyserMetadata(Optional<String> name, Optional<String> description
     }
 
     public Component createTooltip(Path source, String locale) {
-        Component tooltip = Component.text(name.orElseGet(() -> source.getFileName().toString()));
-        Component separator = Component.text(GeyserLocale.getPlayerLocaleString("geyser.commands.packs.separator", locale)).appendNewline();
-
+        Component tooltip = Component.empty();
         if (hasAnyInformation()) {
-            if (description.isPresent() || name.isPresent()) {
-                if (description.isPresent()) {
-                    tooltip = tooltip.appendNewline().append(Component.text(description.get()));
-                }
-                if (name.isPresent()) {
-                    // If name exists it's used as title, so put the source here
-                    tooltip = tooltip.appendNewline().appendNewline().append(Component.text(GeyserLocale.getPlayerLocaleString("geyser.commands.packs.source", locale, source.getFileName())));
-                }
-                tooltip = tooltip.append(separator);
+            if (description.isPresent()) {
+                tooltip = tooltip.appendNewline().append(Component.text(description.get()).decorate(TextDecoration.ITALIC));
+            }
+            tooltip = tooltip.appendNewline().append(Component.text(GeyserLocale.getPlayerLocaleString("geyser.commands.packs.separator", locale)));
+            if (name.isPresent()) {
+                // If name exists it's used as title, so put the source here
+                tooltip = tooltip.appendNewline().append(Component.text(GeyserLocale.getPlayerLocaleString("geyser.commands.packs.source", locale, source.getFileName())));
             }
 
             if (!authors.isEmpty()) {

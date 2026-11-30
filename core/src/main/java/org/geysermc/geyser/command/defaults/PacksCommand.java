@@ -26,11 +26,11 @@
 package org.geysermc.geyser.command.defaults;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import org.geysermc.geyser.api.util.TriState;
 import org.geysermc.geyser.command.GeyserCommand;
 import org.geysermc.geyser.command.GeyserCommandSource;
 import org.geysermc.geyser.registry.Registries;
-import org.geysermc.geyser.text.GeyserLocale;
 import org.incendo.cloud.context.CommandContext;
 
 public class PacksCommand extends GeyserCommand {
@@ -41,12 +41,11 @@ public class PacksCommand extends GeyserCommand {
 
     @Override
     public void execute(CommandContext<GeyserCommandSource> context) {
-        Component
-
-        context.sender().sendMessage(Component.translatable("geyser.commands.packs.message",
-            GeyserLocale.getPlayerLocaleString("geyser.commands.packs.message", context.sender().locale()),
-            Registries.GEYSER_ASSET_PACKS.get().stream()
-                .map(pack -> pack.manifest().metadata().createTooltip(pack.source(), context.sender().locale()))
+        Component message = Component.text("Packs: ")
+            .append(Component.join(JoinConfiguration.commas(true), Registries.GEYSER_ASSET_PACKS.get().stream()
+                .map(pack -> pack.createComponent(context.sender().locale()))
                 .toList()));
+
+        context.sender().sendMessage(message);
     }
 }

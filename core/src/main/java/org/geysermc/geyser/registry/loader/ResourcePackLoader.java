@@ -38,6 +38,7 @@ import org.geysermc.geyser.api.pack.ResourcePackManifest;
 import org.geysermc.geyser.api.pack.UrlPackCodec;
 import org.geysermc.geyser.configuration.GeyserConfigDirectory;
 import org.geysermc.geyser.event.type.GeyserDefineResourcePacksEventImpl;
+import org.geysermc.geyser.pack.GeyserAssetPack;
 import org.geysermc.geyser.pack.GeyserResourcePack;
 import org.geysermc.geyser.pack.GeyserResourcePackManifest;
 import org.geysermc.geyser.pack.ResourcePackHolder;
@@ -108,7 +109,7 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
         }
 
         // Add packs from loaded GeyserAssetPacks
-        Registries.GEYSER_ASSET_PACKS.get().forEach(pack -> pack.resourcePacks(resourcePacks::add));
+        Registries.GEYSER_ASSET_PACKS.get().forEach(pack -> pack.enumerate(GeyserAssetPack.ContentType.PACKS, resourcePacks::add));
 
         //noinspection deprecation - we know
         GeyserLoadResourcePacksEvent event = new GeyserLoadResourcePacksEvent(resourcePacks);
