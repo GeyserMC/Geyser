@@ -26,11 +26,13 @@
 package org.geysermc.geyser.translator.protocol.java.entity;
 
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.packet.AnimateEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
 import org.cloudburstmc.protocol.bedrock.packet.EntityEventPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.LivingEntity;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -65,6 +67,28 @@ public class JavaSwingAnimationTranslator extends PacketTranslator<ClientboundSw
                 session.sendUpstreamPacket(animatePacket);
             }
             case OFF_HAND -> {
+                // In 26.70+, we get the animation for free! No pesky integrated pack required
+                if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                    // TODO figure this out, doesn't support setting hand
+                    if (entity instanceof LivingEntity livingEntity && livingEntity.useArmSwingAttack()) {
+                        EntityEventPacket entityEventPacket = new EntityEventPacket();
+                        entityEventPacket.setRuntimeEntityId(entity.geyserId());
+                        entityEventPacket.setType(EntityEventType.ATTACK_START);
+                        session.sendUpstreamPacket(entityEventPacket);
+                        return;
+                    }
+
+                    AnimatePacket animatePacket = new AnimatePacket();
+                    animatePacket.setRuntimeEntityId(entity.geyserId());
+                    animatePacket.setAction(AnimatePacket.Action.SWING_ARM);
+                    animatePacket.setHand(HandSlot.OFFHAND);
+                    if (entity.getEntityId() == session.getPlayerEntity().getEntityId()) {
+                        session.activateArmAnimationTicking();
+                    }
+                    session.sendUpstreamPacket(animatePacket);
+                    return;
+                }
+
                 // Use the OptionalPack to trigger the animation
                 AnimateEntityPacket offHandPacket = new AnimateEntityPacket();
                 offHandPacket.setAnimation("animation.player.attack.rotations.offhand");
