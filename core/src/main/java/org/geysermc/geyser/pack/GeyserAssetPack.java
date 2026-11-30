@@ -23,7 +23,7 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.pack.geyser;
+package org.geysermc.geyser.pack;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -52,7 +52,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
-public record GeyserAssetPack(Manifest manifest, Path root) {
+public record GeyserAssetPack(Manifest manifest, Path root, Path source) {
     public static final String EXTENSION = ".geyserpack";
 
     private static final String MANIFEST_PATH = "geyser_manifest.json";
@@ -159,7 +159,7 @@ public record GeyserAssetPack(Manifest manifest, Path root) {
                             // If the existing manifest's UUID and version both match ours, assume the entire pack cache is correct
 
                             logger.debug("Existing manifest for " + source + " is up-to-date, using it");
-                            return Stream.of(new GeyserAssetPack(existing, exportedRoot));
+                            return Stream.of(new GeyserAssetPack(existing, exportedRoot, source));
                         }
                         logger.debug("Existing manifest for " + source + " is outdated, overwriting it");
                     } catch (IOException exception) {
@@ -194,7 +194,7 @@ public record GeyserAssetPack(Manifest manifest, Path root) {
                     });
                 }
 
-                return Stream.of(new GeyserAssetPack(manifest, exportedRoot));
+                return Stream.of(new GeyserAssetPack(manifest, exportedRoot, source));
             } catch (IOException exception) {
                 logger.error("Failed to extract " + source + "!", exception);
                 return Stream.empty();
@@ -212,7 +212,7 @@ public record GeyserAssetPack(Manifest manifest, Path root) {
         }
     }
 
-    public record Manifest(UUID uuid, int version) {
+    public record Manifest(UUID uuid, GeyserMetadata metadata, int version) {
 
         public boolean uuidAndVersionEqual(Manifest other) {
             return other.uuid.equals(uuid) && other.version == version;
@@ -222,8 +222,9 @@ public record GeyserAssetPack(Manifest manifest, Path root) {
             JsonObject root = readMappingsRootSafely(manifest);
             try {
                 UUID uuid = MappingsUtil.readOrThrow(root, "uuid", NodeReader.UUID, "reading pack manifest");
+                GeyserMetadata metadata = GeyserMetadata.read(root, "reading pack manifest");
                 int version = MappingsUtil.readOrThrow(root, "pack_version", NodeReader.NON_NEGATIVE_INT, "reading pack manifest");
-                return new Manifest(uuid, version);
+                return new Manifest(uuid, metadata, version);
             } catch (InvalidCustomMappingsFileException exception) {
                 throw new IOException("Malformed manifest: ", exception);
             }

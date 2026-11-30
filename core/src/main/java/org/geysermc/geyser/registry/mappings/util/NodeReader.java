@@ -43,6 +43,7 @@ import org.geysermc.geyser.registry.mappings.predicate.ItemRangeDispatchProperty
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -214,6 +215,10 @@ public interface NodeReader<T> {
             }
             return v;
         });
+    }
+
+    default NodeReader<Optional<T>> optional() {
+        return andThen(Optional::of);
     }
 
     @FunctionalInterface
