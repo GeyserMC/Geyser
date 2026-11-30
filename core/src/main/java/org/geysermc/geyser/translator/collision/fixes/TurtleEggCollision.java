@@ -46,11 +46,15 @@ public class TurtleEggCollision extends BlockCollision {
 
     @Override
     protected void correctPosition(GeyserSession session, int x, int y, int z, BoundingBox blockCollision, BoundingBox playerCollision, double ulpX, double ulpZ) {
-        // Bedrock's box is narrower than Java's with multiple eggs, so push the player out by the 0.1375 difference.
+        // Bedrock's box is always 0.2..0.8 on X/Z.
         if (!this.multipleEggs) {
+            // Java's single egg box is 0.1875..0.75, so Bedrock's is 0.0125 narrower on the north and west sides only.
+            blockCollision.pushOutOfBoundingBox(playerCollision, Direction.NORTH, 0.0125 + ulpZ);
+            blockCollision.pushOutOfBoundingBox(playerCollision, Direction.WEST, 0.0125 + ulpX);
             return;
         }
 
+        // Java's multiple eggs box is 0.0625..0.9375, so push the player out by the 0.1375 difference.
         blockCollision.pushOutOfBoundingBox(playerCollision, Direction.NORTH, 0.1375 + ulpZ);
         blockCollision.pushOutOfBoundingBox(playerCollision, Direction.SOUTH, 0.1375 + ulpZ);
         blockCollision.pushOutOfBoundingBox(playerCollision, Direction.EAST, 0.1375 + ulpX);
