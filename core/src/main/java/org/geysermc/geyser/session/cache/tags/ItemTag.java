@@ -114,6 +114,7 @@ public final class ItemTag {
     public static final Tag<Item> SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE = create("sulfur_cube_archetype/high_resistance");
     public static final Tag<Item> SULFUR_CUBE_ARCHETYPE_EXPLOSIVE = create("sulfur_cube_archetype/explosive");
     public static final Tag<Item> SULFUR_CUBE_ARCHETYPE_HOT = create("sulfur_cube_archetype/hot");
+    public static final Tag<Item> SULFUR_CUBE_ARCHETYPE_COLD = create("sulfur_cube_archetype/cold");
     public static final Tag<Item> SULFUR_CUBE_SWALLOWABLE = create("sulfur_cube_swallowable");
     public static final Tag<Item> BANNERS = create("banners");
     public static final Tag<Item> PIGLIN_REPELLENTS = create("piglin_repellents");
@@ -221,12 +222,15 @@ public final class ItemTag {
     public static final Tag<Item> CAULDRON_CAN_REMOVE_DYE = create("cauldron_can_remove_dye");
     public static final Tag<Item> CAT_COLLAR_DYES = create("cat_collar_dyes");
     public static final Tag<Item> WOLF_COLLAR_DYES = create("wolf_collar_dyes");
+    public static final Tag<Item> SHEEP_WOOL_DYES = create("sheep_wool_dyes");
     public static final Tag<Item> CUSHIONS = create("cushions");
     public static final Tag<Item> SKELETON_PREFERRED_WEAPONS = create("skeleton_preferred_weapons");
     public static final Tag<Item> DROWNED_PREFERRED_WEAPONS = create("drowned_preferred_weapons");
+    public static final Tag<Item> FROSTBITE_PREFERRED_WEAPONS = create("frostbite_preferred_weapons");
     public static final Tag<Item> PIGLIN_PREFERRED_WEAPONS = create("piglin_preferred_weapons");
     public static final Tag<Item> PILLAGER_PREFERRED_WEAPONS = create("pillager_preferred_weapons");
     public static final Tag<Item> WITHER_SKELETON_DISLIKED_WEAPONS = create("wither_skeleton_disliked_weapons");
+    public static final Tag<Item> KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE = create("knocks_back_players_even_with_zero_damage");
     public static final Tag<Item> SHEARABLE_FROM_COPPER_GOLEM = create("shearable_from_copper_golem");
     public static final Tag<Item> METAL_NUGGETS = create("metal_nuggets");
     public static final Tag<Item> DOUSES_CAMPFIRES = create("douses_campfires");

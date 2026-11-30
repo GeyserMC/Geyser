@@ -895,6 +895,22 @@ public final class Blocks {
         .intState(LAYERS)));
     public static final Block ICE = register(new Block("ice", builder().destroyTime(0.5f)));
     public static final Block SNOW_BLOCK = register(new Block("snow_block", builder().requiresCorrectToolForDrops().destroyTime(0.2f)));
+    public static final Block SNOW_BRICKS = register(new Block("snow_bricks", builder().requiresCorrectToolForDrops().destroyTime(0.6f)));
+    public static final Block SNOW_BRICK_SLAB = register(new Block("snow_brick_slab", builder().requiresCorrectToolForDrops().destroyTime(0.6f)
+        .enumState(SLAB_TYPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block SNOW_BRICK_STAIRS = register(new Block("snow_brick_stairs", builder().requiresCorrectToolForDrops().destroyTime(0.6f)
+        .enumState(HORIZONTAL_FACING, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST)
+        .enumState(HALF)
+        .enumState(STAIRS_SHAPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block SNOW_BRICK_WALL = register(new Block("snow_brick_wall", builder().requiresCorrectToolForDrops().destroyTime(0.6f)
+        .enumState(EAST_WALL)
+        .enumState(NORTH_WALL)
+        .enumState(SOUTH_WALL)
+        .booleanState(UP)
+        .booleanState(WATERLOGGED)
+        .enumState(WEST_WALL)));
     public static final Block CACTUS = register(new Block("cactus", builder().destroyTime(0.4f).pushReaction(PistonBehavior.POPPED)
         .intState(AGE_15)));
     public static final Block CACTUS_FLOWER = register(new Block("cactus_flower", builder().pushReaction(PistonBehavior.POPPED)));
@@ -902,7 +918,8 @@ public final class Blocks {
     public static final Block SUGAR_CANE = register(new Block("sugar_cane", builder().pushReaction(PistonBehavior.POPPED)
         .intState(AGE_15)));
     public static final Block JUKEBOX = register(new Block("jukebox", builder().setBlockEntity(BlockEntityType.JUKEBOX).destroyTime(2.0f)
-        .booleanState(HAS_RECORD)));
+        .booleanState(HAS_RECORD)
+        .booleanState(PLAYLIST_MODE)));
     public static final Block OAK_FENCE = register(new Block("oak_fence", builder().destroyTime(2.0f)
         .booleanState(EAST)
         .booleanState(NORTH)
@@ -1682,6 +1699,23 @@ public final class Blocks {
     public static final Block TERRACOTTA = register(new Block("terracotta", builder().requiresCorrectToolForDrops().destroyTime(1.25f)));
     public static final Block COAL_BLOCK = register(new Block("coal_block", builder().requiresCorrectToolForDrops().destroyTime(5.0f)));
     public static final Block PACKED_ICE = register(new Block("packed_ice", builder().destroyTime(0.5f)));
+    public static final Block PACKED_ICE_BRICKS = register(new Block("packed_ice_bricks", builder().requiresCorrectToolForDrops().destroyTime(0.5f)));
+    public static final Block PACKED_ICE_BRICK_SLAB = register(new Block("packed_ice_brick_slab", builder().requiresCorrectToolForDrops().destroyTime(0.5f)
+        .enumState(SLAB_TYPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block PACKED_ICE_BRICK_STAIRS = register(new Block("packed_ice_brick_stairs", builder().requiresCorrectToolForDrops().destroyTime(0.5f)
+        .enumState(HORIZONTAL_FACING, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST)
+        .enumState(HALF)
+        .enumState(STAIRS_SHAPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block PACKED_ICE_BRICK_WALL = register(new Block("packed_ice_brick_wall", builder().requiresCorrectToolForDrops().destroyTime(0.5f)
+        .enumState(EAST_WALL)
+        .enumState(NORTH_WALL)
+        .enumState(SOUTH_WALL)
+        .booleanState(UP)
+        .booleanState(WATERLOGGED)
+        .enumState(WEST_WALL)));
+    public static final Block CHISELED_PACKED_ICE = register(new Block("chiseled_packed_ice", builder().requiresCorrectToolForDrops().destroyTime(0.5f)));
     public static final Block SUNFLOWER = register(new Block("sunflower", builder().pushReaction(PistonBehavior.POPPED)
         .enumState(DOUBLE_BLOCK_HALF)));
     public static final Block LILAC = register(new Block("lilac", builder().pushReaction(PistonBehavior.POPPED)
@@ -2056,6 +2090,8 @@ public final class Blocks {
         .booleanState(CONDITIONAL)
         .enumState(FACING, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN)));
     public static final Block FROSTED_ICE = register(new Block("frosted_ice", builder().destroyTime(0.5f)
+        .intState(AGE_3)));
+    public static final Block BRITTLE_ICE = register(new Block("brittle_ice", builder().destroyTime(0.5f).pushReaction(PistonBehavior.POPPED)
         .intState(AGE_3)));
     public static final Block MAGMA_BLOCK = register(new Block("magma_block", builder().requiresCorrectToolForDrops().destroyTime(0.5f)));
     public static final Block NETHER_WART_BLOCK = register(new Block("nether_wart_block", builder().destroyTime(1.0f)));
@@ -2985,6 +3021,9 @@ public final class Blocks {
     public static final Block BLACK_CANDLE_CAKE = register(new Block("black_candle_cake", builder().destroyTime(0.5f).pushReaction(PistonBehavior.POPPED)
         .booleanState(LIT)));
     public static final Block AMETHYST_BLOCK = register(new Block("amethyst_block", builder().requiresCorrectToolForDrops().destroyTime(1.5f)));
+    public static final Block ICE_CRYSTAL = register(new Block("ice_crystal", builder().destroyTime(1.5f).pushReaction(PistonBehavior.POPPED)
+        .enumState(FACING, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN)
+        .booleanState(WATERLOGGED)));
     public static final Block BUDDING_AMETHYST = register(new Block("budding_amethyst", builder().requiresCorrectToolForDrops().destroyTime(1.5f).pushReaction(PistonBehavior.POPPED)));
     public static final Block AMETHYST_CLUSTER = register(new Block("amethyst_cluster", builder().destroyTime(1.5f).pushReaction(PistonBehavior.POPPED)
         .enumState(FACING, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST, Direction.UP, Direction.DOWN)
@@ -3149,6 +3188,55 @@ public final class Blocks {
         .enumState(WEST_WALL)));
     public static final Block CHISELED_CINNABAR = register(new Block("chiseled_cinnabar", builder().requiresCorrectToolForDrops().destroyTime(1.5f)));
     public static final Block CALCITE = register(new Block("calcite", builder().requiresCorrectToolForDrops().destroyTime(0.75f)));
+    public static final Block CALCITE_PILLAR = register(new Block("calcite_pillar", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(AXIS, Axis.VALUES)));
+    public static final Block CALCITE_SLAB = register(new Block("calcite_slab", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(SLAB_TYPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block CALCITE_STAIRS = register(new Block("calcite_stairs", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(HORIZONTAL_FACING, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST)
+        .enumState(HALF)
+        .enumState(STAIRS_SHAPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block CALCITE_WALL = register(new Block("calcite_wall", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(EAST_WALL)
+        .enumState(NORTH_WALL)
+        .enumState(SOUTH_WALL)
+        .booleanState(UP)
+        .booleanState(WATERLOGGED)
+        .enumState(WEST_WALL)));
+    public static final Block POLISHED_CALCITE = register(new Block("polished_calcite", builder().requiresCorrectToolForDrops().destroyTime(0.75f)));
+    public static final Block POLISHED_CALCITE_SLAB = register(new Block("polished_calcite_slab", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(SLAB_TYPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block POLISHED_CALCITE_STAIRS = register(new Block("polished_calcite_stairs", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(HORIZONTAL_FACING, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST)
+        .enumState(HALF)
+        .enumState(STAIRS_SHAPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block POLISHED_CALCITE_WALL = register(new Block("polished_calcite_wall", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(EAST_WALL)
+        .enumState(NORTH_WALL)
+        .enumState(SOUTH_WALL)
+        .booleanState(UP)
+        .booleanState(WATERLOGGED)
+        .enumState(WEST_WALL)));
+    public static final Block POLISHED_CALCITE_BRICKS = register(new Block("polished_calcite_bricks", builder().requiresCorrectToolForDrops().destroyTime(0.75f)));
+    public static final Block POLISHED_CALCITE_BRICK_SLAB = register(new Block("polished_calcite_brick_slab", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(SLAB_TYPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block POLISHED_CALCITE_BRICK_STAIRS = register(new Block("polished_calcite_brick_stairs", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(HORIZONTAL_FACING, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST)
+        .enumState(HALF)
+        .enumState(STAIRS_SHAPE)
+        .booleanState(WATERLOGGED)));
+    public static final Block POLISHED_CALCITE_BRICK_WALL = register(new Block("polished_calcite_brick_wall", builder().requiresCorrectToolForDrops().destroyTime(0.75f)
+        .enumState(EAST_WALL)
+        .enumState(NORTH_WALL)
+        .enumState(SOUTH_WALL)
+        .booleanState(UP)
+        .booleanState(WATERLOGGED)
+        .enumState(WEST_WALL)));
     public static final Block TINTED_GLASS = register(new Block("tinted_glass", builder().destroyTime(0.3f)));
     public static final Block POWDER_SNOW = register(new Block("powder_snow", builder().destroyTime(0.25f)));
     public static final Block SCULK_SENSOR = register(new Block("sculk_sensor", builder().setBlockEntity(BlockEntityType.SCULK_SENSOR).destroyTime(1.5f)
@@ -3175,6 +3263,7 @@ public final class Blocks {
         .booleanState(CAN_SUMMON)
         .booleanState(SHRIEKING)
         .booleanState(WATERLOGGED)));
+    public static final Block CHISELED_SOULSHALE = register(new Block("chiseled_soulshale", builder().destroyTime(2.0f)));
     public static final Block COPPER_BLOCK = register(new Block("copper_block", builder().requiresCorrectToolForDrops().destroyTime(3.0f)));
     public static final Block EXPOSED_COPPER = register(new Block("exposed_copper", builder().requiresCorrectToolForDrops().destroyTime(3.0f)));
     public static final Block WEATHERED_COPPER = register(new Block("weathered_copper", builder().requiresCorrectToolForDrops().destroyTime(3.0f)));
@@ -3498,6 +3587,11 @@ public final class Blocks {
         .booleanState(POWERED)
         .booleanState(WATERLOGGED)));
     public static final Block DRIPSTONE_BLOCK = register(new Block("dripstone_block", builder().requiresCorrectToolForDrops().destroyTime(1.5f)));
+    public static final Block ICICLE = register(new Block("icicle", builder().destroyTime(0.5f).pushReaction(PistonBehavior.POPPED)
+        .booleanState(ATTACHED)
+        .enumState(SPELEOTHEM_THICKNESS)
+        .enumState(VERTICAL_DIRECTION, Direction.UP, Direction.DOWN)
+        .booleanState(WATERLOGGED)));
     public static final Block POINTED_DRIPSTONE = register(new Block("pointed_dripstone", builder().destroyTime(1.5f).pushReaction(PistonBehavior.POPPED)
         .enumState(SPELEOTHEM_THICKNESS)
         .enumState(VERTICAL_DIRECTION, Direction.UP, Direction.DOWN)
