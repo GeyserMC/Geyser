@@ -43,13 +43,13 @@ bungeecord = "1.21-R0.4-20250913.044521-9"
 bungeecord-api = "26.1-R0.1-SNAPSHOT"
 velocity = "3.5.0-SNAPSHOT"
 viaproxy = "3.4.12"
-fabric-loader = "0.19.5"
-fabric-api = "0.160.6+26.3"
+fabric-loader = "0.20.1"
+fabric-api = "0.167.1+26.4"
 fabric-permissions-api = "0.7.0"
 neoforge-minecraft = "26.3.0.1-beta"
 mixin = "0.8.5"
 mixinextras = "0.5.3"
-minecraft = "26.3"
+minecraft = "26.4-pre-2"
 mockito = "5.+"
 
 # plugin versions
@@ -64,7 +64,7 @@ blossom = "2.2.0"
 runtask = "3.0.2"
 
 # run tasks versions
-runpaperversion = "26.3"
+runpaperversion = "26.4"
 runvelocityversion = "3.5.0-SNAPSHOT"
 
 [libraries]
