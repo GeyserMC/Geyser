@@ -218,10 +218,17 @@ public class LivingEntity extends Entity implements Tickable {
         // Update custom name, but reset the nametag when there are passengers and no team, or when this is the spectated
         // entity (its name shouldn't float in the spectator's own first-person view)
         super.setCustomName(entityMetadata);
-        if ((!passengers.isEmpty() && session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier()) == null)
+        if ((passengersHideNametag() && !passengers.isEmpty() && session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier()) == null)
             || this == session.getSpectatedEntity()) {
             setNametag("", false);
         }
+    }
+
+    /**
+     * @return whether Java hides the name tag of this entity when it has passengers and no team
+     */
+    protected boolean passengersHideNametag() {
+        return true;
     }
 
     public void setLivingEntityFlags(ByteEntityMetadata entityMetadata) {
