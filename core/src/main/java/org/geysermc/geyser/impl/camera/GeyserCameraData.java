@@ -48,12 +48,15 @@ import org.geysermc.geyser.api.bedrock.camera.CameraPerspective;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
 import org.geysermc.geyser.api.bedrock.camera.CameraShake;
 import org.geysermc.geyser.api.bedrock.camera.GuiElement;
+import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -94,8 +97,20 @@ public class GeyserCameraData implements CameraData {
     @Getter
     private CameraPerspective cameraPerspective;
 
+    /**
+     * Replaced by the session's own presets once they are sent to the client.
+     */
+    private volatile CameraPresetRegistry presets = CameraPresetRegistry.create(List.of());
+    private volatile Map<Identifier, GeyserCameraAnimation> animations = Map.of();
+
     public GeyserCameraData(GeyserSession session) {
         this.session = session;
+    }
+
+    public void setPresets(CameraPresetRegistry presets, Map<Identifier, GeyserCameraAnimation> animations) {
+        // Presets first, so no other thread can find an animation before the preset it plays with
+        this.presets = presets;
+        this.animations = Map.copyOf(animations);
     }
 
     @Override
