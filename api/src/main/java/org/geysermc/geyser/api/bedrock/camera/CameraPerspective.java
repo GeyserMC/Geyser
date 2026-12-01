@@ -29,7 +29,10 @@ package org.geysermc.geyser.api.bedrock.camera;
  * Represents a camera perspective that a player's camera can take.
  * All perspectives except for {@link #FREE} are locked to the player's head,
  * and are therefore relative to the player's position and rotation.
+ *
+ * @deprecated since 2.13.0: use the identifiers in {@link CameraPresets} instead
  */
+@Deprecated(since = "2.13.0", forRemoval = true)
 public enum CameraPerspective {
     FIRST_PERSON("minecraft:first_person"),
     FREE("minecraft:free"),
