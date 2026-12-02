@@ -174,6 +174,7 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
                     stackPacket.getResourcePacks().addAll(this.resourcePackLoadEvent.orderedPacks());
                     if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
                         stackPacket.getExperiments().add(new ExperimentData("offhand_parity", true));
+                        stackPacket.getExperiments().add(new ExperimentData("data_driven_vanilla_blocks_and_items", true));
                     }
 
                     session.sendUpstreamPacket(stackPacket);

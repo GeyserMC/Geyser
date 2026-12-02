@@ -36,6 +36,7 @@ import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.geysermc.geyser.entity.EntitySpectateHelper;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundPlayerInputPacket;
 
@@ -146,7 +147,8 @@ public final class InputCache {
             } else {
                 session.stopSneaking(true);
             }
-        } else {
+        } else if (!GameProtocol.is26_70orHigher(session.protocolVersion())) {
+            // Only attempt this when not in the offhand era
             // This allows the player to continue blocking after cooldown without re-sneaking.
             if (sneaking && !entity.getFlag(EntityFlag.BLOCKING) && !entity.getFlag(EntityFlag.USING_ITEM)) {
                 if (session.attemptToBlock()) {
