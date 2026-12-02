@@ -2154,6 +2154,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         if (this.protocolVersion() >= 2259) {
             // Offhand.
             startGamePacket.getExperiments().add(new ExperimentData("offhand_parity", true));
+            startGamePacket.getExperiments().add(new ExperimentData("data_driven_vanilla_blocks_and_items", true));
         }
     }
 
