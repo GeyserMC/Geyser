@@ -127,8 +127,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which means that if the player quickly switch to an item then drop it/use it within a single tick,
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
+        // TODO Check the comments below are 100% the case
         // But **only** switch the slot if we're even going to process this
-        if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE)) {
+        // If this is an offhand packet, don't switch, there's only one offhand
+        if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) && packet.getHand() != HandSlot.OFFHAND) {
             if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
                 session.switchHeldSlot(packet.getHotbarSlot());
             }

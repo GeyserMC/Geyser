@@ -31,7 +31,9 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.Generic9X3Container;
 import org.geysermc.geyser.inventory.holder.BlockInventoryHolder;
+import org.geysermc.geyser.inventory.holder.CompatibleInventoryHolder;
 import org.geysermc.geyser.inventory.holder.InventoryHolder;
+import org.geysermc.geyser.inventory.holder.VirtualInventoryHolder;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.ChestType;
 import org.geysermc.geyser.level.block.property.Properties;
@@ -46,7 +48,7 @@ public class SingleChestInventoryTranslator extends ChestInventoryTranslator<Gen
 
     public SingleChestInventoryTranslator(int size) {
         super(size, 27);
-        this.holder = new BlockInventoryHolder(Blocks.CHEST.defaultBlockState().withValue(Properties.CHEST_TYPE, ChestType.SINGLE),
+        BlockInventoryHolder blockHolder = new BlockInventoryHolder(Blocks.CHEST.defaultBlockState().withValue(Properties.CHEST_TYPE, ChestType.SINGLE),
             ChestBlock.class, ContainerType.CONTAINER, Blocks.ENDER_CHEST, Blocks.BARREL) {
             @Override
             protected boolean isValidBlock(GeyserSession session, Vector3i position, BlockState blockState) {
@@ -77,6 +79,8 @@ public class SingleChestInventoryTranslator extends ChestInventoryTranslator<Gen
                 }
             }
         };
+
+        this.holder = new CompatibleInventoryHolder(blockHolder, new VirtualInventoryHolder(size));
     }
 
     @Override
