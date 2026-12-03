@@ -40,11 +40,11 @@ public record SoundMapping(String sound, float volume, float pitch) {
         if (element instanceof JsonPrimitive primitive && primitive.isString()) {
             return new SoundMapping(primitive.getAsString(), 1.0F, 1.0F);
         } else if (element instanceof JsonObject object) {
-            String sound = object.getAsJsonPrimitive("play_sound").getAsString();
+            JsonPrimitive sound = object.getAsJsonPrimitive("play_sound");
             JsonElement volume = object.get("volume");
             JsonElement pitch = object.get("pitch");
             assert sound != null : "mapping must have a \"play_sound\" key";
-            return new SoundMapping(sound, volume == null ? 1.0F : volume.getAsFloat(), pitch == null ? 1.0F : pitch.getAsFloat());
+            return new SoundMapping(sound.getAsString(), volume == null ? 1.0F : volume.getAsFloat(), pitch == null ? 1.0F : pitch.getAsFloat());
         }
         throw new AssertionError("Sound mapping must either be a string or a JSON object, got: " + element);
     }

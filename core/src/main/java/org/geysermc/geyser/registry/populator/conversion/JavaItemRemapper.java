@@ -25,28 +25,19 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.item.type.Item;
 
-/**
- * I'm so original
- */
-public class ICanHasMoreStates implements BlockRemapper {
-    public static final ICanHasMoreStates INSTANCE = new ICanHasMoreStates();
+@FunctionalInterface
+public interface JavaItemRemapper {
 
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        String name = tag.getString("name");
-        return switch (name) {
-            case "minecraft:fire" -> ConversionHelper.removeStates(tag,
-                "minecraft:connection_north", "minecraft:connection_east",
-                "minecraft:connection_south", "minecraft:connection_west", "minecraft:connection_up");
-            case "minecraft:chorus_plant" -> ConversionHelper.removeStates(tag,
-                "minecraft:connection_north", "minecraft:connection_east",
-                "minecraft:connection_south", "minecraft:connection_west", "minecraft:connection_up",
-                "minecraft:connection_down");
-            case "minecraft:redstone_wire" -> ConversionHelper.removeStates(tag, "redstone_north",
-                "redstone_east", "redstone_south", "redstone_west");
-            default -> DeepFreezeConverter.INSTANCE.remapBlock(tag);
-        };
+    @Nullable Item remapItem(Item item);
+
+    default boolean isJavaOnly(Item item) {
+        return remapItem(item) != null;
+    }
+
+    static JavaItemRemapper identity() {
+        return item -> item;
     }
 }

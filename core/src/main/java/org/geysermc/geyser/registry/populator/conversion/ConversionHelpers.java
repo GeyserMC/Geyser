@@ -25,20 +25,10 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
-import org.cloudburstmc.nbt.NbtMap;
+public final class ConversionHelpers {
+    public static final ConversionHelper TWENTY_SIX_SIXTY = new Bedrock26_60(null);
+    public static final ConversionHelper TWENTY_SIX_FIFTY = new Bedrock26_50(TWENTY_SIX_SIXTY);
+    public static final ConversionHelper TWENTY_SIX_FORTY = new Bedrock26_40(TWENTY_SIX_FIFTY);
 
-public class DeepFreezeConverter implements BlockRemapper {
-    public static final DeepFreezeConverter INSTANCE = new DeepFreezeConverter();
-
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        String name = tag.getString("name");
-
-        if (name.equals("minecraft:unpowered_repeater") || name.equals("minecraft:powered_repeater")) {
-            return ConversionHelper.removeStates(tag, "locked");
-        } else if (name.equals("minecraft:scaffolding")) {
-            return ConversionHelper.removeStates(tag, "bottom");
-        }
-        return tag;
-    }
+    private ConversionHelpers() {}
 }
