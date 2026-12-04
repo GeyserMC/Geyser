@@ -63,9 +63,11 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.geysermc.geyser.inventory.recipe.RecipeUtil.CARTOGRAPHY_RECIPES;
@@ -105,7 +107,13 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             craftingDataPacket.setCleanRecipes(true);
             craftingDataPacket.getMultiData().addAll(CARTOGRAPHY_RECIPES);
 
+            // Each recipe is stored under every Bedrock network ID it expands to (see JavaRecipeBookAddTranslator),
+            // so it must only be expanded once here; otherwise every variant is sent once per variant
+            Set<GeyserRecipe> readded = Collections.newSetFromMap(new IdentityHashMap<>());
             for (GeyserRecipe recipe : session.getCraftingRecipes().values()) {
+                if (!readded.add(recipe)) {
+                    continue;
+                }
                 if (recipe instanceof GeyserShapedRecipe shapedRecipe) {
                     craftingDataPacket.getShapedData().addAll(shapedRecipe.asRecipeData(session));
                 } else if (recipe instanceof GeyserShapelessRecipe shapelessRecipe) {
