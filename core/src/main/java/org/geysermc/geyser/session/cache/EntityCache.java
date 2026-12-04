@@ -170,6 +170,8 @@ public class EntityCache {
         }
 
         if (entity == session.getSpectatedEntity()) {
+            // First, so the camera that comes back when spectating ends does not look at or follow the entity
+            session.getCameraData().onEntityRemoved(entity);
             EntitySpectateHelper.stop(session);
         }
 
@@ -180,6 +182,8 @@ public class EntityCache {
         if (entity.isValid()) {
             entity.despawnEntity();
         }
+        // After despawning, so the camera API cannot bind to the entity again in between
+        session.getCameraData().onEntityRemoved(entity);
 
         // Keep the three map removals atomic relative to off-thread readers, but avoid holding the
         // write lock across despawnEntity()/scoreboard callbacks above and below.
