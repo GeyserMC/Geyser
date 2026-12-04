@@ -34,6 +34,7 @@ import org.geysermc.geyser.item.exception.InvalidCustomMappingsFileException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public class MappingsUtil {
@@ -53,6 +54,10 @@ public class MappingsUtil {
             throw new InvalidCustomMappingsFileException(formatTask(name), PRIMITIVE_ERROR, context);
         }
         return converter.read((JsonPrimitive) element, formatTask(name), context);
+    }
+
+    public static <T> Optional<T> readOptional(JsonElement object, String name, NodeReader<T> converter, String... context) throws InvalidCustomMappingsFileException {
+        return readOrDefault(object, name, converter.optional(), Optional.empty(), context);
     }
 
     public static <T> T readOrDefault(JsonElement object, String name, NodeReader<T> converter, T defaultValue, String... context) throws InvalidCustomMappingsFileException {
@@ -96,6 +101,13 @@ public class MappingsUtil {
     }
 
     public static <T> void readArrayIfPresent(JsonElement object, String name, Consumer<List<T>> consumer, NodeReader<T> converter, String... context) throws InvalidCustomMappingsFileException {
+        List<T> parsed = readOptionalArray(object, name, converter, context);
+        if (!parsed.isEmpty()) {
+            consumer.accept(parsed);
+        }
+    }
+
+    public static <T> List<T> readOptionalArray(JsonElement object, String name, NodeReader<T> converter, String... context) throws InvalidCustomMappingsFileException {
         JsonElement element = getJsonElement(object, name, context);
         if (element != null) {
             if (!element.isJsonArray()) {
@@ -113,8 +125,9 @@ public class MappingsUtil {
                 }
                 objects.add(converter.read((JsonPrimitive) item, task, context));
             }
-            consumer.accept(objects);
+            return objects;
         }
+        return List.of();
     }
 
     private static @Nullable JsonElement getJsonElement(JsonElement element, String name, String... context) throws InvalidCustomMappingsFileException {
