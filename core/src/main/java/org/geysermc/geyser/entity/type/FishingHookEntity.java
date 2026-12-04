@@ -31,6 +31,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.geysermc.erosion.util.BlockPositionIterator;
@@ -44,6 +45,7 @@ import org.geysermc.geyser.level.physics.CollisionManager;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.collision.BlockCollision;
 import org.geysermc.geyser.util.BlockUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -67,7 +69,8 @@ public class FishingHookEntity extends ProjectileEntity {
     private int lavaTopY = Integer.MIN_VALUE;
     private Vector3i lavaScanCell;
     private boolean lavaHoverActive = false;
-    private boolean gravityBeforeHover;
+    // The gravity Java wants, kept while hovering turns it off
+    private boolean javaGravity;
 
     public FishingHookEntity(EntitySpawnContext context, PlayerEntity owner) {
         super(context.headYaw(0));
@@ -90,7 +93,7 @@ public class FishingHookEntity extends ProjectileEntity {
         updateLavaTop(position);
     }
 
-    // The client kills the bobber if it touches lava, so we keep it hovering above it.
+    // The client kills the bobber if it touches lava, so we keep it hovering 0.3 above the lava block.
     // Lower may work but needs testing; 0.3 is safe for now.
     @Override
     public Vector3f bedrockPosition() {
@@ -106,8 +109,9 @@ public class FishingHookEntity extends ProjectileEntity {
     }
 
     /**
-     * Looks for lava around the hook, once per block the hook is in. The client also removes a hook
-     * that is next to lava, so the neighbouring blocks count too.
+     * Looks for lava around the hook, once per block the hook is in. The client only removes a hook
+     * whose own block is lava; the neighbouring blocks count too so the hover starts before the
+     * client's own movement can carry the hook into lava next to it.
      */
     private void updateLavaTop(Vector3f position) {
         Vector3i cell = Vector3i.from(GenericMath.floor(position.getX()), GenericMath.floor(position.getY()), GenericMath.floor(position.getZ()));
@@ -131,13 +135,13 @@ public class FishingHookEntity extends ProjectileEntity {
             if (!lavaHoverActive) {
                 // Take the hook away from the client's own simulation before that carries it into the lava
                 lavaHoverActive = true;
-                gravityBeforeHover = getFlag(EntityFlag.HAS_GRAVITY);
+                javaGravity = getFlag(EntityFlag.HAS_GRAVITY);
                 setFlag(EntityFlag.HAS_GRAVITY, false);
                 updateHoverState();
             }
         } else if (lavaHoverActive) {
             lavaHoverActive = false;
-            setFlag(EntityFlag.HAS_GRAVITY, gravityBeforeHover);
+            setFlag(EntityFlag.HAS_GRAVITY, javaGravity);
             updateHoverState();
         }
     }
@@ -150,6 +154,21 @@ public class FishingHookEntity extends ProjectileEntity {
             motionPacket.setMotion(getMotion());
             session.sendUpstreamPacket(motionPacket);
         }
+    }
+
+    @Override
+    public void setGravity(BooleanEntityMetadata entityMetadata) {
+        if (lavaHoverActive) {
+            javaGravity = !entityMetadata.getPrimitiveValue();
+        } else {
+            super.setGravity(entityMetadata);
+        }
+    }
+
+    @Override
+    public void addAdditionalSpawnData(AddEntityPacket addEntityPacket) {
+        super.addAdditionalSpawnData(addEntityPacket);
+        addEntityPacket.setMotion(getMotion());
     }
 
     // A hovering hook has no gravity on the client and gets no position while it is held, so any
