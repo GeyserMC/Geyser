@@ -1602,6 +1602,17 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Send book update before switching hotbar slot
         bookEditCache.checkForSend();
 
+        // MCJE: `ServerGamePacketListenerImpl#handleSetCarriedItem` stops main hand item use when the selected slot changes.
+        // `LivingEntity#stopUsingItem` calls `LivingEntity#setLivingEntityFlag` to clear `LivingEntity.LIVING_ENTITY_FLAG_IS_USING`.
+        // -> It sends the updated `LivingEntity.DATA_LIVING_ENTITY_FLAGS` to Geyser in a `ClientboundSetEntityDataPacket`.
+
+        // MCBE: the client can report the new main hand slot via `InventoryTransactionPacket` before it sends a `MobEquipmentPacket`.
+        // The first use of the new item can reach Geyser before the MCJE server's `ClientboundSetEntityDataPacket` reports that the player stopped using the previous item.
+        // -> Clear Geyser's cached `EntityFlag.USING_ITEM` here so `GeyserSession#useItem` forwards that first use.
+        if ((playerEntity.getUsedItemHand() == Hand.MAIN_HAND) && playerEntity.getFlag(EntityFlag.USING_ITEM)) {
+            playerEntity.setFlag(EntityFlag.USING_ITEM, false);
+        }
+
         GeyserItemStack oldItem = playerInventoryHolder.inventory().getItemInHand();
         playerInventoryHolder.inventory().setHeldItemSlot(slot);
 
