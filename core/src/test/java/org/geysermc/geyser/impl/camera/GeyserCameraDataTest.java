@@ -1,0 +1,703 @@
+/*
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * @author GeyserMC
+ * @link https://github.com/GeyserMC/Geyser
+ */
+
+package org.geysermc.geyser.impl.camera;
+
+import org.cloudburstmc.math.vector.Vector2f;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.protocol.bedrock.data.ControlScheme;
+import org.cloudburstmc.protocol.bedrock.data.camera.CameraEase;
+import org.cloudburstmc.protocol.bedrock.data.camera.CameraFadeInstruction;
+import org.cloudburstmc.protocol.bedrock.data.camera.CameraSetInstruction;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.CameraInstructionPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ClientboundControlSchemeSetPacket;
+import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
+import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
+import org.geysermc.geyser.api.bedrock.camera.CameraPerspective;
+import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.CameraSet;
+import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
+import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
+import org.geysermc.geyser.session.GeyserSession;
+import org.junit.jupiter.api.Test;
+
+import java.awt.Color;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class GeyserCameraDataTest {
+
+    private static final Vector3f POSITION = Vector3f.from(1, 70, 2);
+
+    private final List<BedrockPacket> packets = new ArrayList<>();
+    private final List<BedrockPacket> sentImmediately = new ArrayList<>();
+    private final List<Runnable> scheduled = new ArrayList<>();
+    private GeyserSession session;
+    private GeyserCameraData camera;
+
+    private void withCamera(Consumer<GeyserCameraData> test) {
+        withCamera(List::of, test);
+    }
+
+    private void withCamera(Supplier<List<GeyserCameraPreset>> customPresets, Consumer<GeyserCameraData> test) {
+        GeyserMockContext.mockContext(context -> {
+            session = context.mock(GeyserSession.class);
+            doAnswer(invocation -> packets.add(invocation.getArgument(0))).when(session).sendUpstreamPacket(any());
+            doAnswer(invocation -> {
+                sentImmediately.add(invocation.getArgument(0));
+                return packets.add(invocation.getArgument(0));
+            }).when(session).sendUpstreamPacketImmediately(any());
+            doAnswer(invocation -> {
+                scheduled.add(invocation.getArgument(0));
+                return null;
+            }).when(session).scheduleInEventLoop(any(), anyLong(), any(TimeUnit.class));
+
+            camera = new GeyserCameraData(session);
+            camera.setPresets(CameraPresetRegistry.create(customPresets.get()), Map.of());
+            test.accept(camera);
+        });
+    }
+
+    private static CameraSet free() {
+        return new GeyserCameraSet.Builder(CameraPresets.FREE).position(POSITION).rotation(10, 90).build();
+    }
+
+    private Entity entity(long geyserId) {
+        Entity entity = mock(Entity.class);
+        when(entity.getSession()).thenReturn(session);
+        when(entity.isValid()).thenReturn(true);
+        when(entity.geyserId()).thenReturn(geyserId);
+        return entity;
+    }
+
+    private CameraInstructionPacket onlyPacket() {
+        assertEquals(1, packets.size(), () -> "Expected one packet, got " + packets);
+        CameraInstructionPacket packet = assertInstanceOf(CameraInstructionPacket.class, packets.remove(0));
+        return packet;
+    }
+
+    /**
+     * A remove target goes out twice: on its own right away, since the client ignores it in the same batch as a teleport,
+     * and queued, so it still comes after camera packets queued before it.
+     */
+    private void assertRemovesTarget() {
+        assertEquals(2, packets.size(), () -> "Expected two packets, got " + packets);
+        CameraInstructionPacket now = assertInstanceOf(CameraInstructionPacket.class, packets.get(0));
+        CameraInstructionPacket queued = assertInstanceOf(CameraInstructionPacket.class, packets.get(1));
+        assertTrue(now.getRemoveTarget().orElse(false));
+        assertTrue(queued.getRemoveTarget().orElse(false));
+        assertEquals(1, sentImmediately.size());
+        assertSame(now, sentImmediately.get(0));
+        packets.clear();
+        sentImmediately.clear();
+    }
+
+    @Test
+    void stoppingToLookAtAnEntityRemovesTheTarget() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.lookAt(entity(5));
+            packets.clear();
+
+            camera.lookAt(null);
+            assertRemovesTarget();
+            camera.lookAt(null);
+            assertTrue(packets.isEmpty(), "There is no target left to remove");
+        });
+    }
+
+    private void runScheduled() {
+        List<Runnable> tasks = List.copyOf(scheduled);
+        scheduled.clear();
+        tasks.forEach(Runnable::run);
+    }
+
+    @Test
+    void requestsWhileSpectatingAreSentWithoutEaseWhenItEnds() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.setCamera(new GeyserCameraSet.Builder(CameraPresets.FREE)
+                .position(POSITION).rotation(10, 90).ease(CameraEaseType.EASE_IN_OUT_SINE, 2).fov(80, CameraEaseType.LINEAR, 1)
+                .build());
+            camera.setFov(70f);
+            assertTrue(packets.isEmpty());
+            assertEquals(CameraPresets.FREE, camera.currentPreset());
+
+            camera.onSpectatingStopped();
+            CameraInstructionPacket packet = onlyPacket();
+            CameraSetInstruction set = packet.getSetInstruction();
+            assertEquals("minecraft:free", set.getPreset().getIdentifier());
+            assertEquals(POSITION, set.getPos());
+            assertEquals(Vector2f.from(10, 90), set.getRot());
+            assertNull(set.getEase());
+            assertEquals(70f, packet.getFovInstruction().getFov());
+            assertEquals(0f, packet.getFovInstruction().getEaseTime());
+            assertTrue(scheduled.isEmpty(), "The camera must not be cleared afterwards");
+        });
+    }
+
+    @Test
+    void theCameraFromBeforeSpectatingComesBack() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            packets.clear();
+
+            camera.onSpectatingStarted();
+            assertTrue(packets.isEmpty());
+            camera.onSpectatingStopped();
+
+            CameraInstructionPacket packet = onlyPacket();
+            assertEquals(POSITION, packet.getSetInstruction().getPos());
+            assertEquals(Vector2f.from(10, 90), packet.getSetInstruction().getRot());
+            assertNull(packet.getFovInstruction(), "The field of view did not change");
+        });
+    }
+
+    @Test
+    void theTargetIsRemovedWhileSpectating() {
+        withCamera(camera -> {
+            Entity target = entity(5);
+            camera.setCamera(free());
+            camera.lookAt(target);
+            packets.clear();
+
+            camera.onSpectatingStarted();
+            assertRemovesTarget();
+
+            camera.onSpectatingStopped();
+            assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
+    void withoutACameraThePlayersOwnComesBack() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.onSpectatingStopped();
+
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertEquals("minecraft:first_person", set.getPreset().getIdentifier());
+            assertTrue(set.getDefaultPreset().orElse(false));
+
+            runScheduled();
+            assertTrue(onlyPacket().getClear().orElse(false));
+        });
+    }
+
+    @Test
+    void aCameraRightAfterSpectatingIsNotCleared() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.onSpectatingStopped();
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            packets.clear();
+
+            runScheduled();
+            assertTrue(packets.isEmpty());
+        });
+    }
+
+    @Test
+    void aClearWhileSpectatingGivesThePlayerCameraBack() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            packets.clear();
+            camera.onSpectatingStarted();
+            camera.clearCameraInstructions();
+            assertTrue(packets.isEmpty());
+
+            camera.onSpectatingStopped();
+            assertEquals("minecraft:first_person", onlyPacket().getSetInstruction().getPreset().getIdentifier());
+            assertNull(camera.currentPreset());
+        });
+    }
+
+    @Test
+    void animationsCannotPlayWhileSpectating() {
+        withCamera(camera -> {
+            GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(CameraSplineType.CATMULL_ROM, 2);
+            for (int i = 0; i < 4; i++) {
+                builder.point(Vector3f.from(i, 64, 0));
+            }
+            GeyserCameraAnimation animation = (GeyserCameraAnimation) builder.rotation(10, 20, 30, 0).build();
+            camera.onSpectatingStarted();
+            assertThrows(IllegalStateException.class, () -> camera.playAnimation(animation));
+            assertTrue(packets.isEmpty());
+            assertFalse(camera.isAnimationPlaying());
+        });
+    }
+
+    @Test
+    void aDimensionChangeSendsAFreeCameraBackToThePlayer() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.setFov(80f);
+            packets.clear();
+
+            camera.onDimensionChange();
+            assertEquals(2, packets.size());
+            assertTrue(((CameraInstructionPacket) packets.get(0)).getClear().orElse(false));
+            assertEquals(80f, ((CameraInstructionPacket) packets.get(1)).getFovInstruction().getFov());
+            assertNull(camera.currentPreset());
+            assertEquals(80f, camera.fov());
+        });
+    }
+
+    @Test
+    void aDimensionChangeGivesThePlayerTheirOwnControlScheme() {
+        withCamera(() -> List.of((GeyserCameraPreset) new GeyserCameraPreset.Builder(Identifier.of("test", "relative"))
+            .parent(CameraPresets.FREE).controlScheme(CameraControlScheme.CAMERA_RELATIVE).build()), camera -> {
+            camera.setCamera(Identifier.of("test", "relative"));
+            packets.clear();
+
+            camera.onDimensionChange();
+            assertEquals(2, packets.size(), () -> "Expected two packets, got " + packets);
+            assertTrue(((CameraInstructionPacket) packets.get(0)).getClear().orElse(false));
+            ClientboundControlSchemeSetPacket scheme = assertInstanceOf(ClientboundControlSchemeSetPacket.class, packets.get(1));
+            assertEquals(ControlScheme.LOCKED_PLAYER_RELATIVE_STRAFE, scheme.getScheme());
+        });
+    }
+
+    @Test
+    void aDimensionChangeDropsTheTarget() {
+        withCamera(camera -> {
+            // The player's own entity, which is not removed with the others
+            camera.setCamera(free());
+            camera.lookAt(entity(1));
+            camera.onDimensionChange();
+            assertNull(camera.lookingAt());
+            packets.clear();
+
+            camera.setCamera(free());
+            assertNull(onlyPacket().getTargetInstruction(), "The clear removed the target on the client");
+        });
+    }
+
+    @Test
+    void anEntityRemovedWhileSpectatedIsNotLookedAtAfterwards() {
+        withCamera(camera -> {
+            Entity target = entity(5);
+            camera.setCamera(free());
+            camera.lookAt(target);
+            packets.clear();
+            camera.onSpectatingStarted();
+            assertRemovesTarget();
+
+            // EntityCache does this before spectating stops
+            camera.onEntityRemoved(target);
+            assertTrue(packets.isEmpty());
+            camera.onSpectatingStopped();
+            CameraInstructionPacket packet = onlyPacket();
+            assertEquals(POSITION, packet.getSetInstruction().getPos());
+            assertNull(packet.getTargetInstruction());
+            assertNull(camera.lookingAt());
+        });
+    }
+
+    @Test
+    void aRemovedEntityIsNoLongerFollowedOrLookedAt() {
+        withCamera(camera -> {
+            Entity followed = entity(5);
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            camera.attachTo(followed);
+            packets.clear();
+
+            camera.onEntityRemoved(entity(6));
+            assertTrue(packets.isEmpty(), "The camera does not use that entity");
+            camera.onEntityRemoved(followed);
+            assertTrue(onlyPacket().getDetachFromEntity().orElse(false));
+            assertNull(camera.attachedEntity());
+
+            Entity target = entity(7);
+            camera.setCamera(free());
+            camera.lookAt(target);
+            packets.clear();
+            camera.onEntityRemoved(target);
+            assertRemovesTarget();
+            assertNull(camera.lookingAt());
+        });
+    }
+
+    @Test
+    void theFieldOfViewFromSpectatingComesWithThePlayersCamera() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.setFov(80f);
+            camera.onSpectatingStopped();
+            CameraInstructionPacket packet = onlyPacket();
+            assertEquals("minecraft:first_person", packet.getSetInstruction().getPreset().getIdentifier());
+            assertEquals(80f, packet.getFovInstruction().getFov());
+
+            // A camera right after spectating cancels the clear, and with it the field of view the clear sends again
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            packets.clear();
+            runScheduled();
+            assertTrue(packets.isEmpty());
+        });
+    }
+
+    @Test
+    void aDimensionChangeKeepsOtherCameras() {
+        withCamera(camera -> {
+            Identifier orbit = CameraPresets.FOLLOW_ORBIT;
+            camera.setCamera(orbit);
+            packets.clear();
+
+            camera.onDimensionChange();
+            assertTrue(packets.isEmpty());
+            assertEquals(orbit, camera.currentPreset());
+        });
+    }
+
+    @Test
+    void aDimensionChangeForgetsFreePoses() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.onDimensionChange();
+            camera.setCamera(CameraPresets.FREE);
+            packets.clear();
+
+            camera.onSpectatingStarted();
+            camera.onSpectatingStopped();
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertNull(set.getPos(), "A position from the old dimension must not come back");
+        });
+    }
+
+    @Test
+    void aServerSwitchGivesThePlayerTheirCameraBack() {
+        withCamera(camera -> {
+            camera.onServerSwitch();
+            assertTrue(packets.isEmpty(), "Nothing was changed");
+
+            camera.setCamera(free());
+            camera.setFov(80f);
+            packets.clear();
+            camera.onServerSwitch();
+            assertTrue(onlyPacket().getClear().orElse(false));
+            assertNull(camera.currentPreset());
+            assertNull(camera.fov());
+
+            camera.setCamera(CameraPresets.FREE);
+            packets.clear();
+            camera.onSpectatingStarted();
+            camera.onSpectatingStopped();
+            assertNull(onlyPacket().getSetInstruction().getPos(), "A position from the previous server must not come back");
+        });
+    }
+
+    @Test
+    void repeatedSetsDoNotPutOffTheDetach() {
+        withCamera(camera -> {
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            camera.attachTo(entity(5));
+            camera.attachTo(null);
+            packets.clear();
+
+            // An attach binds to every orbit and boom preset, so this one has to be freed once it is active
+            camera.setCamera(CameraPresets.FIXED_BOOM);
+            camera.setCamera(CameraPresets.FIXED_BOOM);
+            packets.clear();
+            runScheduled();
+            assertTrue(onlyPacket().getDetachFromEntity().orElse(false));
+
+            camera.setCamera(CameraPresets.FIXED_BOOM);
+            assertTrue(scheduled.isEmpty(), "The preset is already detached");
+        });
+    }
+
+    @Test
+    void theFreePoseComesBackAfterSpectatingOnAnotherCamera() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            camera.onSpectatingStarted();
+            camera.onSpectatingStopped();
+            packets.clear();
+
+            // Spectating moved minecraft:free on the client, so a set without a pose has to bring the last one back
+            camera.setCamera(CameraPresets.FREE);
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertEquals(POSITION, set.getPos());
+            assertEquals(Vector2f.from(10, 90), set.getRot());
+
+            camera.setCamera(CameraPresets.FREE);
+            assertNull(onlyPacket().getSetInstruction().getPos(), "The pose only has to be sent again once");
+        });
+    }
+
+    @Test
+    void aDelayedDetachOnlyReachesThePresetItWasMeantFor() {
+        withCamera(camera -> {
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            camera.attachTo(entity(5));
+            camera.attachTo(null);
+
+            camera.setCamera(CameraPresets.FIXED_BOOM);
+            camera.setCamera(free());
+            packets.clear();
+            runScheduled();
+            assertTrue(packets.isEmpty(), "The boom preset is no longer active");
+
+            camera.setCamera(CameraPresets.FIXED_BOOM);
+            camera.attachTo(entity(6));
+            packets.clear();
+            runScheduled();
+            assertTrue(packets.isEmpty(), "The camera follows an entity again");
+        });
+    }
+
+    @Test
+    void theFreePoseOnlyCountsAsSentOnceSpectatingEnded() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.onSpectatingStarted();
+            camera.setCamera(CameraPresets.FREE);
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            camera.onSpectatingStopped();
+            packets.clear();
+
+            camera.setCamera(CameraPresets.FREE);
+            assertEquals(POSITION, onlyPacket().getSetInstruction().getPos(), "Nothing was sent while spectating");
+        });
+    }
+
+    @Test
+    void aSetIsRejectedWhenItsPresetCannotDoWhatItAsksFor() {
+        withCamera(camera -> {
+            Entity pig = entity(5);
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(
+                new GeyserCameraSet.Builder(CameraPresets.FOLLOW_ORBIT).lookAt(pig).build()));
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(
+                new GeyserCameraSet.Builder(CameraPresets.FREE).attachTo(pig).build()));
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(
+                new GeyserCameraSet.Builder(CameraPresets.FOLLOW_ORBIT).position(POSITION).build()));
+            // No preset can do both, so a set that looks at one entity and follows another never gets through
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(
+                new GeyserCameraSet.Builder(CameraPresets.FREE).lookAt(pig).attachTo(pig).build()));
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(
+                new GeyserCameraSet.Builder(CameraPresets.FOLLOW_ORBIT).lookAt(pig).attachTo(pig).build()));
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(
+                new GeyserCameraSet.Builder(CameraPresets.FREE).viewOffset(Vector2f.from(1, 0)).build()));
+            assertTrue(packets.isEmpty());
+            assertNull(camera.currentPreset());
+        });
+    }
+
+    @Test
+    void entitiesOfAnotherSessionOrNoLongerSpawnedAreRejected() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            Entity foreign = mock(Entity.class);
+            when(foreign.getSession()).thenReturn(mock(GeyserSession.class));
+            when(foreign.isValid()).thenReturn(true);
+            Entity gone = entity(7);
+            when(gone.isValid()).thenReturn(false);
+
+            assertThrows(IllegalArgumentException.class, () -> camera.lookAt(foreign));
+            assertThrows(IllegalArgumentException.class, () -> camera.lookAt(gone));
+            assertNull(camera.lookingAt());
+        });
+    }
+
+    @Test
+    void aSecondAnimationCannotStartWhileOneIsPlaying() {
+        withCamera(camera -> {
+            GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(CameraSplineType.LINEAR, 5);
+            for (int i = 0; i < 3; i++) {
+                builder.point(Vector3f.from(i, 64, 0));
+            }
+            GeyserCameraAnimation animation = (GeyserCameraAnimation) builder.rotation(0, 0, 0, 0).build();
+
+            camera.playAnimation(animation);
+            assertTrue(camera.isAnimationPlaying());
+            assertThrows(IllegalStateException.class, () -> camera.playAnimation(animation));
+        });
+    }
+
+    @Test
+    void aPresetGetsItsOwnOffsetsBackAfterASetReplacedThem() {
+        withCamera(camera -> {
+            camera.setCamera(new GeyserCameraSet.Builder(CameraPresets.FOLLOW_ORBIT).viewOffset(Vector2f.from(2, 0)).build());
+            packets.clear();
+
+            // The client keeps the offset for the preset, so the preset's own has to be sent
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertEquals(Vector2f.ZERO, set.getViewOffset());
+            assertEquals(Vector3f.ZERO, set.getEntityOffset());
+
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            assertNull(onlyPacket().getSetInstruction().getViewOffset(), "Nothing is left to put back");
+        });
+    }
+
+    @Test
+    void forcingAPerspectiveSwitchesToItsPreset() {
+        withCamera(camera -> {
+            camera.forceCameraPerspective(CameraPerspective.THIRD_PERSON);
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertEquals("minecraft:third_person", set.getPreset().getIdentifier());
+            assertNull(set.getPos());
+            assertNull(set.getRot());
+            assertEquals(CameraPerspective.THIRD_PERSON, camera.forcedCameraPerspective());
+            assertEquals(CameraPresets.THIRD_PERSON, camera.currentPreset());
+
+            camera.forceCameraPerspective(CameraPerspective.THIRD_PERSON);
+            assertTrue(packets.isEmpty(), "The perspective is already forced");
+
+            assertThrows(IllegalArgumentException.class, () -> camera.forceCameraPerspective(CameraPerspective.FREE));
+
+            camera.clearCameraInstructions();
+            assertNull(camera.forcedCameraPerspective());
+        });
+    }
+
+    @Test
+    void theForcedPerspectiveFollowsThePresetSwitchedTo() {
+        withCamera(camera -> {
+            camera.setCamera(CameraPresets.THIRD_PERSON_FRONT);
+            assertEquals(CameraPerspective.THIRD_PERSON_FRONT, camera.forcedCameraPerspective());
+
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            assertNull(camera.forcedCameraPerspective(), "No perspective stands for an orbit camera");
+        });
+    }
+
+    @Test
+    void aCameraPositionIsSentAsASet() {
+        withCamera(camera -> {
+            camera.sendCameraPosition(new GeyserCameraPosition.Builder()
+                .position(POSITION).rotationX(10).rotationY(90)
+                .easeType(CameraEaseType.EASE_IN_OUT_SINE).easeSeconds(2)
+                .cameraFade(new GeyserCameraFade.Builder().color(Color.BLACK).fadeInSeconds(1).fadeHoldSeconds(2).fadeOutSeconds(3).build())
+                .playerPositionForAudio(true)
+                .build());
+
+            CameraInstructionPacket packet = onlyPacket();
+            CameraSetInstruction set = packet.getSetInstruction();
+            assertEquals("geyser:free_audio", set.getPreset().getIdentifier());
+            assertEquals(POSITION, set.getPos());
+            assertEquals(Vector2f.from(10, 90), set.getRot());
+            assertNull(set.getFacing());
+            assertEquals(CameraEase.fromName(CameraEaseType.EASE_IN_OUT_SINE.id()), set.getEase().getEaseType());
+            assertEquals(2f, set.getEase().getTime());
+            assertEquals(Color.BLACK, packet.getFadeInstruction().getColor());
+            assertEquals(new CameraFadeInstruction.TimeData(1, 2, 3), packet.getFadeInstruction().getTimeData());
+            assertEquals(CameraPerspective.FREE, camera.forcedCameraPerspective());
+            assertEquals(Identifier.of("geyser", "free_audio"), camera.currentPreset());
+
+            packets.clear();
+            camera.forceCameraPerspective(CameraPerspective.FREE);
+            assertTrue(packets.isEmpty(), "The camera is already a free one, so this does not throw");
+        });
+    }
+
+    @Test
+    void aCameraPositionCanFaceAPosition() {
+        withCamera(camera -> {
+            Vector3f facing = Vector3f.from(4, 64, 4);
+            camera.sendCameraPosition(new GeyserCameraPosition.Builder()
+                .position(POSITION).facingPosition(facing).renderPlayerEffects(true).build());
+
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertEquals("geyser:free_effects", set.getPreset().getIdentifier());
+            assertEquals(POSITION, set.getPos());
+            assertEquals(facing, set.getFacing());
+            assertNull(set.getRot(), "The client turns to the position, so no rotation is sent with it");
+            assertNull(set.getEase());
+        });
+    }
+
+    @Test
+    void aCameraPositionKeepsTheEntityLookedAt() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.lookAt(entity(5));
+            packets.clear();
+            sentImmediately.clear();
+
+            camera.sendCameraPosition(new GeyserCameraPosition.Builder().position(POSITION).playerPositionForAudio(true).build());
+            CameraInstructionPacket packet = assertInstanceOf(CameraInstructionPacket.class, packets.get(packets.size() - 1));
+            assertTrue(packet.getRemoveTarget().orElse(false), "The target is taken off the camera being left");
+            assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
+    void itemFramesCannotBeFollowedOrLookedAt() {
+        withCamera(camera -> {
+            ItemFrameEntity frame = mock(ItemFrameEntity.class);
+            when(frame.getSession()).thenReturn(session);
+            when(frame.isValid()).thenReturn(true);
+
+            camera.setCamera(free());
+            packets.clear();
+            assertThrows(IllegalArgumentException.class, () -> camera.lookAt(frame));
+            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(new GeyserCameraSet.Builder(CameraPresets.FREE).lookAt(frame).build()));
+            assertNull(camera.lookingAt());
+
+            camera.setCamera(CameraPresets.FOLLOW_ORBIT);
+            packets.clear();
+            assertThrows(IllegalArgumentException.class, () -> camera.attachTo(frame));
+            assertNull(camera.attachedEntity());
+            assertTrue(packets.isEmpty(), "Nothing is sent for an entity the client does not have");
+        });
+    }
+
+    @Test
+    void aRejectedLookAtOffsetLeavesTheBuilderAsItWas() {
+        withCamera(camera -> {
+            Entity first = entity(5);
+            GeyserCameraSet.Builder builder = new GeyserCameraSet.Builder(CameraPresets.FREE).lookAt(first, Vector3f.UP);
+            assertThrows(IllegalArgumentException.class, () -> builder.lookAt(entity(6), Vector3f.from(Float.NaN, 0, 0)));
+
+            CameraSet set = builder.build();
+            assertSame(first, set.lookAt());
+            assertEquals(Vector3f.UP, set.lookAtOffset());
+        });
+    }
+}
