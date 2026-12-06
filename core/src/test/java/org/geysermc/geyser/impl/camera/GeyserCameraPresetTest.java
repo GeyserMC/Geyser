@@ -26,10 +26,16 @@
 package org.geysermc.geyser.impl.camera;
 
 import org.cloudburstmc.math.vector.Vector2f;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
+import org.geysermc.geyser.api.bedrock.camera.CameraAnimationRegisterException;
 import org.geysermc.geyser.api.bedrock.camera.CameraPresetRegisterException;
 import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
 import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.event.type.SessionDefineCameraPresetsEventImpl;
 import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
+import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -111,6 +117,55 @@ class GeyserCameraPresetTest {
             assertEquals(4f, resolved.radius());
             assertEquals(CameraPresets.FOLLOW_ORBIT, resolved.parent(), "The client ignores the values of a custom parent (1.26.60)");
             assertNull(resolved.startingRotation());
+        });
+    }
+
+    private static GeyserCameraPreset preset(String path, Identifier parent) {
+        return (GeyserCameraPreset) new GeyserCameraPreset.Builder(Identifier.of("test", path)).parent(parent).build();
+    }
+
+    private static CameraAnimation animation(Identifier preset) {
+        GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(CameraSplineType.LINEAR, 2);
+        for (int i = 0; i < 3; i++) {
+            builder.point(Vector3f.from(i, 64, 0));
+        }
+        return builder.rotation(0, 0, 0, 0).preset(preset).build();
+    }
+
+    @Test
+    void theEventRejectsDuplicatesAndUnknownParents() {
+        GeyserMockContext.mockContext(context -> {
+            SessionDefineCameraPresetsEventImpl event = new SessionDefineCameraPresetsEventImpl(context.mock(GeyserSession.class));
+            GeyserCameraPreset orbit = preset("orbit", CameraPresets.FOLLOW_ORBIT);
+            event.register(orbit);
+            event.register(preset("closer_orbit", orbit.identifier()));
+
+            assertThrows(CameraPresetRegisterException.class, () -> event.register(orbit));
+            assertThrows(CameraPresetRegisterException.class, () -> event.register(preset("orbit", CameraPresets.FREE)));
+            assertThrows(CameraPresetRegisterException.class, () -> event.register(preset("orphan", Identifier.of("test", "missing"))));
+            assertThrows(CameraPresetRegisterException.class, () -> event.register(preset("audio", Identifier.of("geyser", "free_audio"))));
+            assertThrows(CameraPresetRegisterException.class, () -> event.register(
+                new GeyserCameraPreset.Builder(Identifier.of("geyser", "free_audio")).parent(CameraPresets.FREE).build()));
+            assertEquals(2, event.presets().size());
+        });
+    }
+
+    @Test
+    void theEventOnlyTakesAnimationsOnAFreePreset() {
+        GeyserMockContext.mockContext(context -> {
+            SessionDefineCameraPresetsEventImpl event = new SessionDefineCameraPresetsEventImpl(context.mock(GeyserSession.class));
+            GeyserCameraPreset free = preset("free", CameraPresets.FREE);
+            GeyserCameraPreset orbit = preset("orbit", CameraPresets.FOLLOW_ORBIT);
+            event.register(free);
+            event.register(preset("still_free", free.identifier()));
+            event.register(orbit);
+
+            event.register(Identifier.of("test", "flight"), animation(CameraPresets.FREE));
+            event.register(Identifier.of("test", "custom_flight"), animation(Identifier.of("test", "still_free")));
+            assertThrows(CameraAnimationRegisterException.class, () -> event.register(Identifier.of("test", "flight"), animation(CameraPresets.FREE)));
+            assertThrows(CameraAnimationRegisterException.class, () -> event.register(Identifier.of("test", "orbit_flight"), animation(orbit.identifier())));
+            assertThrows(CameraAnimationRegisterException.class, () -> event.register(Identifier.of("test", "lost_flight"), animation(Identifier.of("test", "missing"))));
+            assertEquals(2, event.animations().size());
         });
     }
 }

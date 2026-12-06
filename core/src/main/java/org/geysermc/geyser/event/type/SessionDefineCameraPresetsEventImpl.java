@@ -28,6 +28,7 @@ package org.geysermc.geyser.event.type;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimationRegisterException;
 import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
 import org.geysermc.geyser.api.util.Identifier;
@@ -66,13 +67,7 @@ public class SessionDefineCameraPresetsEventImpl extends SessionDefineCameraPres
         if (closed) {
             throw new IllegalStateException("Camera presets were already sent to " + connection().bedrockUsername());
         }
-        if (preset.equals(presets.get(preset.identifier()))) {
-            return;
-        }
-        List<GeyserCameraPreset> withNew = new ArrayList<>(registeredPresets());
-        withNew.add((GeyserCameraPreset) preset);
-        // Checks the parent and duplicates against the built-in presets too
-        CameraPresetRegistry.create(withNew);
+        CameraPresetRegistry.check((GeyserCameraPreset) preset, presets.keySet());
         presets.put(preset.identifier(), preset);
     }
 
@@ -91,15 +86,14 @@ public class SessionDefineCameraPresetsEventImpl extends SessionDefineCameraPres
         if (closed) {
             throw new IllegalStateException("Camera animations for " + connection().bedrockUsername() + " can no longer be registered");
         }
-        CameraAnimation existing = animations.get(identifier);
-        if (animation.equals(existing)) {
-            return;
-        }
-        if (existing != null) {
+        if (animations.containsKey(identifier)) {
             throw new CameraAnimationRegisterException("Camera animation " + identifier + " is already registered");
         }
-        CameraPresetRegistry.Entry preset = CameraPresetRegistry.create(registeredPresets()).get(animation.preset());
-        if (preset == null || !preset.canMove()) {
+        Identifier root = animation.preset();
+        for (CameraPreset custom = presets.get(root); custom != null; custom = presets.get(root)) {
+            root = custom.parent();
+        }
+        if (!CameraPresets.FREE.equals(CameraPresetRegistry.builtInRoot(root))) {
             throw new CameraAnimationRegisterException("Camera animation " + identifier + " needs a registered preset inheriting from minecraft:free, not " + animation.preset());
         }
         animations.put(identifier, animation);

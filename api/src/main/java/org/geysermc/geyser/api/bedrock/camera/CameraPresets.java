@@ -31,6 +31,7 @@ import org.geysermc.geyser.api.util.Identifier;
 /**
  * The camera presets that every Bedrock client has built in.
  * Custom presets inherit from one of these, see {@link CameraPreset.Builder#parent(Identifier)}.
+ * These replace the deprecated {@link CameraPerspective}.
  *
  * @since 2.13.0
  */

@@ -25,7 +25,9 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.returnsreceiver.qual.This;
+import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.GeyserApi;
@@ -118,7 +120,7 @@ public interface CameraSet {
      * @return the ease duration in seconds
      * @since 2.13.0
      */
-    float easeSeconds();
+    @NonNegative float easeSeconds();
 
     /**
      * Gets a fade that runs together with the switch.
@@ -163,7 +165,7 @@ public interface CameraSet {
      * @see CameraData#setFov(Float)
      * @since 2.13.0
      */
-    @Nullable Float fov();
+    @Nullable @IntRange(from = 30, to = 110) Float fov();
 
     /**
      * Gets how the field of view eases to {@link #fov()}.
@@ -179,7 +181,7 @@ public interface CameraSet {
      * @return the ease duration in seconds
      * @since 2.13.0
      */
-    float fovEaseSeconds();
+    @NonNegative float fovEaseSeconds();
 
     /**
      * Creates a builder for a camera set.
@@ -222,7 +224,7 @@ public interface CameraSet {
          * @since 2.13.0
          */
         @This
-        Builder rotation(float pitch, float yaw);
+        Builder rotation(@IntRange(from = -90, to = 90) float pitch, float yaw);
 
         /**
          * Sets a position for the camera to face and clears {@link #rotation(float, float)}.
@@ -271,7 +273,7 @@ public interface CameraSet {
          * @since 2.13.0
          */
         @This
-        Builder ease(CameraEaseType type, float seconds);
+        Builder ease(CameraEaseType type, @NonNegative float seconds);
 
         /**
          * Sets a fade that runs together with the switch.
@@ -285,7 +287,9 @@ public interface CameraSet {
         Builder fade(CameraFade fade);
 
         /**
-         * Sets the entity the camera keeps looking at, aiming at its center.
+         * Sets the entity the camera keeps looking at, aiming at its center. The set then only works on the connection
+         * the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException}
+         * on any other.
          *
          * @param entity the entity to look at
          * @return this builder
@@ -296,7 +300,9 @@ public interface CameraSet {
         Builder lookAt(GeyserEntity entity);
 
         /**
-         * Sets the entity the camera keeps looking at, aiming at a point offset from its center.
+         * Sets the entity the camera keeps looking at, aiming at a point offset from its center. The set then only works
+         * on the connection the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an
+         * {@link IllegalArgumentException} on any other.
          *
          * @param entity the entity to look at
          * @param offset the offset from the center of the entity
@@ -310,7 +316,9 @@ public interface CameraSet {
         Builder lookAt(GeyserEntity entity, Vector3f offset);
 
         /**
-         * Sets the entity the camera follows instead of the player.
+         * Sets the entity the camera follows instead of the player. The set then only works on the connection the
+         * entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException} on
+         * any other.
          *
          * @param entity the entity to follow
          * @return this builder
@@ -330,7 +338,7 @@ public interface CameraSet {
          * @since 2.13.0
          */
         @This
-        Builder fov(float fov);
+        Builder fov(@IntRange(from = 30, to = 110) float fov);
 
         /**
          * Sets the field of view to ease to.
@@ -344,7 +352,7 @@ public interface CameraSet {
          * @since 2.13.0
          */
         @This
-        Builder fov(float fov, CameraEaseType type, float seconds);
+        Builder fov(@IntRange(from = 30, to = 110) float fov, CameraEaseType type, @NonNegative float seconds);
 
         /**
          * Builds the camera set.

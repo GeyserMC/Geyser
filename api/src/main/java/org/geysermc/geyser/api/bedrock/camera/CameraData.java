@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
+import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
@@ -283,7 +285,7 @@ public interface CameraData {
      * @see #setFov(Float)
      * @since 2.13.0
      */
-    default void setFov(float fov) {
+    default void setFov(@IntRange(from = 30, to = 110) float fov) {
         setFov(Float.valueOf(fov));
     }
 
@@ -295,7 +297,7 @@ public interface CameraData {
      * @throws IllegalArgumentException if the field of view is out of range
      * @since 2.13.0
      */
-    void setFov(@Nullable Float fov);
+    void setFov(@Nullable @IntRange(from = 30, to = 110) Float fov);
 
     /**
      * Eases the field of view to a new value.
@@ -306,7 +308,7 @@ public interface CameraData {
      * @throws IllegalArgumentException if the field of view is out of range, or the ease time is negative or not finite
      * @since 2.13.0
      */
-    void setFov(float fov, CameraEaseType easeType, float easeSeconds);
+    void setFov(@IntRange(from = 30, to = 110) float fov, CameraEaseType easeType, @NonNegative float easeSeconds);
 
     /**
      * Sets how movement input is read. The control scheme stays when switching presets.
@@ -414,7 +416,7 @@ public interface CameraData {
      * @return the field of view, or null if the player's own setting is used
      * @since 2.13.0
      */
-    @Nullable Float fov();
+    @Nullable @IntRange(from = 30, to = 110) Float fov();
 
     /**
      * Gets the control scheme set through this API.

@@ -41,7 +41,7 @@ import java.util.Map;
 /**
  * Called once for every connection, right before Geyser sends the camera presets to the client.
  * Presets registered here can be activated with {@link CameraData#setCamera(Identifier)} for the rest of the session.
- * Presets cannot be added or changed later in the session, so this is the only place to register them.
+ * Presets cannot be added or changed later in the session lifecycle.
  * <p>
  * The connection's camera cannot be used inside this event yet, since the client does not have the presets. It can
  * be used from the {@link SessionJoinEvent} on.
@@ -69,11 +69,11 @@ public abstract class SessionDefineCameraPresetsEvent extends ConnectionEvent {
 
     /**
      * Registers a preset for this connection. A preset can inherit from one of the {@link CameraPresets} or from a
-     * preset registered before it. Registering an equal preset again does nothing.
+     * preset registered before it.
      *
      * @param preset the preset to register
-     * @throws CameraPresetRegisterException if a different preset with the same identifier is already registered, or
-     *     the parent is unknown
+     * @throws CameraPresetRegisterException if a preset with the same identifier is already registered, or the parent
+     *     is unknown
      * @throws IllegalStateException if the event has already finished
      * @since 2.13.0
      */
@@ -91,12 +91,11 @@ public abstract class SessionDefineCameraPresetsEvent extends ConnectionEvent {
     /**
      * Registers an animation for this connection, so it can be played by identifier with
      * {@link CameraData#playAnimation(Identifier)}. The animation's preset has to be registered before it.
-     * Registering an equal animation again does nothing.
      *
      * @param identifier the identifier to play the animation with
      * @param animation the animation
-     * @throws CameraAnimationRegisterException if a different animation with the same identifier is already
-     *     registered, or the animation's preset is unknown or does not inherit from {@link CameraPresets#FREE}
+     * @throws CameraAnimationRegisterException if an animation with the same identifier is already registered, or the
+     *     animation's preset is unknown or does not inherit from {@link CameraPresets#FREE}
      * @throws IllegalStateException if the event has already finished
      * @since 2.13.0
      */

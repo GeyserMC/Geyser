@@ -37,9 +37,11 @@ import org.geysermc.geyser.api.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The camera presets of one session: Geyser's built-in presets at their fixed indices, then the presets registered
@@ -109,20 +111,14 @@ public final class CameraPresetRegistry {
 
         for (int i = 0; i < CameraDefinitions.CAMERA_PRESETS.size(); i++) {
             Identifier identifier = Identifier.of(CameraDefinitions.CAMERA_PRESETS.get(i).getIdentifier());
-            // Geyser's own geyser:free_* variants all inherit from free; the rest are built into the client
-            Identifier root = identifier.vanilla() ? identifier : CameraPresets.FREE;
-            entries.put(identifier, new Entry(identifier, root, CameraDefinitions.getById(i), null));
+            entries.put(identifier, new Entry(identifier, builtInRoot(identifier), CameraDefinitions.getById(i), null));
         }
 
+        Set<Identifier> registered = new HashSet<>();
         for (GeyserCameraPreset preset : custom) {
+            check(preset, registered);
+            registered.add(preset.identifier());
             Entry parent = entries.get(preset.parent());
-            // Geyser's own geyser:free_* presets are not part of the API and are not resolved like custom presets
-            if (parent == null || (parent.preset() == null && !parent.identifier().vanilla())) {
-                throw new CameraPresetRegisterException("Unknown parent camera preset " + preset.parent() + " for " + preset.identifier());
-            }
-            if (entries.containsKey(preset.identifier())) {
-                throw new CameraPresetRegisterException("Camera preset " + preset.identifier() + " is already registered");
-            }
             NamedDefinition definition = CameraDefinitions.CameraDefinition.of(preset.identifier().toString(), bedrockPresets.size());
             GeyserCameraPreset resolved = parent.preset() == null ? preset : preset.inheriting(parent.preset());
             entries.put(preset.identifier(), new Entry(preset.identifier(), parent.root(), definition, resolved));
@@ -130,6 +126,38 @@ public final class CameraPresetRegistry {
         }
 
         return new CameraPresetRegistry(entries, bedrockPresets);
+    }
+
+    /**
+     * Checks a custom preset against Geyser's built-in presets and the custom presets registered before it.
+     *
+     * @throws CameraPresetRegisterException if the parent is unknown or the identifier is taken
+     */
+    public static void check(GeyserCameraPreset preset, Set<Identifier> registered) {
+        Identifier parent = preset.parent();
+        // Geyser's own geyser:free_* presets are not part of the API and are not resolved like custom presets
+        if (!registered.contains(parent) && !(parent.vanilla() && builtInRoot(parent) != null)) {
+            throw new CameraPresetRegisterException("Unknown parent camera preset " + parent + " for " + preset.identifier());
+        }
+        if (registered.contains(preset.identifier()) || builtInRoot(preset.identifier()) != null) {
+            throw new CameraPresetRegisterException("Camera preset " + preset.identifier() + " is already registered");
+        }
+    }
+
+    /**
+     * Gets the preset at the root of one of Geyser's built-in presets.
+     *
+     * @return the root, or null if the identifier is none of Geyser's built-in presets
+     */
+    public static @Nullable Identifier builtInRoot(Identifier identifier) {
+        String name = identifier.toString();
+        for (CameraPreset preset : CameraDefinitions.CAMERA_PRESETS) {
+            if (name.equals(preset.getIdentifier())) {
+                // Geyser's own geyser:free_* variants all inherit from free; the rest are built into the client
+                return identifier.vanilla() ? identifier : CameraPresets.FREE;
+            }
+        }
+        return null;
     }
 
     public @Nullable Entry get(Identifier identifier) {

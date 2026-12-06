@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.util.GenericBuilder;
@@ -70,7 +71,7 @@ public interface CameraRotationKeyFrame {
      * @return the time since the animation started, in seconds
      * @since 2.13.0
      */
-    float timeSeconds();
+    @NonNegative float timeSeconds();
 
     /**
      * Gets how this key frame is eased.
@@ -134,7 +135,7 @@ public interface CameraRotationKeyFrame {
          * @since 2.13.0
          */
         @This
-        Builder timeSeconds(float timeSeconds);
+        Builder timeSeconds(@NonNegative float timeSeconds);
 
         /**
          * Sets how this key frame is eased. Defaults to {@link CameraEaseType#LINEAR}.

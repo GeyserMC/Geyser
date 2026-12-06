@@ -25,7 +25,9 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.returnsreceiver.qual.This;
+import org.checkerframework.common.value.qual.IntRange;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.util.GenericBuilder;
 import org.jetbrains.annotations.ApiStatus;
@@ -46,7 +48,7 @@ public interface CameraProgressKeyFrame {
      * @return the progress, from 0 at the first point to 1 at the last
      * @since 2.13.0
      */
-    float progress();
+    @IntRange(from = 0, to = 1) float progress();
 
     /**
      * Gets when the camera is there.
@@ -54,7 +56,7 @@ public interface CameraProgressKeyFrame {
      * @return the time since the animation started, in seconds
      * @since 2.13.0
      */
-    float timeSeconds();
+    @NonNegative float timeSeconds();
 
     /**
      * Gets how this key frame is eased.
@@ -91,7 +93,7 @@ public interface CameraProgressKeyFrame {
          * @since 2.13.0
          */
         @This
-        Builder progress(float progress);
+        Builder progress(@IntRange(from = 0, to = 1) float progress);
 
         /**
          * Sets when the camera is there. Defaults to 0. The animation the key frame is added to checks the time
@@ -104,7 +106,7 @@ public interface CameraProgressKeyFrame {
          * @since 2.13.0
          */
         @This
-        Builder timeSeconds(float timeSeconds);
+        Builder timeSeconds(@NonNegative float timeSeconds);
 
         /**
          * Sets how this key frame is eased. Defaults to {@link CameraEaseType#LINEAR}.

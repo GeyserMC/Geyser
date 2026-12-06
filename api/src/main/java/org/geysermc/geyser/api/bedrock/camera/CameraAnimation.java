@@ -25,7 +25,10 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
+import org.checkerframework.checker.index.qual.Positive;
 import org.checkerframework.common.returnsreceiver.qual.This;
+import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.util.GenericBuilder;
@@ -77,10 +80,10 @@ public interface CameraAnimation {
      * @return the duration in seconds
      * @since 2.13.0
      */
-    float durationSeconds();
+    @Positive float durationSeconds();
 
     /**
-     * Gets the points of the path, in world coordinates.
+     * Gets the points of the camera path, in world coordinates.
      *
      * @return an unmodifiable list of the points
      * @since 2.13.0
@@ -88,8 +91,8 @@ public interface CameraAnimation {
     List<Vector3f> points();
 
     /**
-     * Gets the progress key frames, ordered by time. Geyser adds copies of the first and last key frame where needed,
-     * so the list always starts at zero seconds and ends at the duration.
+     * Gets the progress key frames, ordered by the time they are played. Geyser adds copies of the first and last key
+     * frame where needed, so the list always starts at zero seconds and ends at the duration.
      *
      * @return an unmodifiable list of the progress key frames
      * @since 2.13.0
@@ -97,8 +100,8 @@ public interface CameraAnimation {
     List<CameraProgressKeyFrame> progressKeyFrames();
 
     /**
-     * Gets the rotation key frames, ordered by time. Geyser adds copies of the first and last key frame where needed,
-     * so the list always starts at zero seconds and ends at the duration.
+     * Gets the rotation key frames, ordered by the time they are played. Geyser adds copies of the first and last key
+     * frame where needed, so the list always starts at zero seconds and ends at the duration.
      *
      * @return an unmodifiable list of the rotation key frames
      * @since 2.13.0
@@ -114,7 +117,7 @@ public interface CameraAnimation {
      * @throws IllegalArgumentException if the duration is not above zero
      * @since 2.13.0
      */
-    static Builder builder(CameraSplineType type, float durationSeconds) {
+    static Builder builder(CameraSplineType type, @Positive float durationSeconds) {
         return GeyserApi.api().provider(Builder.class, type, durationSeconds);
     }
 
@@ -159,7 +162,7 @@ public interface CameraAnimation {
          * @since 2.13.0
          */
         @This
-        Builder progress(float progress, float timeSeconds);
+        Builder progress(@IntRange(from = 0, to = 1) float progress, @NonNegative float timeSeconds);
 
         /**
          * Adds a progress key frame.
@@ -173,7 +176,7 @@ public interface CameraAnimation {
          * @since 2.13.0
          */
         @This
-        Builder progress(float progress, float timeSeconds, CameraEaseType easeType);
+        Builder progress(@IntRange(from = 0, to = 1) float progress, @NonNegative float timeSeconds, CameraEaseType easeType);
 
         /**
          * Adds a progress key frame.
@@ -199,7 +202,7 @@ public interface CameraAnimation {
          * @since 2.13.0
          */
         @This
-        Builder rotation(float pitch, float yaw, float roll, float timeSeconds);
+        Builder rotation(float pitch, float yaw, float roll, @NonNegative float timeSeconds);
 
         /**
          * Adds a rotation key frame.
@@ -215,7 +218,7 @@ public interface CameraAnimation {
          * @since 2.13.0
          */
         @This
-        Builder rotation(float pitch, float yaw, float roll, float timeSeconds, CameraEaseType easeType);
+        Builder rotation(float pitch, float yaw, float roll, @NonNegative float timeSeconds, CameraEaseType easeType);
 
         /**
          * Adds a rotation key frame.

@@ -25,7 +25,9 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.returnsreceiver.qual.This;
+import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.GeyserApi;
@@ -39,7 +41,7 @@ import org.jspecify.annotations.Nullable;
  * A custom camera preset. Presets are registered per connection in the {@link SessionDefineCameraPresetsEvent}
  * and activated with {@link CameraData#setCamera(Identifier)}.
  * <p>
- * Every preset inherits from a {@link #parent()}, either one of the {@link CameraPresets} or another custom preset.
+ * Every preset inherits from a {@link #parent()}, either one of the built-in {@link CameraPresets} or another custom preset.
  * Values left unset come from the parent, except the {@link #startingRotation() starting rotation}. Which values
  * matter depends on the built-in preset at the root of the chain, for example {@link #radius()} only does something
  * for {@link CameraPresets#FOLLOW_ORBIT}.
@@ -105,7 +107,7 @@ public interface CameraPreset {
      * @return the radius, or null if it comes from the parent
      * @since 2.13.0
      */
-    @Nullable Float radius();
+    @Nullable @NonNegative Float radius();
 
     /**
      * Gets where sounds are heard from.
@@ -130,7 +132,7 @@ public interface CameraPreset {
      * @return the rotation speed, or null if it comes from the parent
      * @since 2.13.0
      */
-    @Nullable Float lookAtRotationSpeed();
+    @Nullable @NonNegative Float lookAtRotationSpeed();
 
     /**
      * Gets whether the camera snaps to the entity it {@link CameraData#lookAt looks at} on the first frame, then follows
@@ -241,7 +243,7 @@ public interface CameraPreset {
          * @since 2.13.0
          */
         @This
-        Builder rotation(float pitch, float yaw);
+        Builder rotation(@IntRange(from = -90, to = 90) float pitch, float yaw);
 
         /**
          * Sets how far the camera is moved sideways and up.
@@ -277,7 +279,7 @@ public interface CameraPreset {
          * @since 2.13.0
          */
         @This
-        Builder radius(float radius);
+        Builder radius(@NonNegative float radius);
 
         /**
          * Sets where sounds are heard from.
@@ -311,7 +313,7 @@ public interface CameraPreset {
          * @since 2.13.0
          */
         @This
-        Builder lookAtRotationSpeed(float speed);
+        Builder lookAtRotationSpeed(@NonNegative float speed);
 
         /**
          * Sets whether the camera snaps to the entity it looks at on the first frame.
@@ -381,7 +383,7 @@ public interface CameraPreset {
          * @since 2.13.0
          */
         @This
-        Builder startingRotation(float pitch, float yaw);
+        Builder startingRotation(@IntRange(from = -90, to = 90) float pitch, float yaw);
 
         /**
          * Builds the preset.
