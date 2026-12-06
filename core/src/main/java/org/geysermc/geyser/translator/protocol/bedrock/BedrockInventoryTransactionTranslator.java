@@ -30,6 +30,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
@@ -401,8 +402,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.setInteracting(true);
                     }
                     case 1 -> {
-                        if (isIncorrectHeldItem(session, packet)) {
-                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                        PlayerInventory inventory = session.getPlayerInventory();
+
+                        // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
+                        // A `ServerboundUseItemPacket` would fire MCJE's loaded crossbow, so Geyser resends the held slot with an `InventorySlotPacket`.
+                        if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(inventory.getItemInHand(), packet.getItemInHand())) {
+                            session.getPlayerInventoryHolder().updateSlot(inventory.getOffsetForHotbar(packet.getHotbarSlot()));
                             break;
                         }
 
@@ -614,6 +619,16 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         }
 
         return false;
+    }
+
+    private static boolean isStaleCrossbowUse(GeyserItemStack heldItem, ItemData reportedItem) {
+        if (!heldItem.is(Items.CROSSBOW) || !heldItem.hasChargedProjectiles()) {
+            return false;
+        }
+
+        // If we have no charged item, the MCBE client still saw an unloaded crossbow.
+        NbtMap tag = (reportedItem == null) ? null : reportedItem.getTag();
+        return (tag == null) || (tag.getCompound("chargedItem").getByte("Count") == 0);
     }
 
     private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, boolean useTouchRotation) {

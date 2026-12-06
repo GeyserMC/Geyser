@@ -70,7 +70,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEn
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 
@@ -416,10 +415,10 @@ public class SessionPlayerEntity extends PlayerEntity {
     }
 
     @Override
-    protected boolean hasChargedProjectiles() {
+    protected boolean hasChargedProjectiles(boolean offhand) {
         // Must be overridden to point to the player's inventory cache
-        List<ItemStack> chargedProjectiles = session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.CHARGED_PROJECTILES);
-        return chargedProjectiles != null && !chargedProjectiles.isEmpty();
+        Hand hand = offhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        return session.getPlayerInventory().getItemInHand(hand).hasChargedProjectiles();
     }
 
     @Override
