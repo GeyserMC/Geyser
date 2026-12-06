@@ -113,8 +113,8 @@ public class PlayerInventory extends Inventory {
     @Override
     public void setItem(int slot, @NonNull GeyserItemStack newItem, GeyserSession session) {
         final SessionPlayerEntity player = session.getPlayerEntity();
-        if ((slot == getOffsetForHotbar(heldItemSlot)) &&
-            (player.getUsedItemHand() == Hand.MAIN_HAND) &&
+        if (slot == getOffsetForHotbar(heldItemSlot) &&
+            player.getUsedItemHand() == Hand.MAIN_HAND &&
             player.getFlag(EntityFlag.USING_ITEM) &&
             newItem.is(Items.CROSSBOW) &&
             newItem.hasChargedProjectiles()) {

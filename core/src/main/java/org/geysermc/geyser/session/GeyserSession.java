@@ -1603,7 +1603,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // MCBE: the client can report the new main hand slot via `InventoryTransactionPacket` before it sends a `MobEquipmentPacket`.
         // The first use of the new item can reach Geyser before the MCJE server's `ClientboundSetEntityDataPacket` reports that the player stopped using the previous item.
         // -> Clear Geyser's cached `EntityFlag.USING_ITEM` here so `GeyserSession#useItem` forwards that first use.
-        if ((playerEntity.getUsedItemHand() == Hand.MAIN_HAND) && playerEntity.getFlag(EntityFlag.USING_ITEM)) {
+        if (playerEntity.getUsedItemHand() == Hand.MAIN_HAND && playerEntity.getFlag(EntityFlag.USING_ITEM)) {
             playerEntity.setFlag(EntityFlag.USING_ITEM, false);
         }
 
