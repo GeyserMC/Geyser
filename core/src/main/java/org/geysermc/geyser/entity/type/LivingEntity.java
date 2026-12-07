@@ -70,7 +70,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatE
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ColorParticleData;
@@ -239,7 +238,7 @@ public class LivingEntity extends Entity implements Tickable {
 
         boolean isUsingShield = hasShield(isUsingOffhand);
         boolean isUsingEnderEye = hasEnderEye(isUsingOffhand);
-        boolean isChargedProjectilesItem = hasChargedProjectiles();
+        boolean isChargedProjectilesItem = hasChargedProjectiles(isUsingOffhand);
 
         // We can't check for shield since the player is sneaking and not actually using it on their side.
         // For ender eye, it's not consider a consumable item on bedrock, so the player never sends release item use so USING_ITEM flags are always true
@@ -357,9 +356,9 @@ public class LivingEntity extends Entity implements Tickable {
         }
     }
 
-    protected boolean hasChargedProjectiles() {
-        List<ItemStack> chargedProjectiles = getMainHandItem().getComponent(DataComponentTypes.CHARGED_PROJECTILES);
-        return chargedProjectiles != null && !chargedProjectiles.isEmpty();
+    protected boolean hasChargedProjectiles(boolean offhand) {
+        GeyserItemStack item = offhand ? getOffHandItem() : getMainHandItem();
+        return item.hasChargedProjectiles();
     }
 
     @Override

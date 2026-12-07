@@ -322,6 +322,11 @@ public class GeyserItemStack {
         return new ItemStackSlotDisplay(itemStack);
     }
 
+    public boolean hasChargedProjectiles() {
+        List<ItemStack> chargedProjectiles = getComponent(DataComponentTypes.CHARGED_PROJECTILES);
+        return (chargedProjectiles != null) && !chargedProjectiles.isEmpty();
+    }
+
     public int getMaxStackSize() {
         return getComponentElseGet(DataComponentTypes.MAX_STACK_SIZE, () -> 1);
     }
