@@ -90,6 +90,7 @@ import static org.mockito.Mockito.when;
  *     that rawtext instead of literally.</li>
  *     <li>Shulker box contents: the client shows {@code §7} + name + {@code " x"} + count.</li>
  *     <li>A colour code does not reset bold/italic on Bedrock; only {@code §r} does.</li>
+ *     <li>A line break loses the current style, so it is written again after one.</li>
  *     <li>The hotbar item-name popup shows the same prefixed hover name, so it needs no separate output.</li>
  * </ul>
  *

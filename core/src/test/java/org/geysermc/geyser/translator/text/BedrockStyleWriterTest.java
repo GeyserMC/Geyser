@@ -93,9 +93,15 @@ class BedrockStyleWriterTest {
     }
 
     @Test
-    void legacyResetInTextIsUndoneForTheNextComponent() {
-        Component line = Component.text().style(LORE).append(Component.text("a§rb"), Component.text("c")).build();
-        assertEquals("a§rb§r§5§oc", write(line, LORE, null));
+    void legacyResetInTextGoesBackToTheComponentStyle() {
+        // Java: a legacy reset goes back to the text component's own style, not to plain white
+        assertEquals("§r§ca§5§ob", write(lore("§ca§rb"), LORE, null));
+    }
+
+    @Test
+    void legacyResetAtTheEndOfTextIsLeftOut() {
+        Component line = Component.text().style(LORE).append(Component.text("a§r"), Component.text("b")).build();
+        assertEquals("ab", write(line, LORE, null));
     }
 
     @Test

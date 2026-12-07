@@ -58,9 +58,9 @@ final class BedrockStyleWriter implements FlattenerListener {
     /** The current colour code, or 0 while it's unknown. */
     private char color;
     private int decorations;
-    /** After a line break or a reset code in the text, the style is unknown, so everything is written again. */
+    /** After a line break the client's style is unknown, so everything is written again. */
     private boolean unknownState;
-    /** Whether the current text component's style has been written since it started or since the last line break. */
+    /** Whether the current text component's style has been written since it started, or since the last line break or legacy reset. */
     private boolean styleWritten;
 
     /**
@@ -121,14 +121,18 @@ final class BedrockStyleWriter implements FlattenerListener {
     }
 
     /**
-     * A legacy format code in the text itself. As on Java, a colour code turns bold, italic and obfuscated off.
+     * A legacy format code in the text itself. As on Java, a colour code turns bold, italic and obfuscated off,
+     * and a reset goes back to the text component's own style.
      */
     private void legacyCode(char code) {
+        if (code == 'r') {
+            // Not written: the component's style is written again before the next text
+            styleWritten = false;
+            return;
+        }
         int decoration = DECORATION_CODES.indexOf(code);
         if (decoration != -1) {
             decorations |= 1 << decoration;
-        } else if (code == 'r') {
-            unknownState = true;
         } else if (colorCodes.isColor(code)) {
             if (decorations != 0) {
                 output.append(ChatColor.RESET);
