@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.api.event.lifecycle;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.event.Event;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemDefinitionRegisterException;
 import org.geysermc.geyser.api.item.custom.CustomItemData;
@@ -52,10 +51,9 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * The map returned here will only contain items registered with the deprecated
      * {@link GeyserDefineCustomItemsEvent#register(String, CustomItemData)} method.
      *
-     * @deprecated replaced by {@link GeyserDefineCustomItemsEvent#customItemDefinitions()}
+     * @deprecated since 2.9.3: replaced by {@link GeyserDefineCustomItemsEvent#customItemDefinitions()}
      */
-    @Deprecated
-    @NonNull
+    @Deprecated(since = "2.9.3")
     Map<String, Collection<CustomItemData>> getExistingCustomItems();
 
     /**
@@ -63,7 +61,6 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * indexed by the {@link Identifier} of the Java item which the item is based on.
      * @since 2.9.3
      */
-    @NonNull
     Map<Identifier, Collection<CustomItemDefinition>> customItemDefinitions();
 
     /**
@@ -71,10 +68,9 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * The map returned here will only contain items registered with the deprecated
      * {@link GeyserDefineCustomItemsEvent#register(NonVanillaCustomItemData)} method.
      *
-     * @deprecated replaced by {@link GeyserDefineCustomItemsEvent#nonVanillaCustomItemDefinitions()}
+     * @deprecated since 2.9.3: replaced by {@link GeyserDefineCustomItemsEvent#nonVanillaCustomItemDefinitions()}
      */
-    @Deprecated
-    @NonNull
+    @Deprecated(since = "2.9.3")
     List<NonVanillaCustomItemData> getExistingNonVanillaCustomItems();
 
     /**
@@ -83,7 +79,6 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * <p>This multimap will, at the moment, always have one entry per key.</p>
      * @since 2.9.3
      */
-    @NonNull
     Map<Identifier, Collection<NonVanillaCustomItemDefinition>> nonVanillaCustomItemDefinitions();
 
     /**
@@ -93,10 +88,10 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * @param identifier the base (java) item
      * @param customItemData the custom item data to register
      * @return if the item was registered
-     * @deprecated use {@link GeyserDefineCustomItemsEvent#register(Identifier, CustomItemDefinition)}
+     * @deprecated since 2.9.3: use {@link GeyserDefineCustomItemsEvent#register(Identifier, CustomItemDefinition)}
      */
-    @Deprecated
-    boolean register(@NonNull String identifier, @NonNull CustomItemData customItemData);
+    @Deprecated(since = "2.9.3")
+    boolean register(String identifier, CustomItemData customItemData);
 
     /**
      * Registers a Bedrock custom item definition based on a Java item. This is used to register items with custom textures and properties
@@ -107,7 +102,7 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * @throws CustomItemDefinitionRegisterException when an error occurred while registering the item
      * @since 2.9.3
      */
-    void register(@NonNull Identifier identifier, @NonNull CustomItemDefinition customItemDefinition);
+    void register(Identifier identifier, CustomItemDefinition customItemDefinition);
 
     /**
      * Registers a custom item with no base item. This is used for mods.
@@ -115,10 +110,10 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      *
      * @param customItemData the custom item data to register
      * @return if the item was registered
-     * @deprecated use {@link GeyserDefineCustomItemsEvent#register(NonVanillaCustomItemDefinition)}
+     * @deprecated since 2.9.3: use {@link GeyserDefineCustomItemsEvent#register(NonVanillaCustomItemDefinition)}
      */
-    @Deprecated
-    boolean register(@NonNull NonVanillaCustomItemData customItemData);
+    @Deprecated(since = "2.9.3")
+    boolean register(NonVanillaCustomItemData customItemData);
 
     /**
      * Registers a custom item with no base Java edition item. This is used for non-vanilla items added by mods.
@@ -127,5 +122,5 @@ public interface GeyserDefineCustomItemsEvent extends Event {
      * @throws CustomItemDefinitionRegisterException when an error occurred while registering the item
      * @since 2.9.3
      */
-    void register(@NonNull NonVanillaCustomItemDefinition customItemDefinition);
+    void register(NonVanillaCustomItemDefinition customItemDefinition);
 }

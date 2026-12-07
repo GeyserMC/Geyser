@@ -27,18 +27,27 @@ package org.geysermc.geyser.item.custom;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemBedrockOptions;
+import org.geysermc.geyser.api.item.custom.v2.CustomItemIcons;
 import org.geysermc.geyser.api.util.CreativeCategory;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.registry.populator.custom.CustomItemContext;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.ModifierOperation;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemAttributeModifiers;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
-public record GeyserCustomItemBedrockOptions(@Nullable String icon, boolean allowOffhand, boolean displayHandheld, int protectionValue,
-                                             @NonNull CreativeCategory creativeCategory, @Nullable String creativeGroup, @NonNull Set<Identifier> tags) implements CustomItemBedrockOptions {
+public record GeyserCustomItemBedrockOptions(@NonNull CustomItemIcons icons, boolean allowOffhand, boolean displayHandheld, int protectionValue,
+                                             @NonNull CreativeCategory creativeCategory, @Nullable String creativeGroup, @NonNull Set<Identifier> tags,
+                                             @Nullable Integer defaultDyeableColor) implements CustomItemBedrockOptions {
 
     @Override
     public int protectionValue() {
@@ -47,23 +56,46 @@ public record GeyserCustomItemBedrockOptions(@Nullable String icon, boolean allo
 
     public int protectionValue(CustomItemContext context) {
         if (protectionValue == -1 && context.vanillaMapping().isPresent()) {
-            return context.vanillaMapping().get().getProtectionValue();
+            ItemAttributeModifiers attributeModifiers = context.components().get(DataComponentTypes.ATTRIBUTE_MODIFIERS);
+            Equippable equippable = context.components().get(DataComponentTypes.EQUIPPABLE);
+            if (attributeModifiers != null && equippable != null) {
+                ItemAttributeModifiers.EquipmentSlotGroup slotGroup = switch (equippable.slot()) {
+                    case MAIN_HAND -> ItemAttributeModifiers.EquipmentSlotGroup.MAIN_HAND;
+                    case OFF_HAND -> ItemAttributeModifiers.EquipmentSlotGroup.OFF_HAND;
+                    case BOOTS -> ItemAttributeModifiers.EquipmentSlotGroup.FEET;
+                    case LEGGINGS -> ItemAttributeModifiers.EquipmentSlotGroup.LEGS;
+                    case CHESTPLATE -> ItemAttributeModifiers.EquipmentSlotGroup.CHEST;
+                    case HELMET -> ItemAttributeModifiers.EquipmentSlotGroup.HEAD;
+                    case BODY -> ItemAttributeModifiers.EquipmentSlotGroup.BODY;
+                    case SADDLE -> ItemAttributeModifiers.EquipmentSlotGroup.SADDLE;
+                };
+                return (int) attributeModifiers.getModifiers().stream()
+                    .filter(entry -> entry.getAttribute() == AttributeType.Builtin.ARMOR.getId()
+                        // entry.slot == any || entry.slot == expected || (expected == hands && entry.slot == hand)
+                        && (entry.getSlot() == ItemAttributeModifiers.EquipmentSlotGroup.ANY || entry.getSlot() == slotGroup
+                            || ((slotGroup == ItemAttributeModifiers.EquipmentSlotGroup.MAIN_HAND || slotGroup == ItemAttributeModifiers.EquipmentSlotGroup.OFF_HAND)
+                                && entry.getSlot() == ItemAttributeModifiers.EquipmentSlotGroup.HAND))
+                        && entry.getModifier().getOperation() == ModifierOperation.ADD)
+                    .mapToDouble(entry -> entry.getModifier().getAmount())
+                    .sum();
+            }
         }
         return protectionValue();
     }
 
     public static class Builder implements CustomItemBedrockOptions.Builder {
-        private String icon = null;
+        private CustomItemIcons iconData = CustomItemIcons.EMPTY;
         private boolean allowOffhand = true;
         private boolean displayHandheld = false;
         private int protectionValue = -1;
         private CreativeCategory creativeCategory = CreativeCategory.NONE;
         private String creativeGroup = null;
         private Set<Identifier> tags = new HashSet<>();
+        private @Nullable Integer dyeableColor;
 
         @Override
-        public Builder icon(@Nullable String icon) {
-            this.icon = icon;
+        public Builder icons(CustomItemIcons icons) {
+            this.iconData = icons;
             return this;
         }
 
@@ -81,6 +113,9 @@ public record GeyserCustomItemBedrockOptions(@Nullable String icon, boolean allo
 
         @Override
         public Builder protectionValue(int protectionValue) {
+            if (protectionValue < 0) {
+                throw new IllegalArgumentException("protectionValue cannot be negative");
+            }
             this.protectionValue = protectionValue;
             return this;
         }
@@ -99,7 +134,7 @@ public record GeyserCustomItemBedrockOptions(@Nullable String icon, boolean allo
         }
 
         @Override
-        public CustomItemBedrockOptions.Builder tag(@NotNull Identifier tag) {
+        public Builder tag(@NotNull Identifier tag) {
             Objects.requireNonNull(tag, "tag cannot be null");
             this.tags.add(tag);
             return this;
@@ -112,9 +147,21 @@ public record GeyserCustomItemBedrockOptions(@Nullable String icon, boolean allo
         }
 
         @Override
+        public Builder dyeable(int defaultColor) {
+            if (defaultColor < 0 || defaultColor > 0xFFFFFF) {
+                throw new IllegalArgumentException("defaultColor must be between 0x000000 and 0xFFFFFF, was: 0x" + Integer.toString(defaultColor, 16).toUpperCase(Locale.ROOT));
+            }
+            this.dyeableColor = defaultColor;
+            return this;
+        }
+
+        @Override
         public CustomItemBedrockOptions build() {
-            return new GeyserCustomItemBedrockOptions(icon, allowOffhand, displayHandheld, protectionValue,
-                creativeCategory, creativeGroup, Set.copyOf(tags));
+            if (iconData.dyedIcon() != null && dyeableColor == null) {
+                throw new IllegalStateException("Set a dyed icon but item is not marked as dyeable");
+            }
+            return new GeyserCustomItemBedrockOptions(iconData, allowOffhand, displayHandheld, protectionValue,
+                creativeCategory, creativeGroup, Set.copyOf(tags), dyeableColor);
         }
     }
 }

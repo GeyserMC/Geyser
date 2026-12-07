@@ -75,7 +75,7 @@ public class GeyserCustomItemDefinition implements CustomItemDefinition {
         this.displayName = builder.displayName;
         this.model = builder.model;
 
-        String setIcon = builder.bedrockOptions.icon();
+        String setIcon = builder.bedrockOptions.icons().defaultIcon();
         icon = setIcon == null ? bedrockIdentifier().toString().replaceAll(":", ".").replaceAll("/", "_") : setIcon;
 
         this.predicates = List.copyOf(builder.predicates);
@@ -219,6 +219,15 @@ public class GeyserCustomItemDefinition implements CustomItemDefinition {
             } else if (!dataComponent.validate(value)) {
                 throw new IllegalArgumentException("Value " + value + " is invalid for " + component);
             }
+            components.put(component, value);
+            return this;
+        }
+
+        /**
+         * Adds a Geyser component to a vanilla item definition, which the item API doesn't allow. The component must
+         * match the vanilla item's behaviour.
+         */
+        public <T> Builder geyserComponent(ItemDataComponent<T> component, T value) {
             components.put(component, value);
             return this;
         }

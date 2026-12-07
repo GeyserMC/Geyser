@@ -25,20 +25,21 @@
 
 package org.geysermc.geyser.item.type;
 
+import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
-import org.cloudburstmc.protocol.bedrock.data.TrimMaterial;
-import org.cloudburstmc.protocol.bedrock.data.TrimPattern;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.item.TooltipOptions;
+import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.session.cache.registry.JavaRegistries;
+import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.translator.item.BedrockItemBuilder;
-import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ArmorTrim;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
+
+import java.util.Optional;
 
 public class ArmorItem extends Item {
 
@@ -50,38 +51,35 @@ public class ArmorItem extends Item {
     public void translateComponentsToBedrock(@NonNull GeyserSession session, @NonNull DataComponents components, @NonNull TooltipOptions tooltip, @NonNull BedrockItemBuilder builder) {
         super.translateComponentsToBedrock(session, components, tooltip, builder);
 
+        JavaRegistryProvider registries = session.javaRegistries();
+
         ArmorTrim trim = components.get(DataComponentTypes.TRIM);
         if (trim != null) {
-            TrimMaterial material;
+            Optional<Key> material;
             if (trim.material().isId()) {
-                material = session.getRegistryCache().registry(JavaRegistries.TRIM_MATERIAL).byId(trim.material().id());
+                material = JavaRegistries.TRIM_MATERIAL.getKey(registries, trim.material().id());
             } else {
                 GeyserImpl.getInstance().getLogger().debug("Unable to translate non-id trim material: " + trim);
                 return;
             }
 
-            TrimPattern pattern;
+            Optional<Key> pattern;
             if (trim.pattern().isId()) {
-                pattern = session.getRegistryCache().registry(JavaRegistries.TRIM_PATTERN).byId(trim.pattern().id());
+                pattern = JavaRegistries.TRIM_PATTERN.getKey(registries, trim.pattern().id());
             } else {
                 GeyserImpl.getInstance().getLogger().debug("Unable to translate non-id trim pattern: " + trim);
                 return;
             }
 
-            if (material != null && pattern != null) {
-                // discard custom trim patterns/materials to prevent visual glitches on bedrock
-                if (!MinecraftKey.isVanilla(material.getMaterialId()) || !MinecraftKey.isVanilla(pattern.getPatternId())) {
-                    // TODO - how is this shown in tooltip? should we add a custom trim tooltip to the lore here
-                    return;
-                }
-
+            if (material.isPresent() && pattern.isPresent()) {
                 NbtMapBuilder trimBuilder = NbtMap.builder();
-                // bedrock has an uppercase first letter key, and the value is not namespaced
-                trimBuilder.put("Material", material.getMaterialId());
-                trimBuilder.put("Pattern", pattern.getPatternId());
+                // Strip namespace from identifiers - Bedrock expects just the path part
+                // e.g., "minecraft:iron" -> "iron", "civilization:frost_trim" -> "frost_trim"
+                trimBuilder.put("Material", material.get().value());
+                trimBuilder.put("Pattern", pattern.get().value());
                 builder.putCompound("Trim", trimBuilder.build());
             } else {
-                GeyserImpl.getInstance().getLogger().debug("Unknown trim material/pattern: ", trim);
+                GeyserImpl.getInstance().getLogger().debug("Unknown trim material/pattern: %s", trim);
             }
         }
     }

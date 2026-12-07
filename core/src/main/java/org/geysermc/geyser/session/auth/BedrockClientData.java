@@ -42,15 +42,22 @@ import lombok.Setter;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.floodgate.util.InputMode;
 import org.geysermc.floodgate.util.UiProfile;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Getter
 public final class BedrockClientData {
+    /**
+     * Shape of the codes Bedrock sends, such as en_US.
+     */
+    private static final Pattern LANGUAGE_CODE = Pattern.compile("[a-zA-Z]{2,3}_[a-zA-Z]{2,3}");
+
     @SerializedName(value = "GameVersion")
     private String gameVersion;
     @SerializedName(value = "ServerAddress")
@@ -90,6 +97,8 @@ public final class BedrockClientData {
     private boolean personaSkin;
     @SerializedName(value = "PremiumSkin")
     private boolean premiumSkin;
+    @SerializedName(value = "ProfileHash")
+    private String profileHash;
 
     @SerializedName(value = "DeviceId")
     private String deviceId;
@@ -114,7 +123,8 @@ public final class BedrockClientData {
     @SerializedName(value = "PlatformOfflineId")
     private String platformOfflineId;
     @SerializedName(value = "SelfSignedId")
-    private UUID selfSignedId;
+    @Nullable
+    private String selfSignedId;
     @SerializedName(value = "ClientRandomId")
     private long clientRandomId;
 
@@ -127,8 +137,21 @@ public final class BedrockClientData {
     @SerializedName(value = "ThirdPartyNameOnly")
     private boolean thirdPartyNameOnly;
 
+    @SerializedName(value = "Waterdog_IP")
+    private String waterdogIp;
+    @SerializedName(value = "Waterdog_XUID")
+    private String waterdogXuid;
+    @SerializedName("PartyId")
+    private String partyId;
+    @SerializedName("IsPartyLeader")
+    private boolean isPartyLeader;
+
     @Setter
     private transient String originalString = null;
+
+    public String getLanguageCode() {
+        return languageCode != null && LANGUAGE_CODE.matcher(languageCode).matches() ? languageCode : "en_US";
+    }
 
     public DeviceOs getDeviceOs() {
         return deviceOs != null ? deviceOs : DeviceOs.UNKNOWN;

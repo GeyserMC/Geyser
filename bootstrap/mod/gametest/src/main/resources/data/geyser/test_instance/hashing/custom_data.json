@@ -1,0 +1,24 @@
+{
+  "type": "geyser:component_hash",
+  "component": "minecraft:custom_data",
+  "value": [
+    {
+      "hello": "g'day",
+      "nice?": false,
+      "coolness": 100,
+      "geyser": {
+        "is": "very cool"
+      },
+      "a list": [
+        ["in a list"]
+      ],
+      "a heterogeneous list": [
+        {"with": "a"},
+        "string"
+      ]
+    },
+    {
+      "example_key": "second test case!"
+    }
+  ]
+}

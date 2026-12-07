@@ -28,7 +28,11 @@ package org.geysermc.geyser.inventory;
 import lombok.Getter;
 import lombok.Setter;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
@@ -107,8 +111,22 @@ public class PlayerInventory extends Inventory {
     }
 
     @Override
-    public boolean shouldConfirmContainerClose() {
-        return false;
+    public void setItem(int slot, @NonNull GeyserItemStack newItem, GeyserSession session) {
+        final SessionPlayerEntity player = session.getPlayerEntity();
+        if (slot == getOffsetForHotbar(heldItemSlot) &&
+            player.getUsedItemHand() == Hand.MAIN_HAND &&
+            player.getFlag(EntityFlag.USING_ITEM) &&
+            newItem.is(Items.CROSSBOW) &&
+            newItem.hasChargedProjectiles()) {
+            // MCBE: the client clears the held interact input upon receiving this event, so firing requires a new press.
+            player.playEntityEvent(EntityEventType.FINISHED_CHARGING_ITEM);
+            player.setFlag(EntityFlag.USING_ITEM, false);
+            player.updateBedrockMetadata();
+
+            session.releaseItem();
+        }
+
+        super.setItem(slot, newItem, session);
     }
 
     public GeyserItemStack getOffhand() {

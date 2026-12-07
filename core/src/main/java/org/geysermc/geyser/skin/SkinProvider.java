@@ -47,6 +47,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.util.FileUtils;
 import org.geysermc.geyser.util.WebUtils;
+import org.geysermc.mcprotocollib.auth.util.TextureUrlChecker;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -57,6 +58,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -71,6 +73,7 @@ public class SkinProvider {
     private static ExecutorService EXECUTOR_SERVICE;
 
     static final Skin EMPTY_SKIN;
+    static final BufferedImage EMPTY_SKIN_IMAGE;
     static final Cape EMPTY_CAPE = new Cape("", "no-cape", ByteArrays.EMPTY_ARRAY, true);
 
     private static final Cache<String, Cape> CACHED_JAVA_CAPES = CacheBuilder.newBuilder()
@@ -80,10 +83,11 @@ public class SkinProvider {
             .expireAfterAccess(1, TimeUnit.HOURS)
             .build();
 
-    private static final Cache<String, Cape> CACHED_BEDROCK_CAPES = CacheBuilder.newBuilder()
+    // Keyed by player
+    private static final Cache<UUID, Cape> CACHED_BEDROCK_CAPES = CacheBuilder.newBuilder()
             .expireAfterAccess(1, TimeUnit.HOURS)
             .build();
-    private static final Cache<String, Skin> CACHED_BEDROCK_SKINS = CacheBuilder.newBuilder()
+    private static final Cache<UUID, Skin> CACHED_BEDROCK_SKINS = CacheBuilder.newBuilder()
             .expireAfterAccess(1, TimeUnit.HOURS)
             .build();
 
@@ -103,11 +107,19 @@ public class SkinProvider {
     static final SkinGeometry WEARING_CUSTOM_SKULL_SLIM;
     public static final SerializedSkin EMPTY_SERIALIZED_SKIN;
 
+    private static final byte[] SKIN_MASK = Base64.getDecoder().decode(
+        "AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/8AAPAP8P8P/wAA8A/w/w//AADwD/D/D/8AAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAP///////w8A////////DwD///////8PAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwD/APAAAAAPAP8A8AAAAA8A/wDwAAAADwD/APAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAA="
+    );
+    private static final byte[] SKIN_MASK_LEGACY = Base64.getDecoder().decode(
+        "AP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAAD//wAAAAAAAP//AAAAAAAA//8AAAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAAD/////AAAAAP////8AAAAA/////wAAAADwD/D/D/APAPAP8P8P8A8A8A/w/w/wDwDwD/D/D/APAP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AP////////8A/////////wD/////////AA=="
+    );
+
     static {
         // Generate the empty texture to use as an emergency fallback
-        final int pink = -524040;
-        final int black = -16777216;
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream(64 * 4 + 64 * 4);
+        final int pink = 0xFFF800F8;
+        final int black = 0xFF000000;
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream(64 * 64 * 4);
+        EMPTY_SKIN_IMAGE = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < 64; y++) {
             for (int x = 0; x < 64; x++) {
                 int rgba;
@@ -116,10 +128,13 @@ public class SkinProvider {
                 } else {
                     rgba = x >= 32 ? black : pink;
                 }
+                
                 outputStream.write((rgba >> 16) & 0xFF); // Red
                 outputStream.write((rgba >> 8) & 0xFF); // Green
                 outputStream.write(rgba & 0xFF); // Blue
                 outputStream.write((rgba >> 24) & 0xFF); // Alpha
+                
+                EMPTY_SKIN_IMAGE.setRGB(x, y, rgba);
             }
         }
         EMPTY_SKIN = new Skin("geysermc:empty", outputStream.toByteArray(), true);
@@ -143,6 +158,9 @@ public class SkinProvider {
             .geometryName(SkinGeometry.SLIM.geometryName())
             .geometryData(SkinGeometry.SLIM.geometryData())
             .premium(true)
+            .color(new Color(0, true))
+            .trusted(true)
+            .profileHash("")
             .build();
     }
 
@@ -205,10 +223,8 @@ public class SkinProvider {
             // Let's see if this player is a Bedrock player, and if so, let's pull their skin.
             GeyserSession session = GeyserImpl.getInstance().connectionByUuid(uuid);
             if (session != null) {
-                String skinId = session.getClientData().getSkinId();
-                skin = CACHED_BEDROCK_SKINS.getIfPresent(skinId);
-                String capeId = session.getClientData().getCapeId();
-                cape = CACHED_BEDROCK_CAPES.getIfPresent(capeId);
+                skin = CACHED_BEDROCK_SKINS.getIfPresent(uuid);
+                cape = CACHED_BEDROCK_CAPES.getIfPresent(uuid);
                 geometry = cachedGeometry.getOrDefault(uuid, geometry);
             }
         }
@@ -234,8 +250,7 @@ public class SkinProvider {
     private static Cape getCachedBedrockCape(UUID uuid) {
         GeyserSession session = GeyserImpl.getInstance().connectionByUuid(uuid);
         if (session != null) {
-            String capeId = session.getClientData().getCapeId();
-            Cape bedrockCape = CACHED_BEDROCK_CAPES.getIfPresent(capeId);
+            Cape bedrockCape = CACHED_BEDROCK_CAPES.getIfPresent(uuid);
             if (bedrockCape != null) {
                 return bedrockCape;
             }
@@ -380,13 +395,17 @@ public class SkinProvider {
     }
 
     static void storeBedrockSkin(UUID playerID, String skinId, byte[] skinData) {
-        Skin skin = new Skin(skinId, skinData);
-        CACHED_BEDROCK_SKINS.put(skin.textureUrl(), skin);
+        CACHED_BEDROCK_SKINS.put(playerID, new Skin(skinId, skinData));
     }
 
-    static void storeBedrockCape(String capeId, byte[] capeData) {
-        Cape cape = new Cape(capeId, capeId, capeData);
-        CACHED_BEDROCK_CAPES.put(capeId, cape);
+    static void storeBedrockCape(UUID playerID, String capeId, byte[] capeData) {
+        CACHED_BEDROCK_CAPES.put(playerID, new Cape(capeId, capeId, capeData));
+    }
+
+    public static void removeBedrockSkin(UUID playerID) {
+        CACHED_BEDROCK_SKINS.invalidate(playerID);
+        CACHED_BEDROCK_CAPES.invalidate(playerID);
+        cachedGeometry.remove(playerID);
     }
 
     static void storeBedrockGeometry(UUID playerID, byte[] geometryName, byte[] geometryData) {
@@ -471,14 +490,21 @@ public class SkinProvider {
                 image = newImage;
             }
         } else {
-            // Very rarely, skins can be larger than Minecraft's default.
-            // Bedrock will not render anything above a width of 128.
-            if (image.getWidth() > 128) {
-                // On Height: Scale by the amount we divided width by, or simply cut down to 128
-                image = scale(image, 128, image.getHeight() >= 256 ? (image.getHeight() / (image.getWidth() / 128)) : 128);
+            int height = image.getHeight();
+            int width = image.getWidth();
+            if (width == 64 && (height == 32 || height == 64)) {
+                boolean isLegacy = height == 32;
+                int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
+                byte[] mask = isLegacy ? SKIN_MASK_LEGACY : SKIN_MASK;
+                for (int i = 0; i < pixels.length; i++) {
+                    if ((((mask[i >> 3] & 0xFF) >> (i & 0x7)) & 1) != 0) {
+                        pixels[i] |= 0xFF000000;
+                    }
+                }
+                image.setRGB(0, 0, width, height, pixels, 0, width);
+            } else {
+                throw new IllegalStateException("Discarding incorrectly sized (" + width + "x" + height + ") skin texture from " + imageUrl);
             }
-
-            // TODO remove alpha channel
         }
 
         return image;
@@ -602,6 +628,9 @@ public class SkinProvider {
     }
 
     private static BufferedImage downloadImage(String imageUrl) throws IOException {
+        if (!TextureUrlChecker.isAllowedTextureDomain(imageUrl)) {
+            return EMPTY_SKIN_IMAGE;
+        }
         HttpURLConnection con = (HttpURLConnection) new URL(imageUrl).openConnection();
         con.setRequestProperty("User-Agent", WebUtils.getUserAgent());
         con.setConnectTimeout(10000);
