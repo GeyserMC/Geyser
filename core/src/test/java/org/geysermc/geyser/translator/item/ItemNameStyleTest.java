@@ -29,11 +29,13 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.geysermc.geyser.inventory.item.Potion;
 import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.item.enchantment.Enchantment;
 import org.geysermc.geyser.item.components.Rarity;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.item.type.PlayerHeadItem;
+import org.geysermc.geyser.item.type.PotionItem;
 import org.geysermc.geyser.item.type.WrittenBookItem;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.registry.type.ItemMapping;
@@ -63,6 +65,7 @@ import java.util.function.Consumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -300,6 +303,19 @@ class ItemNameStyleTest {
             when(mapping.getJavaItem()).thenReturn(mock(WrittenBookItem.class, CALLS_REAL_METHODS));
             assertEquals("§fTitle", ItemTranslator.getContainerLineName(session,
                 with(DataComponentTypes.WRITTEN_BOOK_CONTENT, book), mapping));
+        });
+    }
+
+    // --- potions: named after potion_contents, never item_name ---
+
+    @Test
+    void potionIgnoresItemName() {
+        DataComponents components = components(itemName(Component.text("Foo")), null);
+        components.put(DataComponentTypes.POTION_CONTENTS, Potion.SWIFTNESS.toComponent());
+        run(() -> {
+            when(mapping.getJavaItem()).thenReturn(mock(PotionItem.class, CALLS_REAL_METHODS));
+            // The client names the potion itself
+            assertNull(ItemTranslator.getCustomName(session, components, mapping));
         });
     }
 

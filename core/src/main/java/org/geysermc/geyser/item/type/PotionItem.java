@@ -88,10 +88,12 @@ public class PotionItem extends Item {
         return true;
     }
 
+    /**
+     * Java names it after its potion_contents, never its item_name.
+     */
     @Override
     public @Nullable Component javaName(@NonNull DataComponents components) {
-        Component name = potionName(this, components);
-        return name != null ? name : super.javaName(components);
+        return potionName(this, components);
     }
 
     /**
