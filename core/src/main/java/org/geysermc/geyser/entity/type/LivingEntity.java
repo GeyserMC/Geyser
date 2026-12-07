@@ -81,6 +81,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Getter
 @Setter
@@ -253,11 +254,17 @@ public class LivingEntity extends Entity implements Tickable {
 
         boolean blockingFlag = isUsingItem && isUsingShield;
 
-        // TODO EntityFlag.TRANSITION_BLOCKING
+        if (getFlag(EntityFlag.BLOCKING) != blockingFlag) {
+            setFlag(EntityFlag.TRANSITION_BLOCKING, true);
+            setFlag(EntityFlag.BLOCKING, blockingFlag);
+            session.scheduleInEventLoop(() -> {
+                setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+            }, 50, TimeUnit.MILLISECONDS);
+        } else {
+            setFlag(EntityFlag.BLOCKING, blockingFlag);
+        }
 
         setFlag(EntityFlag.USING_ITEM, usingItemFlag);
-        // Override the blocking
-        setFlag(EntityFlag.BLOCKING, blockingFlag);
 
         // Riptide spin attack
         setSpinAttack((xd & 0x04) == 0x04);
