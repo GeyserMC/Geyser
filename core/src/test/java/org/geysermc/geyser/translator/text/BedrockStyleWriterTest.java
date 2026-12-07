@@ -112,8 +112,9 @@ class BedrockStyleWriterTest {
     }
 
     @Test
-    void danglingSectionSignIsKept() {
-        assertEquals("lore§", write(lore("lore§"), LORE, null));
+    void danglingSectionSignIsDropped() {
+        // Java drops it; on Bedrock it would combine with the code the client appends after the text
+        assertEquals("lore", write(lore("lore§"), LORE, null));
     }
 
     private static Component lore(String text) {

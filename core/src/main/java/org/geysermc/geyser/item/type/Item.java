@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.item.type;
 
+import it.unimi.dsi.fastutil.ints.IntList;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import net.kyori.adventure.key.Key;
@@ -248,22 +249,7 @@ public class Item {
             builder.setDamage(damage);
         }
 
-        List<NbtMap> enchantNbtList = new ArrayList<>();
-        ItemEnchantments enchantments = components.get(DataComponentTypes.ENCHANTMENTS);
-        if (enchantments != null && !enchantments.getEnchantments().isEmpty()) {
-            // Java lists enchantments before the lore
-            List<String> javaOnlyEnchantments = new ArrayList<>();
-            for (Map.Entry<Integer, Integer> enchantment : enchantments.getEnchantments().entrySet()) {
-                NbtMap enchantNbt = remapEnchantment(session, enchantment.getKey(), enchantment.getValue(), builder, javaOnlyEnchantments);
-                if (enchantNbt != null) {
-                    enchantNbtList.add(enchantNbt);
-                }
-            }
-            if (!javaOnlyEnchantments.isEmpty()) {
-                builder.getOrCreateLore().addAll(0, javaOnlyEnchantments);
-            }
-        }
-
+        List<NbtMap> enchantNbtList = translateEnchantments(session, components.get(DataComponentTypes.ENCHANTMENTS), builder);
         if (!enchantNbtList.isEmpty()) {
             builder.putList("ench", NbtType.COMPOUND, enchantNbtList);
         }
@@ -324,26 +310,56 @@ public class Item {
     }
 
     /**
-     * @param javaOnlyEnchantments where the tooltip line of an enchantment Bedrock doesn't have is added
+     * Adds the tooltip lines of the enchantments Bedrock doesn't have to the lore, in Java's order: before the lore,
+     * the enchantments of the {@code tooltip_order} tag first, in its order, then the others.
+     *
+     * @return the enchantments Bedrock has, which the client lists itself
      */
-    protected final @Nullable NbtMap remapEnchantment(GeyserSession session, int enchantId, int level, BedrockItemBuilder builder, List<String> javaOnlyEnchantments) {
+    protected final List<NbtMap> translateEnchantments(GeyserSession session, @Nullable ItemEnchantments enchantments, BedrockItemBuilder builder) {
+        if (enchantments == null || enchantments.getEnchantments().isEmpty()) {
+            return List.of();
+        }
+        List<NbtMap> bedrockEnchantments = new ArrayList<>();
+        List<String> javaOnlyEnchantments = new ArrayList<>();
+        Map<Integer, Integer> levels = enchantments.getEnchantments();
+        IntList tooltipOrder = session.javaRegistries().rawTag(EnchantmentTag.TOOLTIP_ORDER);
+        for (int i = 0; i < tooltipOrder.size(); i++) {
+            int enchantId = tooltipOrder.getInt(i);
+            Integer level = levels.get(enchantId);
+            if (level != null && level > 0) {
+                remapEnchantment(session, enchantId, level, builder, bedrockEnchantments, javaOnlyEnchantments);
+            }
+        }
+        for (Map.Entry<Integer, Integer> enchantment : levels.entrySet()) {
+            if (!tooltipOrder.contains(enchantment.getKey().intValue())) {
+                remapEnchantment(session, enchantment.getKey(), enchantment.getValue(), builder, bedrockEnchantments, javaOnlyEnchantments);
+            }
+        }
+        if (!javaOnlyEnchantments.isEmpty()) {
+            builder.getOrCreateLore().addAll(0, javaOnlyEnchantments);
+        }
+        return bedrockEnchantments;
+    }
+
+    private void remapEnchantment(GeyserSession session, int enchantId, int level, BedrockItemBuilder builder,
+                                  List<NbtMap> bedrockEnchantments, List<String> javaOnlyEnchantments) {
         Optional<Enchantment> enchantment = JavaRegistries.ENCHANTMENT.get(session.javaRegistries(), enchantId);
         if (enchantment.isEmpty()) {
             GeyserImpl.getInstance().getLogger().debug("Unknown Java enchantment while NBT item translating: " + enchantId);
-            return null;
+            return;
         }
 
         BedrockEnchantment bedrockEnchantment = enchantment.get().bedrockEnchantment();
         if (bedrockEnchantment == null) {
             javaOnlyEnchantments.add(ItemTranslator.convertLoreLine(session, enchantmentName(session, enchantId, enchantment.get(), level)));
             builder.addEnchantmentGlint();
-            return null;
+            return;
         }
 
-        return NbtMap.builder()
+        bedrockEnchantments.add(NbtMap.builder()
                 .putShort("id", (short) bedrockEnchantment.ordinal())
                 .putShort("lvl", (short) level)
-                .build();
+                .build());
     }
 
     /**

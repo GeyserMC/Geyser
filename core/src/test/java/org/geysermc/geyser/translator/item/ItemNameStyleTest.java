@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.translator.item;
 
+import it.unimi.dsi.fastutil.ints.IntList;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -428,6 +429,18 @@ class ItemNameStyleTest {
             2, List.of(Component.text("lore"))));
     }
 
+    @Test
+    void enchantmentsInTooltipOrderComeFirst() {
+        // Java lists the enchantments of the tooltip_order tag first, in its order, then the others
+        List<JavaOnlyEnchantment> enchantments = List.of(new JavaOnlyEnchantment(42, Component.text("Second"), 1, false),
+            new JavaOnlyEnchantment(43, Component.text("First"), 1, false), new JavaOnlyEnchantment(44, Component.text("Untagged"), 1, false));
+        DataComponents components = with(DataComponentTypes.ENCHANTMENTS, new ItemEnchantments(Map.of(42, 1, 43, 1, 44, 1)));
+        assertEquals(List.of("§r§7First", "§r§7Second", "§r§7Untagged"), lore(components, session -> {
+            enchantments.forEach(enchantment -> enchantment.register(session));
+            when(session.javaRegistries().rawTag(EnchantmentTag.TOOLTIP_ORDER)).thenReturn(IntList.of(43, 42));
+        }));
+    }
+
     // --- other Java tooltip lines Geyser adds as lore (goat horn instrument) ---
 
     @Test
@@ -485,13 +498,17 @@ class ItemNameStyleTest {
 
     private static final int ENCHANTMENT_ID = 42;
 
-    /** A Java-only enchantment (no Bedrock equivalent) the session's registry knows under {@link #ENCHANTMENT_ID}. */
-    private record JavaOnlyEnchantment(Component description, int maxLevel, boolean curse) {
+    /** A Java-only enchantment (no Bedrock equivalent) the session's registry knows under the given id. */
+    private record JavaOnlyEnchantment(int id, Component description, int maxLevel, boolean curse) {
+        JavaOnlyEnchantment(Component description, int maxLevel, boolean curse) {
+            this(ENCHANTMENT_ID, description, maxLevel, curse);
+        }
+
         void register(GeyserSession session) {
             Enchantment enchantment = new Enchantment(Set.of(), mock(GeyserHolderSet.class), maxLevel, description, 1,
                 mock(GeyserHolderSet.class), null);
-            when(session.javaRegistries().registry(JavaRegistries.ENCHANTMENT).get(ENCHANTMENT_ID)).thenReturn(Optional.of(enchantment));
-            when(session.javaRegistries().is(EnchantmentTag.CURSE, ENCHANTMENT_ID)).thenReturn(curse);
+            when(session.javaRegistries().registry(JavaRegistries.ENCHANTMENT).get(id)).thenReturn(Optional.of(enchantment));
+            when(session.javaRegistries().is(EnchantmentTag.CURSE, id)).thenReturn(curse);
         }
     }
 

@@ -96,10 +96,13 @@ final class BedrockStyleWriter implements FlattenerListener {
                 unknownState = true;
                 styleWritten = false;
                 start = i + 1;
-            } else if (c == ChatColor.ESCAPE && i + 1 < text.length()) {
+            } else if (c == ChatColor.ESCAPE) {
                 write(style, text, start, i);
-                writeStyle(style);
-                legacyCode(text.charAt(++i));
+                if (i + 1 < text.length()) {
+                    writeStyle(style);
+                    legacyCode(text.charAt(++i));
+                }
+                // Java drops a section sign at the end of the text
                 start = i + 1;
             }
         }
