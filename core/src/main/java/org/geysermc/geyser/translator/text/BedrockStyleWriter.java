@@ -51,6 +51,7 @@ import java.util.List;
 final class BedrockStyleWriter implements FlattenerListener {
     private static final TextDecoration[] DECORATIONS = {TextDecoration.OBFUSCATED, TextDecoration.BOLD, TextDecoration.ITALIC};
     private static final String DECORATION_CODES = "klo";
+    private static final String JAVA_COLOR_CODES = "0123456789abcdef";
 
     private final ColorCodes colorCodes;
     private final StringBuilder output = new StringBuilder();
@@ -124,10 +125,13 @@ final class BedrockStyleWriter implements FlattenerListener {
     }
 
     /**
-     * A legacy format code in the text itself. As on Java, a colour code turns bold, italic and obfuscated off,
-     * and a reset goes back to the text component's own style.
+     * A legacy format code in the text itself, read like Java's {@code StringDecomposer#iterateFormatted}: codes are
+     * case-insensitive, a colour code turns bold, italic and obfuscated off, a reset goes back to the text
+     * component's own style, and unknown codes are dropped. So are strikethrough and underline: Bedrock has neither,
+     * and its §m and §n are colours.
      */
     private void legacyCode(char code) {
+        code = Character.toLowerCase(code);
         if (code == 'r') {
             // Not written: the component's style is written again before the next text
             styleWritten = false;
@@ -136,12 +140,14 @@ final class BedrockStyleWriter implements FlattenerListener {
         int decoration = DECORATION_CODES.indexOf(code);
         if (decoration != -1) {
             decorations |= 1 << decoration;
-        } else if (colorCodes.isColor(code)) {
+        } else if (JAVA_COLOR_CODES.indexOf(code) != -1) {
             if (decorations != 0) {
                 output.append(ChatColor.RESET);
                 decorations = 0;
             }
             color = code;
+        } else {
+            return;
         }
         output.append(ChatColor.ESCAPE).append(code);
     }
@@ -190,14 +196,12 @@ final class BedrockStyleWriter implements FlattenerListener {
     static final class ColorCodes {
         private final Object2IntMap<TextColor> codes = new Object2IntOpenHashMap<>();
         private final List<TextColor> colors = new ArrayList<>();
-        private final StringBuilder colorChars = new StringBuilder();
 
         ColorCodes(List<CharacterAndFormat> formats) {
             for (CharacterAndFormat format : formats) {
                 if (format.format() instanceof TextColor textColor) {
                     codes.put(textColor, format.character());
                     colors.add(textColor);
-                    colorChars.append(format.character());
                 }
             }
         }
@@ -214,10 +218,6 @@ final class BedrockStyleWriter implements FlattenerListener {
                 code = codes.getInt(TextColor.nearestColorTo(colors, color));
             }
             return (char) code;
-        }
-
-        boolean isColor(char code) {
-            return colorChars.indexOf(String.valueOf(code)) != -1;
         }
     }
 }

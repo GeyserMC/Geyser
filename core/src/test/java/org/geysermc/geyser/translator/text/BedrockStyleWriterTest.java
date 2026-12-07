@@ -112,6 +112,17 @@ class BedrockStyleWriterTest {
     }
 
     @Test
+    void legacyCodesAreCaseInsensitive() {
+        assertEquals("§r§cRed", write(lore("§CRed"), LORE, null));
+    }
+
+    @Test
+    void legacyCodesJavaDoesNotHaveAreDropped() {
+        // Java: unknown codes are dropped; §m and §n are strikethrough and underline, which Bedrock can't show
+        assertEquals("lore", write(lore("§glo§mr§ne"), LORE, null));
+    }
+
+    @Test
     void danglingSectionSignIsDropped() {
         // Java drops it; on Bedrock it would combine with the code the client appends after the text
         assertEquals("lore", write(lore("lore§"), LORE, null));
