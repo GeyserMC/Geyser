@@ -77,9 +77,9 @@ public class AnvilContainer extends Container {
         Component originalName = getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
 
         String plainOriginalName = MessageTranslator.convertToPlainText(originalName, session.locale());
-        String plainNewName = MessageTranslator.convertIncomingToPlainText(rename);
-        if (!plainOriginalName.equals(plainNewName)) {
-            // Strip out formatting since Java Edition does not allow it
+        if (!isNameUnchanged(session, rename)) {
+            // Strip out formatting unless legacy codes are allowed
+            String plainNewName = MessageTranslator.convertIncomingToPlainText(rename);
             correctRename = plainNewName;
             // Java Edition sends a packet every time an item is renamed even slightly in GUI. Fortunately, this works out for us now
             ServerboundRenameItemPacket renameItemPacket = new ServerboundRenameItemPacket(plainNewName);
@@ -95,6 +95,19 @@ public class AnvilContainer extends Container {
 
         useJavaLevelCost = false;
         return correctRename;
+    }
+
+    /**
+     * Whether a name from Bedrock's text field keeps the input's name. The client fills the field with the name
+     * Geyser sent, codes included, so that exact text is unchanged even when legacy codes aren't stripped.
+     */
+    public boolean isNameUnchanged(GeyserSession session, String rename) {
+        if (rename.equals(bedrockInputName(session))) {
+            return true;
+        }
+        Component originalName = getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
+        return MessageTranslator.convertToPlainText(originalName, session.locale())
+            .equals(MessageTranslator.convertIncomingToPlainText(rename));
     }
 
     /**

@@ -86,16 +86,36 @@ class AnvilContainerTest {
         });
     }
 
+    @Test
+    void unchangedNameIsNotARenameWithLegacyCodesAllowed() {
+        run(Component.text("custom"), false, (session, anvil) -> {
+            assertEquals("§fcustom", anvil.checkForRename(session, "§fcustom"));
+            verify(session).sendDownstreamGamePacket(new ServerboundRenameItemPacket("custom"));
+        });
+    }
+
+    @Test
+    void addedCodesAreSentWithLegacyCodesAllowed() {
+        run(Component.text("custom"), false, (session, anvil) -> {
+            assertEquals("§ccustom", anvil.checkForRename(session, "§ccustom"));
+            verify(session).sendDownstreamGamePacket(new ServerboundRenameItemPacket("§ccustom"));
+        });
+    }
+
     private interface AnvilTest {
         void run(GeyserSession session, AnvilContainer anvil);
     }
 
     /** Mocks need the Geyser mock context, as ItemMapping initialises registries statically. */
     private static void run(Component customName, AnvilTest test) {
+        // Bedrock rename text is stripped of all codes, as it is by default
+        run(customName, true, test);
+    }
+
+    private static void run(Component customName, boolean blockLegacyCodes, AnvilTest test) {
         mockContext(context -> {
-            // Bedrock rename text is stripped of all codes, as it is by default
             GeyserConfig.GameplayConfig gameplay = context.mock(GeyserConfig.GameplayConfig.class);
-            when(gameplay.blockLegacyCodes()).thenReturn(true);
+            when(gameplay.blockLegacyCodes()).thenReturn(blockLegacyCodes);
             when(context.mockOrSpy(GeyserConfig.class).gameplay()).thenReturn(gameplay);
 
             GeyserSession session = mock(GeyserSession.class, RETURNS_DEEP_STUBS);
