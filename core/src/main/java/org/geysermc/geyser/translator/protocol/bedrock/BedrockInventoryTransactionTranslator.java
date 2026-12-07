@@ -343,6 +343,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         // TODO composter, cauldron, campfire, flower pot
                         if (
                             packet.getHand() == HandSlot.MAINHAND && (
+                                packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.SUCCESS ||
                                 item instanceof BlockItem ||
                                 BlockRegistries.INTERACTIVE.get().get(blockState.javaId())
                             )
