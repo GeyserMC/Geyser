@@ -30,6 +30,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
@@ -127,10 +128,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which means that if the player quickly switch to an item then drop it/use it within a single tick,
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
-        // But **only** switch the slot if we're even going to process this
+        // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
         if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) && packet.getHand() == HandSlot.MAINHAND) {
             if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
-                session.switchHeldSlot(packet.getHotbarSlot());
+                switch (packet.getTransactionType()) {
+                    case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
+                }
             }
         }
 
@@ -439,11 +442,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                     }
                     case 1 -> {
                         if (isIncorrectHeldItem(session, packet)) {
-                            if (packet.getHand() == HandSlot.MAINHAND) {
-                                session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
-                            } else {
-                                session.getPlayerInventoryHolder().updateSlot(PlayerInventory.OFFHAND_SLOT);
-                            }
+                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
                             break;
                         }
 
@@ -654,6 +653,16 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         }
 
         return false;
+    }
+
+    private static boolean isStaleCrossbowUse(GeyserItemStack heldItem, ItemData reportedItem) {
+        if (!heldItem.is(Items.CROSSBOW) || !heldItem.hasChargedProjectiles()) {
+            return false;
+        }
+
+        // If we have no charged item, the MCBE client still saw an unloaded crossbow.
+        NbtMap tag = (reportedItem == null) ? null : reportedItem.getTag();
+        return (tag == null) || (tag.getCompound("chargedItem").getByte("Count") == 0);
     }
 
     private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, boolean useTouchRotation) {
