@@ -25,6 +25,9 @@
 
 package org.geysermc.geyser.item.type;
 
+import net.kyori.adventure.text.Component;
+import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.item.Potion;
@@ -56,5 +59,11 @@ public class TippedArrowItem extends ArrowItem {
             }
         }
         return super.translateToBedrock(session, count, components, mapping, mappings);
+    }
+
+    @Override
+    public @Nullable Component javaName(@NonNull DataComponents components) {
+        Component name = PotionItem.potionName(this, components);
+        return name != null ? name : super.javaName(components);
     }
 }

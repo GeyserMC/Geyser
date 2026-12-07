@@ -203,6 +203,23 @@ public class Item {
         return "item." + javaIdentifier.namespace() + "." + javaIdentifier.value();
     }
 
+    /**
+     * Java's {@code Item#getName(ItemStack)}: the name the item has without a custom_name. Null means the mapping's
+     * own name ({@link ItemTranslator#getCustomName}) is right.
+     *
+     * @param components the components sent by the server, without the item's base components
+     */
+    public @Nullable Component javaName(@NonNull DataComponents components) {
+        return components.get(DataComponentTypes.ITEM_NAME);
+    }
+
+    /**
+     * The name shown for this item in a container's content tooltip (shulker boxes). Usually {@link #javaName}.
+     */
+    public @Nullable Component containerLineName(@NonNull DataComponents components) {
+        return javaName(components);
+    }
+
     /* Translation methods to Bedrock and back */
 
     public ItemData.Builder translateToBedrock(GeyserSession session, int count, DataComponents components, ItemMapping mapping, ItemMappings mappings) {

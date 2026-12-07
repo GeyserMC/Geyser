@@ -105,7 +105,7 @@ public class AnvilContainer extends Container {
         if (input.getComponent(DataComponentTypes.CUSTOM_NAME) == null) {
             return "";
         }
-        String name = ItemTranslator.getCustomName(session, input.getComponents(), session.getItemMappings().getMapping(input.getJavaId()), true, false);
+        String name = ItemTranslator.getCustomName(session, input.getComponents(), session.getItemMappings().getMapping(input.getJavaId()));
         return name == null ? "" : name;
     }
 

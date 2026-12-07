@@ -25,12 +25,15 @@
 
 package org.geysermc.geyser.item.type;
 
+import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.item.Potion;
+import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
@@ -38,6 +41,8 @@ import org.geysermc.geyser.translator.item.CustomItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
+
+import java.util.Locale;
 
 public class PotionItem extends Item {
     public PotionItem(String javaIdentifier, Builder builder) {
@@ -81,5 +86,47 @@ public class PotionItem extends Item {
     @Override
     public boolean ignoreDamage() {
         return true;
+    }
+
+    @Override
+    public @Nullable Component javaName(@NonNull DataComponents components) {
+        Component name = potionName(this, components);
+        return name != null ? name : super.javaName(components);
+    }
+
+    /**
+     * The name of a potion-like item from its potion_contents: its custom potion name, else the potion's own name
+     * when the Bedrock client's name for it would be wrong. That's when it has custom effects shown (Geyser lists
+     * them below the name), or no potion at all ("Uncraftable ...").
+     */
+    static @Nullable Component potionName(Item item, DataComponents components) {
+        PotionContents contents = components.get(DataComponentTypes.POTION_CONTENTS);
+        if (contents == null) {
+            return null;
+        }
+        String customPotionName = contents.getCustomName();
+        if (customPotionName != null) {
+            return Component.translatable(item.translationKey() + ".effect." + customPotionName);
+        }
+
+        boolean customEffectsShown = !contents.getCustomEffects().isEmpty()
+            && TooltipOptions.fromComponents(components).showInTooltip(DataComponentTypes.POTION_CONTENTS);
+        if (!customEffectsShown && contents.getPotionId() != -1) {
+            return null;
+        }
+        String potionName;
+        Potion potion = Potion.getByJavaId(contents.getPotionId());
+        if (potion != null) {
+            potionName = potion.name().toLowerCase(Locale.ROOT);
+            // The translation is shared by the potion's variants: "long_leaping" uses "leaping"
+            if (potionName.startsWith("strong_")) {
+                potionName = potionName.substring(7);
+            } else if (potionName.startsWith("long_")) {
+                potionName = potionName.substring(5);
+            }
+        } else {
+            potionName = "empty";
+        }
+        return Component.translatable(item.translationKey() + ".effect." + potionName);
     }
 }

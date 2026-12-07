@@ -43,14 +43,10 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.inventory.GeyserItemStack;
-import org.geysermc.geyser.inventory.item.Potion;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.item.components.Rarity;
 import org.geysermc.geyser.item.type.Item;
-import org.geysermc.geyser.item.type.PlayerHeadItem;
-import org.geysermc.geyser.item.type.PotionItem;
-import org.geysermc.geyser.item.type.TippedArrowItem;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
@@ -79,7 +75,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantm
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectDetails;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectInstance;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
@@ -89,6 +84,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 public final class ItemTranslator {
     /**
@@ -236,7 +232,7 @@ public final class ItemTranslator {
         // Translate item-specific components
         javaItem.translateComponentsToBedrock(session, components, tooltip, nbtBuilder);
 
-        String customName = getCustomName(session, customComponents, bedrockItem, false, false);
+        String customName = getCustomName(session, customComponents, bedrockItem);
         if (customName != null) {
             PotionContents potionContents = components.get(DataComponentTypes.POTION_CONTENTS);
             // Make custom effect information visible when shown in tooltip
@@ -454,37 +450,6 @@ public final class ItemTranslator {
         return finalText.toString();
     }
 
-    private static Component getPotionName(PotionContents contents, ItemMapping mapping, boolean includeDefault) {
-        String customPotionName = contents.getCustomName();
-        if (customPotionName != null) {
-            // "custom_name" tag in "potion_contents" component
-            return Component.translatable(mapping.getJavaItem().translationKey() + ".effect." + customPotionName);
-        }
-
-        if (includeDefault) {
-            // Make a name when has custom effects
-            // The custom effect information is displayed in the second line of the name.
-            // If a name is not set, the custom effect information will not be displayed.
-            String potionName;
-            Potion potion = Potion.getByJavaId(contents.getPotionId());
-            if (potion != null) {
-                potionName = potion.name().toLowerCase(Locale.ROOT);
-                // Remove the incorrect prefix
-                // for example, potion "long_leaping" should use "leaping" in translatable name
-                if (potionName.startsWith("strong_")) {
-                    potionName = potionName.substring(7);
-                } else if (potionName.startsWith("long_")) {
-                    potionName = potionName.substring(5);
-                }
-            } else {
-                potionName = "empty";
-            }
-            return Component.translatable(mapping.getJavaItem().translationKey() + ".effect." + potionName);
-        }
-
-        return null;
-    }
-
     private static void addAdvancedTooltips(@Nullable DataComponents components, BedrockItemBuilder builder, Item item, String language) {
         int maxDurability = item.defaultMaxDamage();
 
@@ -616,88 +581,57 @@ public final class ItemTranslator {
 
     /**
      * The item's name as Java shows it ({@code ItemStack#getStyledHoverName}), converted with only the codes the
-     * Bedrock client doesn't already apply.
+     * Bedrock client doesn't already apply. Null when the client's own name for the item is already right.
      *
-     * @param customNameOnly whether to only return the custom_name component, ignoring all other names
-     * @param contentLine whether this is a line in a container's content tooltip (shulker boxes): Java shows those
-     *                    unstyled, and the client appends the count right after the name
+     * @param components the components sent by the server, without the item's base components
      */
-    public static @Nullable String getCustomName(GeyserSession session, @Nullable DataComponents components, ItemMapping mapping,
-                                                 boolean customNameOnly, boolean contentLine) {
-        // If the tooltip is hidden entirely, return an empty custom name
+    public static @Nullable String getCustomName(GeyserSession session, @Nullable DataComponents components, ItemMapping mapping) {
         if (components != null && TooltipOptions.hideTooltip(components)) {
-            return ""; // TODO test this
+            // Java shows no tooltip at all, so no name either
+            return "";
         }
-        if (components != null) {
-            // ItemStack#getHoverName as of 1.20.5
-            Component customName = components.get(DataComponentTypes.CUSTOM_NAME);
-            if (customName != null) {
-                if (!contentLine) {
-                    customName = customName.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.TRUE);
-                }
-                return convertName(session, components, mapping, customName, contentLine);
-            }
-
-            if (!customNameOnly) {
-                if (mapping.getJavaItem() instanceof PotionItem || mapping.getJavaItem() instanceof TippedArrowItem) {
-                    PotionContents potionContents = components.get(DataComponentTypes.POTION_CONTENTS);
-                    if (potionContents != null) {
-                        Component potionName = getPotionName(potionContents, mapping,
-                            !potionContents.getCustomEffects().isEmpty() &&
-                                TooltipOptions.fromComponents(components).showInTooltip(DataComponentTypes.POTION_CONTENTS) ||
-                                potionContents.getPotionId() == -1); // "Uncraftable ..."
-                        if (potionName != null) {
-                            return convertName(session, components, mapping, potionName, contentLine);
-                        }
-                    }
-                }
-
-                if (contentLine) {
-                    // Fix book title display in tooltips of shulker box
-                    WrittenBookContent bookContent = components.get(DataComponentTypes.WRITTEN_BOOK_CONTENT);
-                    if (bookContent != null) {
-                        String bookTitle = bookContent.getTitle().getRaw();
-                        return convertName(session, components, mapping, Component.text(bookTitle), true);
-                    }
-                }
-
-                // PlayerHeadItem#getName: the profile component's own name, never a looked-up one
-                if (mapping.getJavaItem() instanceof PlayerHeadItem) {
-                    ResolvableProfile profile = components.get(DataComponentTypes.PROFILE);
-                    String name = profile == null ? null : profile.getProfile().getName();
-                    if (name != null) {
-                        return convertName(session, components, mapping,
-                            Component.translatable("block.minecraft.player_head.named", Component.text(name)), contentLine);
-                    }
-                }
-
-                customName = components.get(DataComponentTypes.ITEM_NAME);
-                if (customName != null) {
-                    return convertName(session, components, mapping, customName, contentLine);
-                }
-            }
+        Component name = components == null ? null : components.get(DataComponentTypes.CUSTOM_NAME);
+        if (name != null) {
+            name = name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.TRUE);
+        } else {
+            name = javaName(components, mapping, mapping.getJavaItem()::javaName);
         }
-
-        if (mapping.hasTranslation()) {
-            // No custom name, but we need to localize the item's name
-            String translationKey = mapping.getTranslationString();
-            return convertName(session, components, mapping, Component.translatable(translationKey), contentLine);
-        }
-        // No custom name
-        return null;
-    }
-
-    /**
-     * Converts a name, giving it Java's name colour unless it has its own.
-     */
-    private static String convertName(GeyserSession session, @Nullable DataComponents components, ItemMapping mapping,
-                                      Component name, boolean contentLine) {
-        if (contentLine) {
-            return MessageTranslator.convertMessageAfterClientStyle(name.colorIfAbsent(NamedTextColor.WHITE), session.locale(),
-                BEDROCK_CONTENT_LINE_STYLE, JAVA_CONTENT_LINE_STYLE);
+        if (name == null) {
+            return null;
         }
         Component styledName = name.colorIfAbsent(javaRarity(session, components, mapping.getJavaItem()).getColor());
         return MessageTranslator.convertMessageAfterClientStyle(styledName, session.locale(), BEDROCK_NAME_STYLE);
+    }
+
+    /**
+     * The item's line in a container's content tooltip (shulker boxes). Java shows those in white without the
+     * rarity colour or italics, and the client appends " x" and the count right after the name.
+     */
+    public static @Nullable String getContainerLineName(GeyserSession session, DataComponents components, ItemMapping mapping) {
+        if (TooltipOptions.hideTooltip(components)) {
+            return "";
+        }
+        Component name = components.get(DataComponentTypes.CUSTOM_NAME);
+        if (name == null) {
+            name = javaName(components, mapping, mapping.getJavaItem()::containerLineName);
+        }
+        if (name == null) {
+            return null;
+        }
+        return MessageTranslator.convertMessageAfterClientStyle(name.colorIfAbsent(NamedTextColor.WHITE), session.locale(),
+            BEDROCK_CONTENT_LINE_STYLE, JAVA_CONTENT_LINE_STYLE);
+    }
+
+    /**
+     * The item's own name, else the translated name of the Java item when the client's name is for a different item.
+     */
+    private static @Nullable Component javaName(@Nullable DataComponents components, ItemMapping mapping,
+                                                Function<DataComponents, @Nullable Component> itemName) {
+        Component name = components == null ? null : itemName.apply(components);
+        if (name == null && mapping.hasTranslation()) {
+            name = Component.translatable(mapping.getTranslationString());
+        }
+        return name;
     }
 
     /**

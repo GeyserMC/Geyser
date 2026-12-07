@@ -34,6 +34,7 @@ import org.geysermc.geyser.item.enchantment.Enchantment;
 import org.geysermc.geyser.item.components.Rarity;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.item.type.PlayerHeadItem;
+import org.geysermc.geyser.item.type.WrittenBookItem;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -45,7 +46,10 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvablePro
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.Filterable;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -123,7 +127,10 @@ class ItemNameStyleTest {
             session = mock(GeyserSession.class, RETURNS_DEEP_STUBS);
             when(session.locale()).thenReturn(LOCALE);
             mapping = mock(ItemMapping.class);
-            when(mapping.getJavaItem()).thenReturn(mock(Item.class));
+            Item item = mock(Item.class);
+            when(item.javaName(any())).thenCallRealMethod();
+            when(item.containerLineName(any())).thenCallRealMethod();
+            when(mapping.getJavaItem()).thenReturn(item);
             when(mapping.hasTranslation()).thenReturn(false);
             test.run();
         });
@@ -191,7 +198,7 @@ class ItemNameStyleTest {
             Item item = mock(Item.class);
             when(item.getComponent(any(), eq(DataComponentTypes.RARITY))).thenReturn(Rarity.EPIC.ordinal());
             when(mapping.getJavaItem()).thenReturn(item);
-            assertEquals("§fcustom", ItemTranslator.getCustomName(session, components, mapping, false, false));
+            assertEquals("§fcustom", ItemTranslator.getCustomName(session, components, mapping));
         });
     }
 
@@ -283,6 +290,27 @@ class ItemNameStyleTest {
     @Test
     void shulkerLineLegacyColourIsUndoneBeforeCount() {
         assertShulkerLine("§f§cFoo§f", components(itemName(Component.text("§cFoo")), null));
+    }
+
+    @Test
+    void shulkerLineShowsBookTitle() {
+        WrittenBookContent book = mock(WrittenBookContent.class);
+        when(book.getTitle()).thenReturn(new Filterable<>("Title", null));
+        run(() -> {
+            when(mapping.getJavaItem()).thenReturn(mock(WrittenBookItem.class, CALLS_REAL_METHODS));
+            assertEquals("§fTitle", ItemTranslator.getContainerLineName(session,
+                with(DataComponentTypes.WRITTEN_BOOK_CONTENT, book), mapping));
+        });
+    }
+
+    // --- hidden tooltip: Java shows no name ---
+
+    @Test
+    void hiddenTooltipHasEmptyName() {
+        DataComponents components = components(customName(Component.text("custom")), Rarity.EPIC);
+        components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(true, List.of()));
+        assertName("", components);
+        assertShulkerLine("", components);
     }
 
     // --- lore: client already applies §5§o to every line ---
@@ -459,26 +487,26 @@ class ItemNameStyleTest {
 
     private void assertName(String expected, DataComponents components) {
         run(() -> assertEquals(expected,
-            ItemTranslator.getCustomName(session, components, mapping, false, false)));
+            ItemTranslator.getCustomName(session, components, mapping)));
     }
 
     private void assertShulkerLine(String expected, DataComponents components) {
         run(() -> assertEquals(expected,
-            ItemTranslator.getCustomName(session, components, mapping, false, true)));
+            ItemTranslator.getContainerLineName(session, components, mapping)));
     }
 
     private void assertTranslatedName(String expected, DataComponents components) {
         run(() -> {
             when(mapping.hasTranslation()).thenReturn(true);
             when(mapping.getTranslationString()).thenReturn("item.minecraft.test_item");
-            assertEquals(expected, ItemTranslator.getCustomName(session, components, mapping, false, false));
+            assertEquals(expected, ItemTranslator.getCustomName(session, components, mapping));
         });
     }
 
     private void assertHeadName(String expected, DataComponents components) {
         run(() -> {
             when(mapping.getJavaItem()).thenReturn(mock(PlayerHeadItem.class, CALLS_REAL_METHODS));
-            assertEquals(expected, ItemTranslator.getCustomName(session, components, mapping, false, false));
+            assertEquals(expected, ItemTranslator.getCustomName(session, components, mapping));
         });
     }
 

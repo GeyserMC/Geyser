@@ -34,6 +34,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.BlockEntityDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.util.InteractionResult;
@@ -44,6 +45,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 
 /**
  * Item frames are an entity in Java but a block entity in Bedrock.
@@ -114,11 +117,12 @@ public class ItemFrameEntity extends HangingEntity {
             builder.putByte("Count", (byte) itemData.getCount());
             NbtMap itemDataTag = itemData.getTag();
             if (itemDataTag != null) {
-                // Remove custom name that Geyser sets for items due to translating non-"custom_name" components
-                String customName = ItemTranslator.getCustomName(session, heldItem.getDataComponentsPatch(),
-                    session.getItemMappings().getMapping(heldItem), true, false);
-                if (customName == null) {
-                    // No custom name found, must modify tag if custom name exists
+                // Remove the name Geyser sets from item_name and other non-"custom_name" components. The translated
+                // name of an item the client doesn't have stays.
+                DataComponents patch = heldItem.getDataComponentsPatch();
+                boolean keepName = patch != null && (patch.get(DataComponentTypes.CUSTOM_NAME) != null || TooltipOptions.hideTooltip(patch))
+                    || session.getItemMappings().getMapping(heldItem).hasTranslation();
+                if (!keepName) {
                     NbtMapBuilder copy = itemDataTag.toBuilder();
                     copy.remove("display"); // Also removes lore, but, should not matter
                     itemDataTag = copy.build();
