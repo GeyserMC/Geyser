@@ -30,6 +30,7 @@ import lombok.Setter;
 import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
@@ -85,7 +86,7 @@ public class AnvilContainer extends Container {
             session.sendDownstreamGamePacket(renameItemPacket);
         } else {
             // Restore formatting for item since we're not renaming
-            correctRename = originalName != null ? MessageTranslator.convertMessage(originalName, session.locale()) : "";
+            correctRename = bedrockInputName(session);
             // Java Edition sends the original custom name when not renaming,
             // if there isn't a custom name an empty string is sent
             ServerboundRenameItemPacket renameItemPacket = new ServerboundRenameItemPacket(plainOriginalName);
@@ -94,6 +95,18 @@ public class AnvilContainer extends Container {
 
         useJavaLevelCost = false;
         return correctRename;
+    }
+
+    /**
+     * @return the input item's custom name exactly as Geyser shows it on Bedrock, or an empty string if it has none
+     */
+    public String bedrockInputName(GeyserSession session) {
+        GeyserItemStack input = getInput();
+        if (input.getComponent(DataComponentTypes.CUSTOM_NAME) == null) {
+            return "";
+        }
+        String name = ItemTranslator.getCustomName(session, input.getComponents(), session.getItemMappings().getMapping(input.getJavaId()), true, false);
+        return name == null ? "" : name;
     }
 
     public GeyserItemStack getInput() {

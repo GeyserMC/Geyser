@@ -414,9 +414,9 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         // of the item which can change depending on NBT and Minecraft Edition
         Component originalName = anvilContainer.getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
         if (bedrock && originalName != null && anvilContainer.getNewName() != null) {
-            // Check text and formatting
-            String legacyOriginalName = MessageTranslator.convertMessage(originalName, session.locale());
-            return !legacyOriginalName.equals(anvilContainer.getNewName());
+            // Java only renames when the text changes; formatting is dropped (see AnvilContainer#checkForRename)
+            return !MessageTranslator.convertToPlainText(originalName, session.locale())
+                .equals(MessageTranslator.convertIncomingToPlainText(anvilContainer.getNewName()));
         }
         return !Objects.equals(originalName, anvilContainer.getResult().getComponent(DataComponentTypes.CUSTOM_NAME));
     }
