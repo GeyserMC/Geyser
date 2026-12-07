@@ -57,12 +57,16 @@ public class EnchantedBookItem extends Item {
 
         List<NbtMap> bedrockEnchants = new ArrayList<>();
         ItemEnchantments enchantments = components.get(DataComponentTypes.STORED_ENCHANTMENTS);
-        if (enchantments != null) { // TODO don't duplicate code?
+        if (enchantments != null && !enchantments.getEnchantments().isEmpty()) { // TODO don't duplicate code?
+            List<String> javaOnlyEnchantments = new ArrayList<>();
             for (Map.Entry<Integer, Integer> enchantment : enchantments.getEnchantments().entrySet()) {
-                NbtMap bedrockTag = remapEnchantment(session, enchantment.getKey(), enchantment.getValue(), builder);
+                NbtMap bedrockTag = remapEnchantment(session, enchantment.getKey(), enchantment.getValue(), builder, javaOnlyEnchantments);
                 if (bedrockTag != null) {
                     bedrockEnchants.add(bedrockTag);
                 }
+            }
+            if (!javaOnlyEnchantments.isEmpty()) {
+                builder.getOrCreateLore().addAll(0, javaOnlyEnchantments);
             }
         }
 

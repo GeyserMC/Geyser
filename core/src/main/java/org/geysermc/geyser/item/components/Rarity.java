@@ -47,6 +47,16 @@ public enum Rarity {
 
     private static final Rarity[] VALUES = values();
 
+    /**
+     * @return the rarity of an enchanted item with this rarity, see {@code ItemStack#getRarity}
+     */
+    public Rarity raised() {
+        return switch (this) {
+            case COMMON, UNCOMMON -> RARE;
+            case RARE, EPIC -> EPIC;
+        };
+    }
+
     public static @NonNull Rarity fromId(Integer id) {
         return VALUES.length > id ? VALUES[id] : VALUES[0];
     }
