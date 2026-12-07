@@ -164,7 +164,6 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -1457,13 +1456,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                     }
                 }
                 if (++armAnimationTicks >= swingTotalDuration) {
-                    // Only do sneak blocking on 26.65 or lower
-                    if (!GameProtocol.is26_70orHigher(protocolVersion())) {
-                        if (sneaking) {
-                            // Attempt to re-activate blocking as our swing animation is up
-                            if (attemptToBlock()) {
-                                playerEntity.updateBedrockMetadata();
-                            }
+                    if (sneaking) {
+                        // Attempt to re-activate blocking as our swing animation is up
+                        if (attemptToBlock()) {
+                            playerEntity.updateBedrockMetadata();
                         }
                     }
                     armAnimationTicks = -1;
@@ -1522,8 +1518,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     public void startSneaking(boolean updateMetaData) {
         // Toggle the shield, if there is no ongoing arm animation
         // This matches Bedrock Edition behavior as of 1.18.12
-        // Only toggle the shield if we aren't in the offhand era
-        if (armAnimationTicks < 0 && !GameProtocol.is26_70orHigher(protocolVersion())) {
+        if (armAnimationTicks < 0) {
             attemptToBlock();
         }
 
@@ -1620,8 +1615,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
         GeyserItemStack newItem = playerInventoryHolder.inventory().getItemInHand();
 
-        // Only do this if we aren't using the new offhand system
-        if (sneaking && newItem.is(Items.SHIELD) && !GameProtocol.is26_70orHigher(protocolVersion())) {
+        if (sneaking && newItem.is(Items.SHIELD)) {
             // Activate shield since we are already sneaking
             // (No need to send a release item packet - Java doesn't do this when swapping items)
             // Required to do it a tick later or else it doesn't register
@@ -1655,13 +1649,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         // When the player is using something else, they stop using the shield.
-        // Don't force an unblock on 26.70+, instead cancel the use item (java behaviour)
-        if (!GameProtocol.is26_70orHigher(protocolVersion())) {
-            if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
-                disableBlocking();
-            }
-        } else if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
-            return;
+        if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
+            disableBlocking();
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
@@ -1714,11 +1703,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     public void activateArmAnimationTicking() {
         armAnimationTicks = 0;
-        // Don't force an unblock on 26.70+
-        if (!GameProtocol.is26_70orHigher(protocolVersion())) {
-            if (disableBlocking()) {
-                playerEntity.updateBedrockMetadata();
-            }
+        if (disableBlocking()) {
+            playerEntity.updateBedrockMetadata();
         }
     }
 
@@ -2151,11 +2137,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         startGamePacket.getExperiments().add(new ExperimentData("upcoming_creator_features", true));
         // Needed for certain molang queries used in blocks and items
         startGamePacket.getExperiments().add(new ExperimentData("experimental_molang_features", true));
-        if (this.protocolVersion() >= 2259) {
-            // Offhand.
-            startGamePacket.getExperiments().add(new ExperimentData("offhand_parity", true));
-            startGamePacket.getExperiments().add(new ExperimentData("data_driven_vanilla_blocks_and_items", true));
-        }
     }
 
     private void syncEntityProperties() {
