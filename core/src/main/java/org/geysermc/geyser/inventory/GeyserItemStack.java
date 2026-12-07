@@ -377,27 +377,4 @@ public class GeyserItemStack {
     public GeyserItemStack copy(int newAmount) {
         return isEmpty() ? EMPTY : new GeyserItemStack(resolvableComponentGetter, javaId, newAmount, components == null ? null : components.clone(), netId, bundleData == null ? null : bundleData.copy());
     }
-
-    // TODO This is a poor rough implementation, we need something better
-    public boolean canBeUsed(@Nullable Block targetBlock, @Nullable Entity targetEntity) {
-        // There's certain components which would indicate the item can be used
-        List<DataComponentType<?>> types = List.of(
-            DataComponentTypes.CONSUMABLE,
-            DataComponentTypes.BLOCKS_ATTACKS
-        );
-
-        for (DataComponentType<?> type : types) {
-            if (components.contains(type)) return true;
-        }
-
-        // Some need checking with a bit more detail with the block
-        if (targetBlock != null) {
-            if (components.contains(DataComponentTypes.COMPOSTABLE) && targetBlock == Blocks.COMPOSTER) return true;
-            else return components.contains(DataComponentTypes.JUKEBOX_PLAYABLE) && targetBlock == Blocks.JUKEBOX;
-        }
-
-        // And some want an entity...
-
-        return false;
-    }
 }

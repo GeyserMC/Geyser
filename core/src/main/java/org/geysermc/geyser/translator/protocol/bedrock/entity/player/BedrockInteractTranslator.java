@@ -66,21 +66,22 @@ public class BedrockInteractTranslator extends PacketTranslator<InteractPacket> 
 
         switch (packet.getAction()) {
             case INTERACT:
-                // TODO this is the roughest rough impl I could come up with, the client doesn't tell us
-                // which hand it used, so we need to predict, perhaps another packet is sent before?
-                // If so we can pull from that
                 if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
                     // We need to know if an item can or cannot be used
-                    Hand selectedHand = Hand.MAIN_HAND;
+                    Hand[] handsUsed;
                     GeyserItemStack mainStack = session.getPlayerInventory().getItemInHand();
-                    GeyserItemStack offHandStack = session.getPlayerInventory().getItemInHand();
-                    if (!session.getWorldCache().hasCooldown(mainStack) && mainStack.canBeUsed(null, entity)) {
-                    } else if (!session.getWorldCache().hasCooldown(offHandStack) && offHandStack.canBeUsed(null, entity)) {
-                        selectedHand = Hand.OFF_HAND;
+                    if (!session.getWorldCache().hasCooldown(mainStack) && entity.interact(Hand.MAIN_HAND).consumesAction()) {
+                        handsUsed = new Hand[]{Hand.MAIN_HAND};
+                    } else {
+                        // A java client sends both if it fails or the offhand succeeded, so we don't need to check
+                        handsUsed = new Hand[]{Hand.MAIN_HAND, Hand.OFF_HAND};
                     }
-                    ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
-                        selectedHand, Vector3d.ZERO, session.isSneaking());
-                    session.sendDownstreamGamePacket(interactPacket);
+
+                    for (Hand hand : handsUsed) {
+                        ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
+                            hand, Vector3d.ZERO, session.isSneaking());
+                        session.sendDownstreamGamePacket(interactPacket);
+                    }
                 } else {
                     if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
                         break;

@@ -130,7 +130,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
         // But **only** switch the slot if we're even going to process this
         // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE)) {
+        if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) && packet.getHand() == HandSlot.MAINHAND) {
             if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
                 switch (packet.getTransactionType()) {
                     case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
@@ -332,20 +332,44 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             }
                         }
 
-                        // Storing the block position allows inconsistencies in block place checking from post-1.19 - pre-1.20.5 to be resolved.
-                        int sequence = session.getWorldCache().nextPredictionSequence();
-                        session.getWorldCache().markPositionInSequence(blockPos);
-                        ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
+                        Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
+
+                        Hand[] hands;
+                        Item item = session.getPlayerInventory().getItemInHand(hand).asItem();
+
+                        // TODO this might be a bit troubling, we need to check if the player is doing an interaction
+                        // this includes stuff like eating or using a spear, so we'll need checks for *all* items,
+                        // then even some blocks have special certain interactions we'll need to implement
+
+                        // TODO composter, cauldron, campfire, flower pot
+                        if (
+                            packet.getHand() == HandSlot.MAINHAND && (
+                                item instanceof BlockItem ||
+                                BlockRegistries.INTERACTIVE.get().get(blockState.javaId())
+                            )
+                        ) {
+                            // We are doing an interaction in this case
+                            hands = new Hand[]{Hand.MAIN_HAND};
+                        } else {
+                            // A java client sends both if it fails or the offhand succeeded, so we don't need to check
+                            hands = new Hand[]{Hand.MAIN_HAND, Hand.OFF_HAND};
+                        }
+
+                        for (Hand currentHand : hands) {
+                            // Storing the block position allows inconsistencies in block place checking from post-1.19 - pre-1.20.5 to be resolved.
+                            int sequence = session.getWorldCache().nextPredictionSequence();
+                            session.getWorldCache().markPositionInSequence(blockPos);
+                            ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
                                 packet.getBlockPosition(),
                                 Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace).mcpl(),
-                                packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND,
+                                currentHand,
                                 cursorX, cursorY, cursorZ,
                                 false,
                                 false,
                                 sequence);
-                        session.sendDownstreamGamePacket(blockPacket);
+                            session.sendDownstreamGamePacket(blockPacket);
+                        }
 
-                        Item item = session.getPlayerInventory().getItemInHand().asItem();
                         if (packet.getItemInHand() != null) {
                             ItemDefinition definition = packet.getItemInHand().getDefinition();
                             // Otherwise boats will not be able to be placed in survival and buckets, lily pads, frogspawn, and glass bottles won't work on mobile
