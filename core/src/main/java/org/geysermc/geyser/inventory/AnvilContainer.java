@@ -29,11 +29,13 @@ import lombok.Getter;
 import lombok.Setter;
 import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundRenameItemPacket;
 
 /**
@@ -74,9 +76,6 @@ public class AnvilContainer extends Container {
         String correctRename;
         newName = rename;
 
-        Component originalName = getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
-
-        String plainOriginalName = MessageTranslator.convertToPlainText(originalName, session.locale());
         if (!isNameUnchanged(session, rename)) {
             // Strip out formatting unless legacy codes are allowed
             String plainNewName = MessageTranslator.convertIncomingToPlainText(rename);
@@ -89,7 +88,9 @@ public class AnvilContainer extends Container {
             correctRename = bedrockInputName(session);
             // Java Edition sends the original custom name when not renaming,
             // if there isn't a custom name an empty string is sent
-            ServerboundRenameItemPacket renameItemPacket = new ServerboundRenameItemPacket(plainOriginalName);
+            Component originalName = ItemTranslator.getJavaCustomName(getInput().getComponents());
+            ServerboundRenameItemPacket renameItemPacket = new ServerboundRenameItemPacket(
+                MessageTranslator.convertToPlainText(originalName, session.locale()));
             session.sendDownstreamGamePacket(renameItemPacket);
         }
 
@@ -98,27 +99,37 @@ public class AnvilContainer extends Container {
     }
 
     /**
-     * Whether a name from Bedrock's text field keeps the input's name. The client fills the field with the name
-     * Geyser sent, codes included, so that exact text is unchanged even when legacy codes aren't stripped.
+     * Whether a name from Bedrock's text field keeps the input's name, as Java decides it: a blank name only removes
+     * a custom_name, any other name renames unless it is the hover name
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/inventory/AnvilMenu#L226">AnvilMenu#createResult</a>).
+     * The client fills the field with the name Geyser sent, codes included, so that exact text is unchanged too, even
+     * when legacy codes aren't stripped.
      */
     public boolean isNameUnchanged(GeyserSession session, String rename) {
         if (rename.equals(bedrockInputName(session))) {
             return true;
         }
-        Component originalName = getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
-        return MessageTranslator.convertToPlainText(originalName, session.locale())
-            .equals(MessageTranslator.convertIncomingToPlainText(rename));
+        GeyserItemStack input = getInput();
+        String plainRename = MessageTranslator.convertIncomingToPlainText(rename);
+        if (plainRename.isBlank()) {
+            return input.getComponent(DataComponentTypes.CUSTOM_NAME) == null;
+        }
+        Component hoverName = ItemTranslator.getHoverName(input.getComponents(), session.getItemMappings().getMapping(input.getJavaId()));
+        return hoverName != null && plainRename.equals(MessageTranslator.convertToPlainText(hoverName, session.locale()));
     }
 
     /**
-     * @return the input item's custom name exactly as Geyser shows it on Bedrock, or an empty string if it has none
+     * @return the input item's name exactly as Geyser shows it on Bedrock, or an empty string if the client names it
+     * itself or Geyser only sends the translated name of an item the client doesn't have
      */
     public String bedrockInputName(GeyserSession session) {
         GeyserItemStack input = getInput();
-        if (input.getComponent(DataComponentTypes.CUSTOM_NAME) == null) {
+        DataComponents components = input.getComponents();
+        ItemMapping mapping = session.getItemMappings().getMapping(input.getJavaId());
+        if (ItemTranslator.getJavaCustomName(components) == null && (components == null || mapping.getJavaItem().javaName(components) == null)) {
             return "";
         }
-        String name = ItemTranslator.getCustomName(session, input.getComponents(), session.getItemMappings().getMapping(input.getJavaId()));
+        String name = ItemTranslator.getCustomName(session, components, mapping);
         return name == null ? "" : name;
     }
 

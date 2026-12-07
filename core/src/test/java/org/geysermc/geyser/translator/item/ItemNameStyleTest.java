@@ -36,7 +36,6 @@ import org.geysermc.geyser.item.components.Rarity;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.item.type.PlayerHeadItem;
 import org.geysermc.geyser.item.type.PotionItem;
-import org.geysermc.geyser.item.type.WrittenBookItem;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -132,7 +131,6 @@ class ItemNameStyleTest {
             mapping = mock(ItemMapping.class);
             Item item = mock(Item.class);
             when(item.javaName(any())).thenCallRealMethod();
-            when(item.containerLineName(any())).thenCallRealMethod();
             when(mapping.getJavaItem()).thenReturn(item);
             when(mapping.hasTranslation()).thenReturn(false);
             test.run();
@@ -297,13 +295,26 @@ class ItemNameStyleTest {
 
     @Test
     void shulkerLineShowsBookTitle() {
-        WrittenBookContent book = mock(WrittenBookContent.class);
-        when(book.getTitle()).thenReturn(new Filterable<>("Title", null));
-        run(() -> {
-            when(mapping.getJavaItem()).thenReturn(mock(WrittenBookItem.class, CALLS_REAL_METHODS));
-            assertEquals("§fTitle", ItemTranslator.getContainerLineName(session,
-                with(DataComponentTypes.WRITTEN_BOOK_CONTENT, book), mapping));
-        });
+        assertShulkerLine("§fTitle", book("Title"));
+    }
+
+    // --- written book title: Java's custom name too, but not italic ---
+
+    @Test
+    void bookTitleIsTheNameWithoutItalic() {
+        assertName("§r§fTitle", book("Title"));
+    }
+
+    @Test
+    void blankBookTitleIsNoName() {
+        assertName(null, book(" "));
+    }
+
+    @Test
+    void customNameComesBeforeBookTitle() {
+        DataComponents components = book("Title");
+        components.put(DataComponentTypes.CUSTOM_NAME, Component.text("custom"));
+        assertName("§fcustom", components);
     }
 
     // --- potions: named after potion_contents, never item_name ---
@@ -326,7 +337,8 @@ class ItemNameStyleTest {
         DataComponents components = components(customName(Component.text("custom")), Rarity.EPIC);
         components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(true, List.of()));
         assertName("", components);
-        assertShulkerLine("", components);
+        // Java's content line doesn't look at the item's own tooltip settings
+        assertShulkerLine("§fcustom", components);
     }
 
     // --- lore: client already applies §5§o to every line ---
@@ -524,6 +536,12 @@ class ItemNameStyleTest {
             when(mapping.getJavaItem()).thenReturn(mock(PlayerHeadItem.class, CALLS_REAL_METHODS));
             assertEquals(expected, ItemTranslator.getCustomName(session, components, mapping));
         });
+    }
+
+    private static DataComponents book(String title) {
+        WrittenBookContent book = mock(WrittenBookContent.class);
+        when(book.getTitle()).thenReturn(new Filterable<>(title, null));
+        return with(DataComponentTypes.WRITTEN_BOOK_CONTENT, book);
     }
 
     private static ResolvableProfile profile(String name) {

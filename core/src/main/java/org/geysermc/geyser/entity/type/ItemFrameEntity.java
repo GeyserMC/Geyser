@@ -26,6 +26,7 @@
 package org.geysermc.geyser.entity.type;
 
 import lombok.Getter;
+import net.kyori.adventure.text.Component;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
@@ -34,9 +35,9 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.BlockEntityDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
-import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
+import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
@@ -45,8 +46,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 
 /**
  * Item frames are an entity in Java but a block entity in Bedrock.
@@ -117,16 +116,19 @@ public class ItemFrameEntity extends HangingEntity {
             builder.putByte("Count", (byte) itemData.getCount());
             NbtMap itemDataTag = itemData.getTag();
             if (itemDataTag != null) {
-                // Remove the name Geyser sets from item_name and other non-"custom_name" components. The translated
-                // name of an item the client doesn't have stays.
-                DataComponents patch = heldItem.getDataComponentsPatch();
-                boolean keepName = patch != null && (patch.get(DataComponentTypes.CUSTOM_NAME) != null || TooltipOptions.hideTooltip(patch))
-                    || session.getItemMappings().getMapping(heldItem).hasTranslation();
-                if (!keepName) {
-                    NbtMapBuilder copy = itemDataTag.toBuilder();
+                // Java labels a framed item only when it has a custom name, with its plain hover name:
+                // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/ItemFrameRenderer#L108
+                Component label = ItemTranslator.getJavaCustomName(heldItem.getDataComponentsPatch());
+                NbtMapBuilder copy = itemDataTag.toBuilder();
+                if (label == null) {
                     copy.remove("display"); // Also removes lore, but, should not matter
-                    itemDataTag = copy.build();
+                } else {
+                    NbtMap display = itemDataTag.getCompound("display", NbtMap.EMPTY);
+                    copy.putCompound("display", display.toBuilder()
+                        .putString("Name", MessageTranslator.convertMessage(label, session.locale()))
+                        .build());
                 }
+                itemDataTag = copy.build();
 
                 builder.put("tag", itemDataTag);
             }

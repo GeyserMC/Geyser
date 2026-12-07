@@ -204,20 +204,14 @@ public class Item {
     }
 
     /**
-     * Java's {@code Item#getName(ItemStack)}: the name the item has without a custom_name. Null means the mapping's
-     * own name ({@link ItemTranslator#getCustomName}) is right.
+     * <a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/Item">Item#getName(ItemStack)</a>: the name the item
+     * has without a custom name, by default its item_name. Null means the mapping's own name is right
+     * (see {@link ItemTranslator#getHoverName}).
      *
      * @param components the components sent by the server, without the item's base components
      */
     public @Nullable Component javaName(@NonNull DataComponents components) {
         return components.get(DataComponentTypes.ITEM_NAME);
-    }
-
-    /**
-     * The name shown for this item in a container's content tooltip (shulker boxes). Usually {@link #javaName}.
-     */
-    public @Nullable Component containerLineName(@NonNull DataComponents components) {
-        return javaName(components);
     }
 
     /* Translation methods to Bedrock and back */

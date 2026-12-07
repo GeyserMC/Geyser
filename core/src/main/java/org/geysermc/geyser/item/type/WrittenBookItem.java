@@ -27,7 +27,6 @@ package org.geysermc.geyser.item.type;
 
 import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.NonNull;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
@@ -50,19 +49,6 @@ public class WrittenBookItem extends Item {
 
     public WrittenBookItem(String javaIdentifier, Builder builder) {
         super(javaIdentifier, builder);
-    }
-
-    /**
-     * Java names the book after its title. The client does that itself for the item, but not in a shulker box's
-     * content tooltip.
-     */
-    @Override
-    public @Nullable Component containerLineName(@NonNull DataComponents components) {
-        WrittenBookContent bookContent = components.get(DataComponentTypes.WRITTEN_BOOK_CONTENT);
-        if (bookContent != null) {
-            return Component.text(bookContent.getTitle().getRaw());
-        }
-        return super.containerLineName(components);
     }
 
     @Override

@@ -33,6 +33,8 @@ import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.Filterable;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundRenameItemPacket;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +42,9 @@ import java.util.HashMap;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doReturn;
@@ -102,6 +107,36 @@ class AnvilContainerTest {
         });
     }
 
+    @Test
+    void untouchedItemNameIsNotARename() {
+        DataComponents components = new DataComponents(new HashMap<>());
+        components.put(DataComponentTypes.ITEM_NAME, Component.text("Foo"));
+        run(components, true, (session, anvil) -> {
+            String sent = anvil.bedrockInputName(session);
+            assertEquals("§r§fFoo", sent);
+            assertTrue(anvil.isNameUnchanged(session, sent));
+            assertTrue(anvil.isNameUnchanged(session, "Foo"));
+        });
+    }
+
+    @Test
+    void bookTitleIsNotARename() {
+        WrittenBookContent book = mock(WrittenBookContent.class);
+        when(book.getTitle()).thenReturn(new Filterable<>("Title", null));
+        DataComponents components = new DataComponents(new HashMap<>());
+        components.put(DataComponentTypes.WRITTEN_BOOK_CONTENT, book);
+        run(components, true, (session, anvil) -> {
+            assertEquals("§r§fTitle", anvil.checkForRename(session, "Title"));
+            verify(session).sendDownstreamGamePacket(new ServerboundRenameItemPacket("Title"));
+        });
+    }
+
+    @Test
+    void blankNameOnlyRenamesACustomName() {
+        run(null, (session, anvil) -> assertTrue(anvil.isNameUnchanged(session, " ")));
+        run(Component.text("custom"), (session, anvil) -> assertFalse(anvil.isNameUnchanged(session, " ")));
+    }
+
     private interface AnvilTest {
         void run(GeyserSession session, AnvilContainer anvil);
     }
@@ -113,6 +148,14 @@ class AnvilContainerTest {
     }
 
     private static void run(Component customName, boolean blockLegacyCodes, AnvilTest test) {
+        DataComponents components = new DataComponents(new HashMap<>());
+        if (customName != null) {
+            components.put(DataComponentTypes.CUSTOM_NAME, customName);
+        }
+        run(components, blockLegacyCodes, test);
+    }
+
+    private static void run(DataComponents components, boolean blockLegacyCodes, AnvilTest test) {
         mockContext(context -> {
             GeyserConfig.GameplayConfig gameplay = context.mock(GeyserConfig.GameplayConfig.class);
             when(gameplay.blockLegacyCodes()).thenReturn(blockLegacyCodes);
@@ -121,17 +164,15 @@ class AnvilContainerTest {
             GeyserSession session = mock(GeyserSession.class, RETURNS_DEEP_STUBS);
             when(session.locale()).thenReturn("en_us");
             ItemMapping mapping = mock(ItemMapping.class);
-            when(mapping.getJavaItem()).thenReturn(mock(Item.class));
+            Item item = mock(Item.class);
+            when(item.javaName(any())).thenCallRealMethod();
+            when(mapping.getJavaItem()).thenReturn(item);
             when(session.getItemMappings().getMapping(1)).thenReturn(mapping);
 
-            DataComponents components = new DataComponents(new HashMap<>());
-            if (customName != null) {
-                components.put(DataComponentTypes.CUSTOM_NAME, customName);
-            }
             GeyserItemStack input = mock(GeyserItemStack.class);
             when(input.getJavaId()).thenReturn(1);
             when(input.getComponents()).thenReturn(components);
-            when(input.getComponent(DataComponentTypes.CUSTOM_NAME)).thenReturn(customName);
+            when(input.getComponent(DataComponentTypes.CUSTOM_NAME)).thenReturn(components.get(DataComponentTypes.CUSTOM_NAME));
 
             AnvilContainer anvil = mock(AnvilContainer.class, CALLS_REAL_METHODS);
             doReturn(input).when(anvil).getInput();

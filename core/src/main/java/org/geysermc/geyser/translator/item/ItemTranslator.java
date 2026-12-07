@@ -75,6 +75,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantm
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectDetails;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectInstance;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
@@ -84,7 +85,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 
 public final class ItemTranslator {
     /**
@@ -580,8 +580,10 @@ public final class ItemTranslator {
     }
 
     /**
-     * The item's name as Java shows it ({@code ItemStack#getStyledHoverName}), converted with only the codes the
-     * Bedrock client doesn't already apply. Null when the client's own name for the item is already right.
+     * The item's name as Java shows it in its tooltip
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/ItemStack#L836">ItemStack#getStyledHoverName</a>),
+     * converted with only the codes the Bedrock client doesn't already apply. Null when the client's own name for the
+     * item is already right.
      *
      * @param components the components sent by the server, without the item's base components
      */
@@ -590,31 +592,25 @@ public final class ItemTranslator {
             // Java shows no tooltip at all, so no name either
             return "";
         }
-        Component name = components == null ? null : components.get(DataComponentTypes.CUSTOM_NAME);
-        if (name != null) {
-            name = name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.TRUE);
-        } else {
-            name = javaName(components, mapping, mapping.getJavaItem()::javaName);
-        }
+        Component name = getHoverName(components, mapping);
         if (name == null) {
             return null;
+        }
+        if (components != null && components.get(DataComponentTypes.CUSTOM_NAME) != null) {
+            // Only custom_name is italic, not a written book's title
+            name = name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.TRUE);
         }
         Component styledName = name.colorIfAbsent(javaRarity(session, components, mapping.getJavaItem()).getColor());
         return MessageTranslator.convertMessageAfterClientStyle(styledName, session.locale(), BEDROCK_NAME_STYLE);
     }
 
     /**
-     * The item's line in a container's content tooltip (shulker boxes). Java shows those in white without the
-     * rarity colour or italics, and the client appends " x" and the count right after the name.
+     * The item's line in a container's content tooltip (shulker boxes): Java shows the plain hover name
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/component/ItemContainerContents#L183">ItemContainerContents#addToTooltip</a>),
+     * whatever the item's own tooltip settings. The client appends " x" and the count right after the name.
      */
     public static @Nullable String getContainerLineName(GeyserSession session, DataComponents components, ItemMapping mapping) {
-        if (TooltipOptions.hideTooltip(components)) {
-            return "";
-        }
-        Component name = components.get(DataComponentTypes.CUSTOM_NAME);
-        if (name == null) {
-            name = javaName(components, mapping, mapping.getJavaItem()::containerLineName);
-        }
+        Component name = getHoverName(components, mapping);
         if (name == null) {
             return null;
         }
@@ -623,11 +619,35 @@ public final class ItemTranslator {
     }
 
     /**
-     * The item's own name, else the translated name of the Java item when the client's name is for a different item.
+     * <a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/ItemStack#L815">ItemStack#getCustomName</a>: the
+     * custom_name, else a written book's title. Unlike the item's own name, Java shows it on item frames and keeps it
+     * in the anvil.
      */
-    private static @Nullable Component javaName(@Nullable DataComponents components, ItemMapping mapping,
-                                                Function<DataComponents, @Nullable Component> itemName) {
-        Component name = components == null ? null : itemName.apply(components);
+    public static @Nullable Component getJavaCustomName(@Nullable DataComponents components) {
+        if (components == null) {
+            return null;
+        }
+        Component customName = components.get(DataComponentTypes.CUSTOM_NAME);
+        if (customName != null) {
+            return customName;
+        }
+        WrittenBookContent book = components.get(DataComponentTypes.WRITTEN_BOOK_CONTENT);
+        if (book != null && !book.getTitle().getRaw().isBlank()) {
+            return Component.text(book.getTitle().getRaw());
+        }
+        return null;
+    }
+
+    /**
+     * <a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/ItemStack#L810">ItemStack#getHoverName</a>: the custom
+     * name, else the item's own name. Null when the Bedrock client's own name for the item is right; the translated
+     * Java name when the client's name is for a different item.
+     */
+    public static @Nullable Component getHoverName(@Nullable DataComponents components, ItemMapping mapping) {
+        Component name = getJavaCustomName(components);
+        if (name == null && components != null) {
+            name = mapping.getJavaItem().javaName(components);
+        }
         if (name == null && mapping.hasTranslation()) {
             name = Component.translatable(mapping.getTranslationString());
         }
