@@ -374,15 +374,30 @@ public class Item {
     }
 
     /**
+     * " " and the level, as appended to an enchantment's name, for the levels vanilla enchantments use
+     */
+    private static final Component[] LEVEL_SUFFIXES = new Component[11];
+
+    static {
+        for (int level = 1; level < LEVEL_SUFFIXES.length; level++) {
+            LEVEL_SUFFIXES[level] = levelSuffix(level);
+        }
+    }
+
+    /**
      * Java's {@code Enchantment#getFullname}: gray (curses red), with the level unless both it and the max level are 1.
      */
     private static Component enchantmentName(GeyserSession session, int enchantId, Enchantment enchantment, int level) {
         Component description = Objects.requireNonNullElse(enchantment.description(), Component.empty());
         Component name = description.colorIfAbsent(session.javaRegistries().is(EnchantmentTag.CURSE, enchantId) ? NamedTextColor.RED : NamedTextColor.GRAY);
         if (level != 1 || enchantment.maxLevel() != 1) {
-            name = name.append(Component.text(" ")).append(Component.translatable("enchantment.level." + level));
+            name = name.append(level > 0 && level < LEVEL_SUFFIXES.length ? LEVEL_SUFFIXES[level] : levelSuffix(level));
         }
         return name;
+    }
+
+    private static Component levelSuffix(int level) {
+        return Component.text(" ").append(Component.translatable("enchantment.level." + level));
     }
 
     protected final void translateDyedColor(DataComponents components, BedrockItemBuilder builder) {
