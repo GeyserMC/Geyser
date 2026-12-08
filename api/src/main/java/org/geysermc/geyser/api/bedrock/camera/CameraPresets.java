@@ -25,13 +25,12 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
-import org.geysermc.geyser.api.entity.type.GeyserEntity;
+import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.util.Identifier;
 
 /**
- * The camera presets that every Bedrock client has built in.
- * Custom presets inherit from one of these, see {@link CameraPreset.Builder#parent(Identifier)}.
- * These replace the deprecated {@link CameraPerspective}.
+ * The camera presets that every Bedrock client has built in. Custom presets inherit from one of these, or from another
+ * custom preset of the same kind. These replace the deprecated {@link CameraPerspective}.
  *
  * @since 2.13.0
  */
@@ -42,45 +41,46 @@ public final class CameraPresets {
      *
      * @since 2.13.0
      */
-    public static final Identifier FIRST_PERSON = Identifier.of("minecraft", "first_person");
-
-    /**
-     * A camera at a fixed position and rotation, away from the player.
-     * This is the only built-in preset that can {@link CameraData#lookAt(GeyserEntity) look at} an entity.
-     *
-     * @since 2.13.0
-     */
-    public static final Identifier FREE = Identifier.of("minecraft", "free");
+    public static final PerspectivePreset FIRST_PERSON = builtIn(PerspectivePreset.class, "first_person");
 
     /**
      * The normal third person camera, behind the player.
      *
      * @since 2.13.0
      */
-    public static final Identifier THIRD_PERSON = Identifier.of("minecraft", "third_person");
+    public static final PerspectivePreset THIRD_PERSON = builtIn(PerspectivePreset.class, "third_person");
 
     /**
      * The normal third person camera, in front of the player.
      *
      * @since 2.13.0
      */
-    public static final Identifier THIRD_PERSON_FRONT = Identifier.of("minecraft", "third_person_front");
+    public static final PerspectivePreset THIRD_PERSON_FRONT = builtIn(PerspectivePreset.class, "third_person_front");
 
     /**
-     * A camera that orbits the player or the {@link CameraData#attachTo(GeyserEntity) attached} entity at a set
-     * {@link CameraPreset#radius() radius}. The player can turn the camera around.
+     * A camera at a fixed position and rotation, away from the player.
      *
      * @since 2.13.0
      */
-    public static final Identifier FOLLOW_ORBIT = Identifier.of("minecraft", "follow_orbit");
+    public static final FreePreset FREE = builtIn(FreePreset.class, "free");
 
     /**
-     * A camera that follows the player or the {@link CameraData#attachTo(GeyserEntity) attached} entity from a fixed
-     * angle, like a top down or side view.
+     * A camera that orbits the player or attached entity.
      *
      * @since 2.13.0
      */
-    public static final Identifier FIXED_BOOM = Identifier.of("minecraft", "fixed_boom");
+    public static final OrbitPreset FOLLOW_ORBIT = builtIn(OrbitPreset.class, "follow_orbit");
+
+    /**
+     * A camera that follows the player or attached entity from a fixed angle.
+     *
+     * @since 2.13.0
+     */
+    public static final BoomPreset FIXED_BOOM = builtIn(BoomPreset.class, "fixed_boom");
+
+    private static <T extends CameraPreset> T builtIn(Class<T> kind, String path) {
+        return GeyserApi.api().provider(kind, Identifier.of("minecraft", path));
+    }
 
     private CameraPresets() {
     }

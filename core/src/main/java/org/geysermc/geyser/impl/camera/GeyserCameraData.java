@@ -53,7 +53,7 @@ import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPerspective;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
 import org.geysermc.geyser.api.bedrock.camera.CameraRotationKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraSet;
 import org.geysermc.geyser.api.bedrock.camera.CameraShake;
@@ -125,7 +125,7 @@ public class GeyserCameraData implements CameraData {
     // The methods using these fields are synchronized: the API is called from any thread, and the session's own thread
     // changes the same state when an entity is removed, the dimension changes or spectating ends.
     private @Nullable Identifier preset;
-    private @Nullable CameraSet currentSet;
+    private @Nullable GeyserCameraSet currentSet;
     private @Nullable Entity attachedEntity;
     private @Nullable Entity lookAtEntity;
     private @Nullable Vector3f lookAtOffset;
@@ -213,7 +213,7 @@ public class GeyserCameraData implements CameraData {
         if (preset.equals(this.preset)) {
             return; // nothing to do
         }
-        setCamera(preset);
+        setCamera(GeyserCameraPreset.builtIn(CameraPreset.class, preset));
     }
 
     @Override
@@ -243,7 +243,9 @@ public class GeyserCameraData implements CameraData {
         Objects.requireNonNull(movement, "movement cannot be null!");
         // Movements only work with the free preset
         NamedDefinition preset = CameraDefinitions.getByFunctionality(movement.playerPositionForAudio(), movement.renderPlayerEffects());
-        GeyserCameraSet.Builder set = new GeyserCameraSet.Builder(Identifier.of(preset.getIdentifier()))
+        // Geyser's own geyser:free_* presets have handles of their own, which are not part of the API
+        GeyserCameraPreset.Free free = (GeyserCameraPreset.Free) presets.get(Identifier.of(preset.getIdentifier())).handle();
+        GeyserCameraSet.Free.Builder set = new GeyserCameraSet.Free.Builder(free)
             .position(movement.position());
 
         CameraEaseType easeType = movement.easeType();
@@ -385,35 +387,20 @@ public class GeyserCameraData implements CameraData {
     }
 
     @Override
-    public void setCamera(@NonNull Identifier preset) {
-        setCamera(new GeyserCameraSet.Builder(preset).build());
+    public void setCamera(@NonNull CameraPreset preset) {
+        setCamera(GeyserCameraSet.of(preset));
     }
 
     @Override
     public synchronized void setCamera(@NonNull CameraSet camera) {
         Objects.requireNonNull(camera, "camera cannot be null!");
         if (!(camera instanceof GeyserCameraSet set)) {
-            throw new IllegalArgumentException("Camera sets must be created with CameraSet.builder()");
+            throw new IllegalArgumentException("Camera sets must be created with CameraSet.free(), follow() or perspective()");
         }
+        // The kind of set only offers what its kind of preset can do, so only registration and entities are left to check
         CameraPresetRegistry.Entry entry = requirePreset(set.preset());
-        if (set.hasPose() && !entry.canMove()) {
-            throw new IllegalArgumentException("Only presets inheriting from minecraft:free can be given a position or rotation, not " + set.preset());
-        }
         Entity lookAt = set.lookAt() == null ? null : requireOwnEntity(set.lookAt());
-        if (lookAt != null && !entry.canLookAt()) {
-            throw new IllegalArgumentException("Only presets inheriting from minecraft:free can look at an entity, not " + set.preset());
-        }
         Entity attach = set.attachedTo() == null ? null : requireOwnEntity(set.attachedTo());
-        if (attach != null && !entry.canAttach()) {
-            throw new IllegalArgumentException("Only presets inheriting from minecraft:follow_orbit or minecraft:fixed_boom can follow an entity, not " + set.preset());
-        }
-        // Both offsets move orbit and boom cameras; a free camera ignores them (1.26.60)
-        if (set.viewOffset() != null && !entry.canAttach()) {
-            throw new IllegalArgumentException("Only presets inheriting from minecraft:follow_orbit or minecraft:fixed_boom can have a view offset, not " + set.preset());
-        }
-        if (set.entityOffset() != null && !entry.canAttach()) {
-            throw new IllegalArgumentException("Only presets inheriting from minecraft:follow_orbit or minecraft:fixed_boom can have an entity offset, not " + set.preset());
-        }
 
         // Before any state changes, since a CameraFade implemented outside Geyser could throw here
         CameraInstructionPacket packet = new CameraInstructionPacket();
@@ -428,7 +415,7 @@ public class GeyserCameraData implements CameraData {
         }
 
         // The client keeps a free camera's last pose, so the preset's own pose is sent when the set has none
-        GeyserCameraPreset definedAs = entry.preset();
+        CameraPresetData definedAs = entry.preset();
         if (entry.canMove()) {
             instruction.setPos(set.position() != null ? set.position() : definedAs != null ? definedAs.position() : null);
             if (set.facing() != null) {
@@ -549,11 +536,8 @@ public class GeyserCameraData implements CameraData {
         if (!(animation instanceof GeyserCameraAnimation geyserAnimation)) {
             throw new IllegalArgumentException("Camera animations must be created with CameraAnimation.builder()");
         }
+        // A FreePreset by type: the other built-in cameras ignore the spline and stay where they are (1.26.60)
         CameraPresetRegistry.Entry entry = requirePreset(animation.preset());
-        if (!entry.canMove()) {
-            // The other built-in cameras ignore the spline and stay where they are (1.26.60)
-            throw new IllegalArgumentException("Only presets inheriting from minecraft:free can play an animation, not " + animation.preset());
-        }
         if (isAnimationPlaying()) {
             throw new IllegalStateException("A camera animation is still playing");
         }
@@ -774,11 +758,15 @@ public class GeyserCameraData implements CameraData {
         activated(entry, currentSet, null);
     }
 
-    private CameraPresetRegistry.Entry requirePreset(Identifier identifier) {
-        Objects.requireNonNull(identifier, "preset cannot be null!");
-        CameraPresetRegistry.Entry entry = presets.get(identifier);
+    private CameraPresetRegistry.Entry requirePreset(CameraPreset preset) {
+        Objects.requireNonNull(preset, "preset cannot be null!");
+        CameraPresetRegistry.Entry entry = presets.get(preset.identifier());
         if (entry == null) {
-            throw new IllegalArgumentException("Unknown camera preset " + identifier + ". Presets are registered in the SessionDefineCameraPresetsEvent and can be used once it has finished");
+            throw new IllegalArgumentException("Unknown camera preset " + preset.identifier() + ". Presets are registered in the SessionDefineCameraPresetsEvent and can be used once it has finished");
+        }
+        // Has to be the preset that was registered, not another one with the same identifier
+        if (!preset.equals(entry.handle())) {
+            throw new IllegalArgumentException("A different camera preset is registered as " + preset.identifier() + " for this connection");
         }
         return entry;
     }
@@ -858,7 +846,7 @@ public class GeyserCameraData implements CameraData {
      *
      * @param pose the position and rotation the set sent, if any
      */
-    private void activated(CameraPresetRegistry.Entry entry, @Nullable CameraSet set, @Nullable Pose pose) {
+    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set, @Nullable Pose pose) {
         this.preset = entry.identifier();
         this.currentSet = set;
         this.activations++;
@@ -904,7 +892,7 @@ public class GeyserCameraData implements CameraData {
         }
         this.sentControlScheme = scheme;
         ClientboundControlSchemeSetPacket packet = new ClientboundControlSchemeSetPacket();
-        packet.setScheme(GeyserCameraPreset.toBedrock(scheme));
+        packet.setScheme(CameraPresetData.toBedrock(scheme));
         session.sendUpstreamPacket(packet);
     }
 
@@ -912,7 +900,7 @@ public class GeyserCameraData implements CameraData {
      * Sends the set's offsets, or the preset's own ones if an earlier set replaced them. The client keeps offsets per
      * preset, even through a clear.
      */
-    private void applyOffsets(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry, @Nullable CameraSet set) {
+    private void applyOffsets(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set) {
         if (set != null && (set.viewOffset() != null || set.entityOffset() != null)) {
             instruction.setViewOffset(set.viewOffset() != null ? set.viewOffset() : ownViewOffset(entry));
             instruction.setEntityOffset(set.entityOffset() != null ? set.entityOffset() : ownEntityOffset(entry));
@@ -937,7 +925,7 @@ public class GeyserCameraData implements CameraData {
      * the set leaves out, so the camera does not stay where spectating left it.
      */
     private void restoreFreePose(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry) {
-        if (!freePoseStale || spectating || !entry.identifier().equals(CameraPresets.FREE)) {
+        if (!freePoseStale || spectating || !entry.identifier().equals(GeyserCameraPreset.FREE.identifier())) {
             return;
         }
         this.freePoseStale = false;
@@ -949,12 +937,12 @@ public class GeyserCameraData implements CameraData {
     }
 
     private static Vector2f ownViewOffset(CameraPresetRegistry.Entry entry) {
-        GeyserCameraPreset preset = entry.preset();
+        CameraPresetData preset = entry.preset();
         return preset != null && preset.viewOffset() != null ? preset.viewOffset() : Vector2f.ZERO;
     }
 
     private static Vector3f ownEntityOffset(CameraPresetRegistry.Entry entry) {
-        GeyserCameraPreset preset = entry.preset();
+        CameraPresetData preset = entry.preset();
         return preset != null && preset.entityOffset() != null ? preset.entityOffset() : Vector3f.ZERO;
     }
 

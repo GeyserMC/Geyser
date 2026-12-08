@@ -32,7 +32,6 @@ import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.util.GenericBuilder;
-import org.geysermc.geyser.api.util.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.List;
@@ -59,12 +58,12 @@ import java.util.List;
 public interface CameraAnimation {
 
     /**
-     * Gets the preset the animation plays with, which inherits from {@link CameraPresets#FREE}.
+     * Gets the free preset the animation plays with.
      *
      * @return the preset
      * @since 2.13.0
      */
-    Identifier preset();
+    FreePreset preset();
 
     /**
      * Gets how the camera moves between the points.
@@ -111,14 +110,15 @@ public interface CameraAnimation {
     /**
      * Creates a builder for a camera animation.
      *
+     * @param preset the free preset to play the animation with, such as {@link CameraPresets#FREE}
      * @param type how the camera moves between the points
      * @param durationSeconds how long the animation plays, in seconds
      * @return a new builder
      * @throws IllegalArgumentException if the duration is not above zero
      * @since 2.13.0
      */
-    static Builder builder(CameraSplineType type, @Positive float durationSeconds) {
-        return GeyserApi.api().provider(Builder.class, type, durationSeconds);
+    static Builder builder(FreePreset preset, CameraSplineType type, @Positive float durationSeconds) {
+        return GeyserApi.api().provider(Builder.class, preset, type, durationSeconds);
     }
 
     /**
@@ -128,17 +128,6 @@ public interface CameraAnimation {
      * @since 2.13.0
      */
     interface Builder extends GenericBuilder<CameraAnimation> {
-
-        /**
-         * Sets the preset to play the animation with. Defaults to {@link CameraPresets#FREE}.
-         * The preset has to inherit from it, which is checked when the animation is played or registered.
-         *
-         * @param preset the preset
-         * @return this builder
-         * @since 2.13.0
-         */
-        @This
-        Builder preset(Identifier preset);
 
         /**
          * Adds a point to the end of the path.

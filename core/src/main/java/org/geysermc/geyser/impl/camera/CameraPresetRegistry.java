@@ -32,16 +32,14 @@ import org.cloudburstmc.protocol.common.NamedDefinition;
 import org.cloudburstmc.protocol.common.SimpleDefinitionRegistry;
 import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
 import org.geysermc.geyser.api.bedrock.camera.CameraPresetRegisterException;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
 import org.geysermc.geyser.api.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 
 /**
  * The camera presets of one session: Geyser's built-in presets at their fixed indices, then the presets registered
@@ -57,20 +55,22 @@ public final class CameraPresetRegistry {
 
     /**
      * @param root the built-in preset at the top of the inheritance chain, which decides what the preset can do
-     * @param preset the custom preset with the values of its custom parents filled in, or null for Geyser's built-in ones
+     * @param preset the custom preset's values with those of its custom parents filled in, or null for built-in ones
+     * @param handle the preset as given to the API; Geyser's own geyser:free_* presets have one that is not part of it
      */
-    public record Entry(Identifier identifier, Identifier root, NamedDefinition definition, @Nullable GeyserCameraPreset preset) {
+    public record Entry(Identifier identifier, Identifier root, NamedDefinition definition, @Nullable CameraPresetData preset,
+                        GeyserCameraPreset handle) {
 
         public boolean canLookAt() {
-            return root.equals(CameraPresets.FREE);
+            return root.equals(GeyserCameraPreset.FREE.identifier());
         }
 
         public boolean canAttach() {
-            return root.equals(CameraPresets.FOLLOW_ORBIT) || root.equals(CameraPresets.FIXED_BOOM);
+            return root.equals(GeyserCameraPreset.FOLLOW_ORBIT.identifier()) || root.equals(GeyserCameraPreset.FIXED_BOOM.identifier());
         }
 
         public boolean canMove() {
-            return root.equals(CameraPresets.FREE);
+            return root.equals(GeyserCameraPreset.FREE.identifier());
         }
 
         /**
@@ -111,17 +111,20 @@ public final class CameraPresetRegistry {
 
         for (int i = 0; i < CameraDefinitions.CAMERA_PRESETS.size(); i++) {
             Identifier identifier = Identifier.of(CameraDefinitions.CAMERA_PRESETS.get(i).getIdentifier());
-            entries.put(identifier, new Entry(identifier, builtInRoot(identifier), CameraDefinitions.getById(i), null));
+            GeyserCameraPreset handle = identifier.vanilla()
+                ? GeyserCameraPreset.builtIn(GeyserCameraPreset.class, identifier)
+                : GeyserCameraPreset.geyserFree(identifier);
+            entries.put(identifier, new Entry(identifier, builtInRoot(identifier), CameraDefinitions.getById(i), null, handle));
         }
 
-        Set<Identifier> registered = new HashSet<>();
+        Map<Identifier, GeyserCameraPreset> registered = new LinkedHashMap<>();
         for (GeyserCameraPreset preset : custom) {
             check(preset, registered);
-            registered.add(preset.identifier());
-            Entry parent = entries.get(preset.parent());
+            registered.put(preset.identifier(), preset);
+            Entry parent = entries.get(preset.data().parent());
             NamedDefinition definition = CameraDefinitions.CameraDefinition.of(preset.identifier().toString(), bedrockPresets.size());
-            GeyserCameraPreset resolved = parent.preset() == null ? preset : preset.inheriting(parent.preset());
-            entries.put(preset.identifier(), new Entry(preset.identifier(), parent.root(), definition, resolved));
+            CameraPresetData resolved = parent.preset() == null ? preset.data() : preset.data().inheriting(parent.preset());
+            entries.put(preset.identifier(), new Entry(preset.identifier(), parent.root(), definition, resolved, preset));
             bedrockPresets.add(resolved.toBedrock());
         }
 
@@ -133,13 +136,14 @@ public final class CameraPresetRegistry {
      *
      * @throws CameraPresetRegisterException if the parent is unknown or the identifier is taken
      */
-    public static void check(GeyserCameraPreset preset, Set<Identifier> registered) {
-        Identifier parent = preset.parent();
+    public static void check(GeyserCameraPreset preset, Map<Identifier, ?> registered) {
+        GeyserCameraPreset parent = Objects.requireNonNull(preset.parent(), "custom presets have a parent");
+        // The parent must be a built-in preset or the preset registered under its identifier, not another one that shares it.
         // Geyser's own geyser:free_* presets are not part of the API and are not resolved like custom presets
-        if (!registered.contains(parent) && !(parent.vanilla() && builtInRoot(parent) != null)) {
-            throw new CameraPresetRegisterException("Unknown parent camera preset " + parent + " for " + preset.identifier());
+        if (!GeyserCameraPreset.isBuiltIn(parent) && !parent.equals(registered.get(parent.identifier()))) {
+            throw new CameraPresetRegisterException("Unknown parent camera preset " + parent.identifier() + " for " + preset.identifier());
         }
-        if (registered.contains(preset.identifier()) || builtInRoot(preset.identifier()) != null) {
+        if (registered.containsKey(preset.identifier()) || builtInRoot(preset.identifier()) != null) {
             throw new CameraPresetRegisterException("Camera preset " + preset.identifier() + " is already registered");
         }
     }
@@ -154,7 +158,7 @@ public final class CameraPresetRegistry {
         for (CameraPreset preset : CameraDefinitions.CAMERA_PRESETS) {
             if (name.equals(preset.getIdentifier())) {
                 // Geyser's own geyser:free_* variants all inherit from free; the rest are built into the client
-                return identifier.vanilla() ? identifier : CameraPresets.FREE;
+                return identifier.vanilla() ? identifier : GeyserCameraPreset.FREE.identifier();
             }
         }
         return null;

@@ -28,7 +28,6 @@ package org.geysermc.geyser.event.type;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimationRegisterException;
 import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
 import org.geysermc.geyser.api.util.Identifier;
@@ -62,12 +61,12 @@ public class SessionDefineCameraPresetsEventImpl extends SessionDefineCameraPres
     public void register(CameraPreset preset) {
         Objects.requireNonNull(preset, "preset cannot be null!");
         if (!(preset instanceof GeyserCameraPreset)) {
-            throw new IllegalArgumentException("Camera presets must be created with CameraPreset.builder()");
+            throw new IllegalArgumentException("Camera presets must be created with their builder, such as FreePreset.builder()");
         }
         if (closed) {
             throw new IllegalStateException("Camera presets were already sent to " + connection().bedrockUsername());
         }
-        CameraPresetRegistry.check((GeyserCameraPreset) preset, presets.keySet());
+        CameraPresetRegistry.check((GeyserCameraPreset) preset, presets);
         presets.put(preset.identifier(), preset);
     }
 
@@ -89,12 +88,10 @@ public class SessionDefineCameraPresetsEventImpl extends SessionDefineCameraPres
         if (animations.containsKey(identifier)) {
             throw new CameraAnimationRegisterException("Camera animation " + identifier + " is already registered");
         }
-        Identifier root = animation.preset();
-        for (CameraPreset custom = presets.get(root); custom != null; custom = presets.get(root)) {
-            root = custom.parent();
-        }
-        if (!CameraPresets.FREE.equals(CameraPresetRegistry.builtInRoot(root))) {
-            throw new CameraAnimationRegisterException("Camera animation " + identifier + " needs a registered preset inheriting from minecraft:free, not " + animation.preset());
+        // A FreePreset by type, so it only has to be a built-in preset or the one registered under its identifier
+        GeyserCameraPreset preset = (GeyserCameraPreset) animation.preset();
+        if (!GeyserCameraPreset.isBuiltIn(preset) && !preset.equals(presets.get(preset.identifier()))) {
+            throw new CameraAnimationRegisterException("Camera animation " + identifier + " needs a registered preset, not " + preset.identifier());
         }
         animations.put(identifier, animation);
     }

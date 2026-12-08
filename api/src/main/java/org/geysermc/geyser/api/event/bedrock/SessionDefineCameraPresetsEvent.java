@@ -40,7 +40,7 @@ import java.util.Map;
 
 /**
  * Called once for every connection, right before Geyser sends the camera presets to the client.
- * Presets registered here can be activated with {@link CameraData#setCamera(Identifier)} for the rest of the session.
+ * Presets registered here can be activated with {@link CameraData#setCamera(CameraPreset)} for the rest of the session.
  * Presets cannot be added or changed later in the session lifecycle.
  * <p>
  * The connection's camera cannot be used inside this event yet, since the client does not have the presets. It can
@@ -95,7 +95,7 @@ public abstract class SessionDefineCameraPresetsEvent extends ConnectionEvent {
      * @param identifier the identifier to play the animation with
      * @param animation the animation
      * @throws CameraAnimationRegisterException if an animation with the same identifier is already registered, or the
-     *     animation's preset is unknown or does not inherit from {@link CameraPresets#FREE}
+     *     animation's preset is not registered
      * @throws IllegalStateException if the event has already finished
      * @since 2.13.0
      */

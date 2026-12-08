@@ -28,12 +28,8 @@ package org.geysermc.geyser.api.bedrock.camera;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.checkerframework.common.value.qual.IntRange;
-import org.cloudburstmc.math.vector.Vector2f;
-import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.GeyserApi;
-import org.geysermc.geyser.api.entity.type.GeyserEntity;
 import org.geysermc.geyser.api.util.GenericBuilder;
-import org.geysermc.geyser.api.util.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
@@ -41,13 +37,17 @@ import org.jspecify.annotations.Nullable;
  * A camera to switch to: a preset plus anything that should change with it. Everything in one set is sent to the
  * client together. Send it with {@link CameraData#setCamera(CameraSet)}.
  * <p>
- * Offsets left unset come from the preset. So do the position and rotation of a free camera when the preset defines
- * them; when neither the set nor the preset has one, the camera stays where it last was. The
- * {@link #lookAt() look at target}, {@link #attachedTo() attached entity} and {@link #fov() FOV} are kept from before
- * when they are not set here, as long as the new preset supports them.
+ * There is one kind of set per kind of preset, so only what the preset can do can be set:
+ * <ul>
+ *     <li>{@link #free(FreePreset)}: position, rotation, and an entity to look at</li>
+ *     <li>{@link #follow(FollowPreset)}: offsets, and an entity to follow</li>
+ *     <li>{@link #perspective(PerspectivePreset)}: the player's own view</li>
+ * </ul>
+ * The entity looked at or followed and the {@link #fov() field of view} are kept from before when they are not set
+ * here, as long as the new preset supports them.
  * <p>
- * A set without entities can be sent to any number of connections. A set holding a {@link GeyserEntity} only works
- * on the connection that entity belongs to.
+ * A set without entities can be sent to any number of connections. A set holding a
+ * {@link org.geysermc.geyser.api.entity.type.GeyserEntity} only works on the connection that entity belongs to.
  *
  * @since 2.13.0
  */
@@ -60,51 +60,7 @@ public interface CameraSet {
      * @return the preset
      * @since 2.13.0
      */
-    Identifier preset();
-
-    /**
-     * Gets the camera position. Only presets inheriting from {@link CameraPresets#FREE} use it.
-     *
-     * @return the position, or null to use the preset's or keep the current one
-     * @since 2.13.0
-     */
-    @Nullable Vector3f position();
-
-    /**
-     * Gets the camera rotation as Java pitch (x) and yaw (y). Not used when {@link #facing()} is set.
-     *
-     * @return the rotation, or null to use the preset's or keep the current one
-     * @since 2.13.0
-     */
-    @Nullable Vector2f rotation();
-
-    /**
-     * Gets a position the camera turns to face.
-     *
-     * @return the position to face, or null if the camera uses {@link #rotation()}
-     * @since 2.13.0
-     */
-    @Nullable Vector3f facing();
-
-    /**
-     * Gets how far the camera is moved sideways (x) and up (y) from its normal spot. Only presets
-     * inheriting from {@link CameraPresets#FOLLOW_ORBIT} or {@link CameraPresets#FIXED_BOOM} use it.
-     *
-     * @return the view offset, or null to use the preset's
-     * @see CameraPreset#viewOffset()
-     * @since 2.13.0
-     */
-    @Nullable Vector2f viewOffset();
-
-    /**
-     * Gets the point the camera pivots around, relative to the center of the player or attached entity. Only presets
-     * inheriting from {@link CameraPresets#FOLLOW_ORBIT} or {@link CameraPresets#FIXED_BOOM} use it.
-     *
-     * @return the entity offset, or null to use the preset's
-     * @see CameraPreset#entityOffset()
-     * @since 2.13.0
-     */
-    @Nullable Vector3f entityOffset();
+    CameraPreset preset();
 
     /**
      * Gets how the camera eases from the previous camera to this one.
@@ -129,34 +85,6 @@ public interface CameraSet {
      * @since 2.13.0
      */
     @Nullable CameraFade fade();
-
-    /**
-     * Gets the entity the camera keeps looking at. Only presets inheriting from
-     * {@link CameraPresets#FREE} use it.
-     *
-     * @return the entity, or null to keep the current one
-     * @see CameraData#lookAt(GeyserEntity)
-     * @since 2.13.0
-     */
-    @Nullable GeyserEntity lookAt();
-
-    /**
-     * Gets the offset from the center of the {@link #lookAt()} entity that the camera looks at.
-     *
-     * @return the offset, or null to look at the center
-     * @since 2.13.0
-     */
-    @Nullable Vector3f lookAtOffset();
-
-    /**
-     * Gets the entity the camera follows instead of the player. Only presets inheriting from
-     * {@link CameraPresets#FOLLOW_ORBIT} or {@link CameraPresets#FIXED_BOOM} use it.
-     *
-     * @return the entity, or null to keep the current one
-     * @see CameraData#attachTo(GeyserEntity)
-     * @since 2.13.0
-     */
-    @Nullable GeyserEntity attachedTo();
 
     /**
      * Gets the field of view to switch to.
@@ -184,149 +112,69 @@ public interface CameraSet {
     @NonNegative float fovEaseSeconds();
 
     /**
-     * Creates a builder for a camera set.
+     * Creates a builder for a set of a free preset.
      *
-     * @param preset the preset to switch to, one of the {@link CameraPresets} or a preset registered for the connection
+     * @param preset the preset to switch to
      * @return a new builder
      * @since 2.13.0
      */
-    static Builder builder(Identifier preset) {
-        return GeyserApi.api().provider(Builder.class, preset);
+    static FreeCameraSet.Builder free(FreePreset preset) {
+        return GeyserApi.api().provider(FreeCameraSet.Builder.class, preset);
     }
 
     /**
-     * The builder for a {@link CameraSet}.
+     * Creates a builder for a set of an orbit or boom preset.
      *
+     * @param preset the preset to switch to
+     * @return a new builder
      * @since 2.13.0
      */
-    interface Builder extends GenericBuilder<CameraSet> {
+    static FollowCameraSet.Builder follow(FollowPreset preset) {
+        return GeyserApi.api().provider(FollowCameraSet.Builder.class, preset);
+    }
+
+    /**
+     * Creates a builder for a set of a perspective preset.
+     *
+     * @param preset the preset to switch to
+     * @return a new builder
+     * @since 2.13.0
+     */
+    static PerspectiveCameraSet.Builder perspective(PerspectivePreset preset) {
+        return GeyserApi.api().provider(PerspectiveCameraSet.Builder.class, preset);
+    }
+
+    /**
+     * The values every kind of set has.
+     *
+     * @param <S> the kind of set built
+     * @param <B> the builder itself
+     * @since 2.13.0
+     */
+    interface Builder<S extends CameraSet, B extends Builder<S, B>> extends GenericBuilder<S> {
 
         /**
-         * Sets the camera position.
-         *
-         * @param position the position
-         * @return this builder
-         * @throws IllegalArgumentException if a coordinate is not finite
-         * @see CameraSet#position()
-         * @since 2.13.0
-         */
-        @This
-        Builder position(Vector3f position);
-
-        /**
-         * Sets the camera rotation and clears {@link #facing(Vector3f)}.
-         *
-         * @param pitch the Java pitch, from -90 to 90
-         * @param yaw the Java yaw
-         * @return this builder
-         * @throws IllegalArgumentException if the pitch is out of range, or a value is not finite
-         * @see CameraSet#rotation()
-         * @since 2.13.0
-         */
-        @This
-        Builder rotation(@IntRange(from = -90, to = 90) float pitch, float yaw);
-
-        /**
-         * Sets a position for the camera to face and clears {@link #rotation(float, float)}.
-         *
-         * @param position the position to face
-         * @return this builder
-         * @throws IllegalArgumentException if a coordinate is not finite
-         * @see CameraSet#facing()
-         * @since 2.13.0
-         */
-        @This
-        Builder facing(Vector3f position);
-
-        /**
-         * Sets how far the camera is moved sideways and up.
-         *
-         * @param offset the view offset
-         * @return this builder
-         * @throws IllegalArgumentException if a value is not finite
-         * @see CameraSet#viewOffset()
-         * @since 2.13.0
-         */
-        @This
-        Builder viewOffset(Vector2f offset);
-
-        /**
-         * Sets the point the camera pivots around.
-         *
-         * @param offset the entity offset
-         * @return this builder
-         * @throws IllegalArgumentException if a value is not finite
-         * @see CameraSet#entityOffset()
-         * @since 2.13.0
-         */
-        @This
-        Builder entityOffset(Vector3f offset);
-
-        /**
-         * Sets how the camera eases from the previous camera to this one.
+         * Sets how the camera eases from the previous camera to this one. The client ignores an ease into a first
+         * person preset and cuts to it (1.26.60).
          *
          * @param type how the camera eases
          * @param seconds how long the ease takes, zero or more
          * @return this builder
          * @throws IllegalArgumentException if the duration is negative or not finite
-         * @see CameraSet#easeType()
          * @since 2.13.0
          */
         @This
-        Builder ease(CameraEaseType type, @NonNegative float seconds);
+        B ease(CameraEaseType type, @NonNegative float seconds);
 
         /**
          * Sets a fade that runs together with the switch.
          *
          * @param fade the fade
          * @return this builder
-         * @see CameraSet#fade()
          * @since 2.13.0
          */
         @This
-        Builder fade(CameraFade fade);
-
-        /**
-         * Sets the entity the camera keeps looking at, aiming at its center. The set then only works on the connection
-         * the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException}
-         * on any other.
-         *
-         * @param entity the entity to look at
-         * @return this builder
-         * @see CameraSet#lookAt()
-         * @since 2.13.0
-         */
-        @This
-        Builder lookAt(GeyserEntity entity);
-
-        /**
-         * Sets the entity the camera keeps looking at, aiming at a point offset from its center. The set then only works
-         * on the connection the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an
-         * {@link IllegalArgumentException} on any other.
-         *
-         * @param entity the entity to look at
-         * @param offset the offset from the center of the entity
-         * @return this builder
-         * @throws IllegalArgumentException if a value of the offset is not finite
-         * @see CameraSet#lookAt()
-         * @see CameraSet#lookAtOffset()
-         * @since 2.13.0
-         */
-        @This
-        Builder lookAt(GeyserEntity entity, Vector3f offset);
-
-        /**
-         * Sets the entity the camera follows instead of the player. The set then only works on the connection the
-         * entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException} on
-         * any other.
-         *
-         * @param entity the entity to follow
-         * @return this builder
-         * @see CameraSet#attachedTo()
-         * @since 2.13.0
-         */
-        @This
-        Builder attachTo(GeyserEntity entity);
+        B fade(CameraFade fade);
 
         /**
          * Sets the field of view to switch to at once.
@@ -334,11 +182,10 @@ public interface CameraSet {
          * @param fov the field of view, from 30 to 110
          * @return this builder
          * @throws IllegalArgumentException if the field of view is out of range
-         * @see CameraSet#fov()
          * @since 2.13.0
          */
         @This
-        Builder fov(@IntRange(from = 30, to = 110) float fov);
+        B fov(@IntRange(from = 30, to = 110) float fov);
 
         /**
          * Sets the field of view to ease to.
@@ -348,11 +195,10 @@ public interface CameraSet {
          * @param seconds how long the ease takes, zero or more
          * @return this builder
          * @throws IllegalArgumentException if the field of view is out of range, or the duration is negative or not finite
-         * @see CameraSet#fov()
          * @since 2.13.0
          */
         @This
-        Builder fov(@IntRange(from = 30, to = 110) float fov, CameraEaseType type, @NonNegative float seconds);
+        B fov(@IntRange(from = 30, to = 110) float fov, CameraEaseType type, @NonNegative float seconds);
 
         /**
          * Builds the camera set.
@@ -361,6 +207,6 @@ public interface CameraSet {
          * @since 2.13.0
          */
         @Override
-        CameraSet build();
+        S build();
     }
 }

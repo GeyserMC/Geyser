@@ -99,7 +99,7 @@ public interface CameraData {
      * instead of being relative to the player.
      *
      * @param perspective the {@link CameraPerspective} to force
-     * @deprecated since 2.13.0: use {@link #setCamera(Identifier)} with one of the {@link CameraPresets} instead
+     * @deprecated since 2.13.0: use {@link #setCamera(CameraPreset)} with one of the {@link CameraPresets} instead
      */
     @Deprecated(since = "2.13.0", forRemoval = true)
     void forceCameraPerspective(CameraPerspective perspective);
@@ -214,15 +214,15 @@ public interface CameraData {
      * @throws IllegalArgumentException if the preset is not registered for this connection
      * @since 2.13.0
      */
-    void setCamera(Identifier preset);
+    void setCamera(CameraPreset preset);
 
     /**
      * Switches to a camera. Everything in the set is sent to the client together.
      *
-     * @param camera the camera to switch to
-     * @throws IllegalArgumentException if the preset is not registered for this connection, an entity in the set belongs to
-     *     another connection, is no longer spawned or is an item frame, or the set asks for something its preset cannot do
-     *     (a position or rotation, an offset, or an entity to look at or follow)
+     * @param camera the camera to switch to, created with {@link CameraSet#free(FreePreset)},
+     *     {@link CameraSet#follow(FollowPreset)} or {@link CameraSet#perspective(PerspectivePreset)}
+     * @throws IllegalArgumentException if the preset is not registered for this connection, or an entity in the set
+     *     belongs to another connection, is no longer spawned or is an item frame
      * @see CameraSet
      * @since 2.13.0
      */
@@ -235,7 +235,7 @@ public interface CameraData {
      * @see #setCamera(CameraSet)
      * @since 2.13.0
      */
-    default void setCamera(CameraSet.Builder camera) {
+    default void setCamera(CameraSet.Builder<?, ?> camera) {
         setCamera(camera.build());
     }
 
@@ -330,8 +330,7 @@ public interface CameraData {
      * See {@link #isAnimationPlaying()}.
      *
      * @param animation the animation to play
-     * @throws IllegalArgumentException if the animation's preset is not registered for this connection or does not
-     *     inherit from {@link CameraPresets#FREE}
+     * @throws IllegalArgumentException if the animation's preset is not registered for this connection
      * @throws IllegalStateException if an animation is still playing, or the player spectates an entity
      * @since 2.13.0
      */
@@ -375,7 +374,7 @@ public interface CameraData {
     /**
      * Gets the preset last switched to through this API. While the player spectates an entity, this is the preset that
      * comes back once spectating ends. After {@link #sendCameraPosition(CameraPosition)} it can be one of Geyser's own
-     * {@code geyser:free_*} presets, which {@link #setCamera(Identifier)} accepts as well.
+     * {@code geyser:free_*} presets.
      *
      * @return the preset, or null if none is set
      * @since 2.13.0

@@ -30,18 +30,17 @@ import org.cloudburstmc.protocol.bedrock.data.camera.CameraEase;
 import org.cloudburstmc.protocol.bedrock.data.camera.CameraSplineInstruction;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
 import org.geysermc.geyser.api.bedrock.camera.CameraProgressKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraRotationKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
-import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.api.bedrock.camera.FreePreset;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 public record GeyserCameraAnimation(
-    Identifier preset,
+    FreePreset preset,
     CameraSplineType type,
     float durationSeconds,
     List<Vector3f> points,
@@ -88,23 +87,18 @@ public record GeyserCameraAnimation(
     public static class Builder implements CameraAnimation.Builder {
         private final CameraSplineType type;
         private final float durationSeconds;
-        private Identifier preset = CameraPresets.FREE;
+        private final FreePreset preset;
         private final List<Vector3f> points = new ArrayList<>();
         private final List<CameraProgressKeyFrame> progress = new ArrayList<>();
         private final List<CameraRotationKeyFrame> rotation = new ArrayList<>();
 
-        public Builder(CameraSplineType type, float durationSeconds) {
+        public Builder(FreePreset preset, CameraSplineType type, float durationSeconds) {
+            this.preset = GeyserCameraPresetBuilder.requireGeyser(preset, GeyserCameraPreset.Free.class);
             this.type = Objects.requireNonNull(type, "type cannot be null!");
             if (!Float.isFinite(durationSeconds) || durationSeconds <= 0) {
                 throw new IllegalArgumentException("duration must be above zero, got " + durationSeconds);
             }
             this.durationSeconds = durationSeconds;
-        }
-
-        @Override
-        public Builder preset(Identifier preset) {
-            this.preset = Objects.requireNonNull(preset, "preset cannot be null!");
-            return this;
         }
 
         @Override

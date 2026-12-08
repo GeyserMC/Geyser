@@ -28,251 +28,230 @@ package org.geysermc.geyser.impl.camera;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
-import org.cloudburstmc.protocol.bedrock.data.ControlScheme;
-import org.cloudburstmc.protocol.common.util.OptionalBoolean;
+import org.geysermc.geyser.api.bedrock.camera.BoomPreset;
 import org.geysermc.geyser.api.bedrock.camera.CameraAudioListener;
 import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
 import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.OrbitPreset;
+import org.geysermc.geyser.api.bedrock.camera.PerspectivePreset;
 import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.impl.IdentifierImpl;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-public record GeyserCameraPreset(
-    Identifier identifier,
-    Identifier parent,
-    @Nullable Vector3f position,
-    @Nullable Vector2f rotation,
-    @Nullable Vector2f viewOffset,
-    @Nullable Vector3f entityOffset,
-    @Nullable Float radius,
-    @Nullable CameraAudioListener audioListener,
-    @Nullable Boolean renderPlayerEffects,
-    @Nullable Float lookAtRotationSpeed,
-    @Nullable Boolean snapToLookAtTarget,
-    @Nullable Vector2f horizontalLookAtLimit,
-    @Nullable Vector2f verticalLookAtLimit,
-    @Nullable Boolean continueLookingAt,
-    @Nullable CameraControlScheme controlScheme,
-    @Nullable Vector2f startingRotation
-) implements CameraPreset {
+/**
+ * A preset of one kind. The kind is the class, so the API only lets each kind be used where it works.
+ */
+public abstract sealed class GeyserCameraPreset implements CameraPreset
+    permits GeyserCameraPreset.Perspective, GeyserCameraPreset.Free, GeyserCameraPreset.Follow {
+
+    public static final Perspective FIRST_PERSON = new Perspective(builtIn("first_person"), null);
+    public static final Perspective THIRD_PERSON = new Perspective(builtIn("third_person"), null);
+    public static final Perspective THIRD_PERSON_FRONT = new Perspective(builtIn("third_person_front"), null);
+    public static final Free FREE = new Free(builtIn("free"), null);
+    public static final Orbit FOLLOW_ORBIT = new Orbit(builtIn("follow_orbit"), null);
+    public static final Boom FIXED_BOOM = new Boom(builtIn("fixed_boom"), null);
+
+    private static final Map<Identifier, GeyserCameraPreset> BUILT_INS = Stream.of(FIRST_PERSON, THIRD_PERSON, THIRD_PERSON_FRONT, FREE, FOLLOW_ORBIT, FIXED_BOOM)
+        .collect(Collectors.toUnmodifiableMap(CameraPreset::identifier, Function.identity()));
+
+    private final CameraPresetData data;
+
+    private GeyserCameraPreset(CameraPresetData data) {
+        this.data = data;
+    }
+
+    private static CameraPresetData builtIn(String path) {
+        return CameraPresetData.builtIn(IdentifierImpl.of("minecraft", path));
+    }
 
     /**
-     * Fills in the values this preset inherits from a custom parent and makes it a direct child of the parent's root.
-     * The client takes the values of the built-in root instead of those of a custom parent (1.26.60).
-     * <p>
-     * The starting rotation is never inherited, so a child does not turn the player unless it asks to.
-     *
-     * @param parent the custom parent, already resolved this way
+     * Gets a built-in preset for {@code CameraPresets}.
      */
-    GeyserCameraPreset inheriting(GeyserCameraPreset parent) {
-        return new GeyserCameraPreset(identifier, parent.parent(),
-            or(position, parent.position()),
-            or(rotation, parent.rotation()),
-            or(viewOffset, parent.viewOffset()),
-            or(entityOffset, parent.entityOffset()),
-            or(radius, parent.radius()),
-            or(audioListener, parent.audioListener()),
-            or(renderPlayerEffects, parent.renderPlayerEffects()),
-            or(lookAtRotationSpeed, parent.lookAtRotationSpeed()),
-            or(snapToLookAtTarget, parent.snapToLookAtTarget()),
-            or(horizontalLookAtLimit, parent.horizontalLookAtLimit()),
-            or(verticalLookAtLimit, parent.verticalLookAtLimit()),
-            or(continueLookingAt, parent.continueLookingAt()),
-            or(controlScheme, parent.controlScheme()),
-            startingRotation);
+    public static <T extends CameraPreset> T builtIn(Class<T> kind, Identifier identifier) {
+        return kind.cast(Objects.requireNonNull(BUILT_INS.get(identifier), "Unknown built-in camera preset " + identifier));
     }
 
-    private static <T> @Nullable T or(@Nullable T value, @Nullable T inherited) {
-        return value != null ? value : inherited;
+    public static boolean isBuiltIn(GeyserCameraPreset preset) {
+        return BUILT_INS.get(preset.identifier()) == preset;
     }
 
-    public org.cloudburstmc.protocol.bedrock.data.camera.CameraPreset toBedrock() {
-        var builder = org.cloudburstmc.protocol.bedrock.data.camera.CameraPreset.builder()
-            .identifier(identifier.toString())
-            .parentPreset(parent.toString())
-            .pos(position)
-            .viewOffset(viewOffset)
-            .entityOffset(entityOffset)
-            .radius(radius)
-            .rotationSpeed(lookAtRotationSpeed)
-            .horizontalRotationLimit(horizontalLookAtLimit)
-            .verticalRotationLimit(verticalLookAtLimit)
-            // Never turn the player to the root preset's starting rotation; only to the one set here
-            .applyInheritedStartingRotation(false);
-        if (rotation != null) {
-            builder.pitch(rotation.getX()).yaw(rotation.getY());
-        }
-        if (audioListener != null) {
-            builder.listener(switch (audioListener) {
-                case CAMERA -> org.cloudburstmc.protocol.bedrock.data.camera.CameraAudioListener.CAMERA;
-                case PLAYER -> org.cloudburstmc.protocol.bedrock.data.camera.CameraAudioListener.PLAYER;
-            });
-        }
-        if (renderPlayerEffects != null) {
-            builder.playEffect(OptionalBoolean.of(renderPlayerEffects));
-        }
-        if (snapToLookAtTarget != null) {
-            builder.snapToTarget(OptionalBoolean.of(snapToLookAtTarget));
-        }
-        if (continueLookingAt != null) {
-            builder.continueTargeting(OptionalBoolean.of(continueLookingAt));
-        }
-        if (controlScheme != null) {
-            builder.controlScheme(toBedrock(controlScheme));
-        }
-        if (startingRotation != null) {
-            // The client turns the player to Java yaw 90 for a starting rotation yaw of 0 (1.26.60)
-            builder.startingRotation(Vector2f.from(startingRotation.getX(), startingRotation.getY() - 90));
-        }
-        return builder.build();
+    /**
+     * Gets the handle of one of Geyser's own geyser:free_* presets, which are not part of the API.
+     */
+    static Free geyserFree(Identifier identifier) {
+        return new Free(CameraPresetData.builtIn(identifier), null);
     }
 
-    static ControlScheme toBedrock(CameraControlScheme scheme) {
-        return switch (scheme) {
-            case LOCKED_PLAYER_RELATIVE_STRAFE -> ControlScheme.LOCKED_PLAYER_RELATIVE_STRAFE;
-            case CAMERA_RELATIVE -> ControlScheme.CAMERA_RELATIVE;
-            case CAMERA_RELATIVE_STRAFE -> ControlScheme.CAMERA_RELATIVE_STRAFE;
-            case PLAYER_RELATIVE -> ControlScheme.PLAYER_RELATIVE;
-            case PLAYER_RELATIVE_STRAFE -> ControlScheme.PLAYER_RELATIVE_STRAFE;
-        };
+    public CameraPresetData data() {
+        return data;
     }
 
-    public static class Builder implements CameraPreset.Builder {
-        private final Identifier identifier;
-        private Identifier parent = CameraPresets.FREE;
-        private Vector3f position;
-        private Vector2f rotation;
-        private Vector2f viewOffset;
-        private Vector3f entityOffset;
-        private Float radius;
-        private CameraAudioListener audioListener;
-        private Boolean renderPlayerEffects;
-        private Float lookAtRotationSpeed;
-        private Boolean snapToLookAtTarget;
-        private Vector2f horizontalLookAtLimit;
-        private Vector2f verticalLookAtLimit;
-        private Boolean continueLookingAt;
-        private CameraControlScheme controlScheme;
-        private Vector2f startingRotation;
+    @Override
+    public Identifier identifier() {
+        return data.identifier();
+    }
 
-        public Builder(Identifier identifier) {
-            Objects.requireNonNull(identifier, "identifier cannot be null!");
-            if (identifier.vanilla()) {
-                throw new IllegalArgumentException("Custom camera presets cannot use the minecraft namespace: " + identifier);
-            }
-            this.identifier = identifier;
+    @Override
+    public abstract @Nullable GeyserCameraPreset parent();
+
+    @Override
+    public @Nullable CameraAudioListener audioListener() {
+        return data.audioListener();
+    }
+
+    @Override
+    public @Nullable Boolean renderPlayerEffects() {
+        return data.renderPlayerEffects();
+    }
+
+    @Override
+    public @Nullable CameraControlScheme controlScheme() {
+        return data.controlScheme();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o || (o instanceof GeyserCameraPreset other && other.getClass() == getClass()
+            && data.equals(other.data) && Objects.equals(parent(), other.parent()));
+    }
+
+    @Override
+    public int hashCode() {
+        return data.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return getClass().getSimpleName() + "[" + data + "]";
+    }
+
+    public static final class Perspective extends GeyserCameraPreset implements PerspectivePreset {
+        private final @Nullable Perspective parent;
+
+        Perspective(CameraPresetData data, @Nullable Perspective parent) {
+            super(data);
+            this.parent = parent;
         }
 
         @Override
-        public Builder parent(Identifier parent) {
-            this.parent = Objects.requireNonNull(parent, "parent cannot be null!");
-            return this;
+        public @Nullable Perspective parent() {
+            return parent;
+        }
+    }
+
+    public static final class Free extends GeyserCameraPreset implements FreePreset {
+        private final @Nullable Free parent;
+
+        Free(CameraPresetData data, @Nullable Free parent) {
+            super(data);
+            this.parent = parent;
         }
 
         @Override
-        public Builder position(Vector3f position) {
-            this.position = CameraValidation.finite(Objects.requireNonNull(position, "position cannot be null!"), "position");
-            return this;
+        public @Nullable Free parent() {
+            return parent;
         }
 
         @Override
-        public Builder rotation(float pitch, float yaw) {
-            // Checked like a set's rotation, since Geyser sends this one with every set of the preset
-            this.rotation = CameraValidation.rotation(Vector2f.from(pitch, yaw), "rotation");
-            return this;
+        public @Nullable Vector3f position() {
+            return data().position();
         }
 
         @Override
-        public Builder viewOffset(Vector2f viewOffset) {
-            this.viewOffset = CameraValidation.finite(Objects.requireNonNull(viewOffset, "viewOffset cannot be null!"), "viewOffset");
-            return this;
+        public @Nullable Vector2f rotation() {
+            return data().rotation();
         }
 
         @Override
-        public Builder entityOffset(Vector3f entityOffset) {
-            this.entityOffset = CameraValidation.finite(Objects.requireNonNull(entityOffset, "entityOffset cannot be null!"), "entityOffset");
-            return this;
+        public @Nullable Float lookAtRotationSpeed() {
+            return data().lookAtRotationSpeed();
         }
 
         @Override
-        public Builder radius(float radius) {
-            // A negative radius turns the player around, then the camera sits as far behind them as the positive one (1.26.60)
-            this.radius = CameraValidation.nonNegative(radius, "radius");
-            return this;
+        public @Nullable Boolean snapToLookAtTarget() {
+            return data().snapToLookAtTarget();
         }
 
         @Override
-        public Builder audioListener(CameraAudioListener audioListener) {
-            this.audioListener = Objects.requireNonNull(audioListener, "audioListener cannot be null!");
-            return this;
+        public @Nullable Vector2f horizontalLookAtLimit() {
+            return data().horizontalLookAtLimit();
         }
 
         @Override
-        public Builder renderPlayerEffects(boolean renderPlayerEffects) {
-            this.renderPlayerEffects = renderPlayerEffects;
-            return this;
+        public @Nullable Vector2f verticalLookAtLimit() {
+            return data().verticalLookAtLimit();
         }
 
         @Override
-        public Builder lookAtRotationSpeed(float speed) {
-            // A negative speed tracks at once, the same as zero (1.26.60)
-            this.lookAtRotationSpeed = CameraValidation.nonNegative(speed, "lookAtRotationSpeed");
-            return this;
+        public @Nullable Boolean continueLookingAt() {
+            return data().continueLookingAt();
+        }
+    }
+
+    /**
+     * Offsets, which both kinds of follow preset have.
+     */
+    public abstract static sealed class Follow extends GeyserCameraPreset implements FollowPreset permits Orbit, Boom {
+        private Follow(CameraPresetData data) {
+            super(data);
         }
 
         @Override
-        public Builder snapToLookAtTarget(boolean snap) {
-            this.snapToLookAtTarget = snap;
-            return this;
+        public abstract @Nullable Follow parent();
+
+        @Override
+        public @Nullable Vector2f viewOffset() {
+            return data().viewOffset();
         }
 
         @Override
-        public Builder horizontalLookAtLimit(Vector2f limit) {
-            CameraValidation.finite(Objects.requireNonNull(limit, "limit cannot be null!"), "horizontalLookAtLimit");
-            // A negative angle shrinks the window from the other side (1.26.60)
-            if (limit.getX() < 0 || limit.getY() < 0) {
-                throw new IllegalArgumentException("horizontalLookAtLimit must be two angles of zero or more, got " + limit);
-            }
-            this.horizontalLookAtLimit = limit;
-            return this;
+        public @Nullable Vector3f entityOffset() {
+            return data().entityOffset();
+        }
+    }
+
+    public static final class Orbit extends Follow implements OrbitPreset {
+        private final @Nullable Orbit parent;
+
+        Orbit(CameraPresetData data, @Nullable Orbit parent) {
+            super(data);
+            this.parent = parent;
         }
 
         @Override
-        public Builder verticalLookAtLimit(Vector2f limit) {
-            CameraValidation.finite(Objects.requireNonNull(limit, "limit cannot be null!"), "verticalLookAtLimit");
-            // A range, not two amounts as Mojang's docs say. A reversed one never looks at anything, and angles past 0
-            // or 180 act like 0 and 180 (1.26.60)
-            if (limit.getX() < 0 || limit.getX() > limit.getY() || limit.getY() > 180) {
-                throw new IllegalArgumentException("verticalLookAtLimit must be a lowest and highest angle from 0 to 180, got " + limit);
-            }
-            this.verticalLookAtLimit = limit;
-            return this;
+        public @Nullable Orbit parent() {
+            return parent;
         }
 
         @Override
-        public Builder continueLookingAt(boolean continueLookingAt) {
-            this.continueLookingAt = continueLookingAt;
-            return this;
+        public @Nullable Float radius() {
+            return data().radius();
         }
 
         @Override
-        public Builder controlScheme(CameraControlScheme controlScheme) {
-            this.controlScheme = Objects.requireNonNull(controlScheme, "controlScheme cannot be null!");
-            return this;
+        public @Nullable Vector2f startingRotation() {
+            return data().startingRotation();
+        }
+    }
+
+    public static final class Boom extends Follow implements BoomPreset {
+        private final @Nullable Boom parent;
+
+        Boom(CameraPresetData data, @Nullable Boom parent) {
+            super(data);
+            this.parent = parent;
         }
 
         @Override
-        public Builder startingRotation(float pitch, float yaw) {
-            this.startingRotation = CameraValidation.rotation(Vector2f.from(pitch, yaw), "startingRotation");
-            return this;
-        }
-
-        @Override
-        public CameraPreset build() {
-            return new GeyserCameraPreset(identifier, parent, position, rotation, viewOffset, entityOffset, radius, audioListener,
-                renderPlayerEffects, lookAtRotationSpeed, snapToLookAtTarget, horizontalLookAtLimit, verticalLookAtLimit,
-                continueLookingAt, controlScheme, startingRotation);
+        public @Nullable Boom parent() {
+            return parent;
         }
     }
 }
