@@ -407,7 +407,7 @@ public class CustomItemRegistryPopulator {
             computeUseEffectsProperties(itemProperties, componentBuilder,
                 context.components().getOrDefault(DataComponentTypes.USE_EFFECTS, DEFAULT_USE_EFFECTS),
                 consumableComponent.map(Consumable::consumeSeconds),
-                kineticWeapon == null || kineticWeapon.sound() == null ? null : SoundUtils.translatePlaySound(kineticWeapon.sound().getName()));
+                kineticWeapon == null || kineticWeapon.sound() == null ? null : SoundUtils.translateSoundEvent(SoundUtils.getKey(kineticWeapon.sound())).sound());
         }
 
         Unit entityPlacer = context.vanillaMapping()

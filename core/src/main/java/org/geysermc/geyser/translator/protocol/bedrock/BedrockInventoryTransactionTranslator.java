@@ -43,7 +43,6 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetIte
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
-import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
@@ -447,12 +446,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                             soundPacket.setExtraData(-1);
                                             session.sendUpstreamPacket(soundPacket);
                                         } else {
-                                            PlaySoundPacket playSoundPacket = new PlaySoundPacket();
-                                            playSoundPacket.setPosition(session.getPlayerEntity().bedrockPosition());
-                                            playSoundPacket.setSound(SoundUtils.translatePlaySound(instrument.soundEvent()));
-                                            playSoundPacket.setPitch(1.0F);
-                                            playSoundPacket.setVolume(instrument.range() / 16.0F);
-                                            session.sendUpstreamPacket(playSoundPacket);
+                                            instrument.soundEvent()
+                                                .ifPresent(event -> SoundUtils.playSound(session, event, session.getPlayerEntity().bedrockPosition(),
+                                                    instrument.range() / 16.0F, 1.0F));
                                         }
                                     }
                                 }
