@@ -160,6 +160,16 @@ class GeyserCameraPresetTest {
         });
     }
 
+    @Test
+    void aPresetsEntityOffsetIsSentTheWayASetMeansIt() {
+        GeyserMockContext.mockContext(() -> {
+            GeyserCameraPreset preset = (GeyserCameraPreset) new GeyserCameraPresetBuilder.Orbit(id("orbit"))
+                .entityOffset(Vector3f.from(2, 1, 3))
+                .build();
+            assertEquals(Vector3f.from(-2, 1, 3), preset.data().toBedrock().getEntityOffset());
+        });
+    }
+
     private static CameraAnimation animation(FreePreset preset) {
         GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(preset, CameraSplineType.LINEAR, 2);
         for (int i = 0; i < 3; i++) {

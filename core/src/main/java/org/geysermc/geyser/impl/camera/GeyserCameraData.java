@@ -410,7 +410,9 @@ public class GeyserCameraData implements CameraData {
 
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
-        if (set.easeType() != null) {
+        // The client does not move the camera for an eased set while it looks at an entity, so that set is sent as a cut (1.26.60)
+        boolean looksAt = lookAt != null || lookAtEntity != null && entry.canLookAt();
+        if (set.easeType() != null && !looksAt) {
             instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
         }
 

@@ -65,7 +65,9 @@ public final class CameraPresets {
     public static final FreePreset FREE = builtIn(FreePreset.class, "free");
 
     /**
-     * A camera that orbits the player or attached entity.
+     * A camera that orbits the player or attached entity. The first time it is activated in a session, the client
+     * turns the player to this preset's own starting rotation (1.26.60). A custom {@link OrbitPreset} only turns the
+     * player if it sets a {@link OrbitPreset.Builder#startingRotation(float, float) starting rotation}.
      *
      * @since 2.13.0
      */

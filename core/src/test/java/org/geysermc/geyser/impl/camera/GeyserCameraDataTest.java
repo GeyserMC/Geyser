@@ -526,6 +526,24 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void aSetIsSentWithoutItsEaseWhileTheCameraLooksAtAnEntity() {
+        withCamera(camera -> {
+            camera.setCamera(new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE)
+                .position(POSITION).lookAt(entity(5)).ease(CameraEaseType.LINEAR, 2).build());
+            assertNull(onlyPacket().getSetInstruction().getEase(), "The entity comes with the set");
+
+            CameraSet eased = new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).ease(CameraEaseType.LINEAR, 2).build();
+            camera.setCamera(eased);
+            assertNull(onlyPacket().getSetInstruction().getEase(), "The entity is kept from before");
+
+            camera.lookAt(null);
+            packets.clear();
+            camera.setCamera(eased);
+            assertEquals(2f, onlyPacket().getSetInstruction().getEase().getTime());
+        });
+    }
+
+    @Test
     void entitiesOfAnotherSessionOrNoLongerSpawnedAreRejected() {
         withCamera(camera -> {
             camera.setCamera(free());

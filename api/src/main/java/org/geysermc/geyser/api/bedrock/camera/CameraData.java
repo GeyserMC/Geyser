@@ -47,8 +47,9 @@ import java.util.UUID;
  * <p>
  * While the player spectates an entity in spectator mode, Geyser moves the camera itself. Camera changes asked for in
  * that time are remembered and applied once spectating ends, without their fades and eases. Of these, only
- * {@link #sendCameraFade(CameraFade)} still takes effect at once, and animations cannot be played. Camera shakes, the
- * camera lock, fog and HUD elements are not part of this and work as usual.
+ * {@link #sendCameraFade(CameraFade)} still takes effect at once, and animations cannot be played. An animation that is
+ * already playing keeps playing over the spectated view, since the client cannot end one early (1.26.60). Camera
+ * shakes, the camera lock, fog and HUD elements are not part of this and work as usual.
  * <p>
  * When the player moves to another dimension or world, a free camera is dropped and the player gets their own camera
  * back; other cameras stay. Dying and respawning in the same dimension keeps the camera.
