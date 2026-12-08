@@ -25,15 +25,27 @@
 
 package org.geysermc.geyser.registry.type;
 
-public record SoundMapping(String java, String bedrock, String playsound, int extraData, String identifier,
-                           boolean levelEvent, float pitchAdjust) {
-    public SoundMapping(String java, String bedrock, String playsound, int extraData, String identifier, boolean levelEvent, float pitchAdjust) {
-        this.java = java;
-        this.bedrock = bedrock == null || bedrock.isEmpty() ? null : bedrock;
-        this.playsound = playsound == null || playsound.isEmpty() ? null : playsound;
-        this.extraData = extraData;
-        this.identifier = identifier == null || identifier.isEmpty() ? ":" : identifier;
-        this.levelEvent = levelEvent;
-        this.pitchAdjust = pitchAdjust;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import net.kyori.adventure.key.Key;
+
+public record SoundMapping(String sound, float volume, float pitch) {
+
+    public SoundMapping(Key sound) {
+        this(sound.asMinimalString(), 1.0F, 1.0F);
+    }
+
+    public static SoundMapping read(JsonElement element) {
+        if (element instanceof JsonPrimitive primitive && primitive.isString()) {
+            return new SoundMapping(primitive.getAsString(), 1.0F, 1.0F);
+        } else if (element instanceof JsonObject object) {
+            String sound = object.getAsJsonPrimitive("play_sound").getAsString();
+            JsonElement volume = object.get("volume");
+            JsonElement pitch = object.get("pitch");
+            assert sound != null : "mapping must have a \"play_sound\" key";
+            return new SoundMapping(sound, volume == null ? 1.0F : volume.getAsFloat(), pitch == null ? 1.0F : pitch.getAsFloat());
+        }
+        throw new AssertionError("Sound mapping must either be a string or a JSON object, got: " + element);
     }
 }
