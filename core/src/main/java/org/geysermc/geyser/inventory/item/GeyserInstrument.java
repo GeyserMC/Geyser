@@ -41,6 +41,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.Instrument;
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.BuiltinSound;
 
 import java.util.Locale;
+import java.util.Optional;
 
 public interface GeyserInstrument {
 
@@ -54,12 +55,12 @@ public interface GeyserInstrument {
             bedrockInstrument = BedrockInstrument.getByJavaIdentifier(keyedContext.id());
         }
 
-        String soundEvent = SoundUtils.readSoundEvent(data, parsingContext);
+        Optional<Key> soundEvent = SoundUtils.readSoundEvent(data, parsingContext);
         float range = data.getFloat("range");
         return new GeyserInstrument.Impl(soundEvent, range, context.parseDescription(), bedrockInstrument);
     }
 
-    String soundEvent();
+    Optional<Key> soundEvent();
 
     float range();
 
@@ -107,8 +108,8 @@ public interface GeyserInstrument {
 
     record Wrapper(Instrument instrument) implements GeyserInstrument {
         @Override
-        public String soundEvent() {
-            return instrument.soundEvent().getName();
+        public Optional<Key> soundEvent() {
+            return Optional.of(SoundUtils.getKey(instrument.soundEvent()));
         }
 
         @Override
@@ -124,14 +125,14 @@ public interface GeyserInstrument {
         @Override
         public BedrockInstrument bedrockInstrument() {
             if (instrument.soundEvent() instanceof BuiltinSound) {
-                return BedrockInstrument.getByJavaIdentifier(MinecraftKey.key(instrument.soundEvent().getName()));
+                return BedrockInstrument.getByJavaIdentifier(soundEvent().orElseThrow());
             }
             // Probably custom
             return null;
         }
     }
 
-    record Impl(String soundEvent, float range, Component description, @Nullable BedrockInstrument bedrockInstrument) implements GeyserInstrument {
+    record Impl(Optional<Key> soundEvent, float range, Component description, @Nullable BedrockInstrument bedrockInstrument) implements GeyserInstrument {
     }
 
     /**

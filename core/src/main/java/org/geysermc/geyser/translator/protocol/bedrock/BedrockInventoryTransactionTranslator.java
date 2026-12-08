@@ -43,7 +43,6 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetIte
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
-import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
@@ -126,8 +125,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
         // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        switch (packet.getTransactionType()) {
-            case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
+        if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
+            switch (packet.getTransactionType()) {
+                case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
+            }
         }
 
         switch (packet.getTransactionType()) {
@@ -402,12 +403,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.setInteracting(true);
                     }
                     case 1 -> {
-                        PlayerInventory inventory = session.getPlayerInventory();
-
-                        // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
-                        // A `ServerboundUseItemPacket` would fire MCJE's loaded crossbow, so Geyser resends the held slot with an `InventorySlotPacket`.
-                        if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(inventory.getItemInHand(), packet.getItemInHand())) {
-                            session.getPlayerInventoryHolder().updateSlot(inventory.getOffsetForHotbar(packet.getHotbarSlot()));
+                        if (isIncorrectHeldItem(session, packet)) {
+                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
                             break;
                         }
 
@@ -447,12 +444,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                             soundPacket.setExtraData(-1);
                                             session.sendUpstreamPacket(soundPacket);
                                         } else {
-                                            PlaySoundPacket playSoundPacket = new PlaySoundPacket();
-                                            playSoundPacket.setPosition(session.getPlayerEntity().bedrockPosition());
-                                            playSoundPacket.setSound(SoundUtils.translatePlaySound(instrument.soundEvent()));
-                                            playSoundPacket.setPitch(1.0F);
-                                            playSoundPacket.setVolume(instrument.range() / 16.0F);
-                                            session.sendUpstreamPacket(playSoundPacket);
+                                            instrument.soundEvent()
+                                                .ifPresent(event -> SoundUtils.playSound(session, event, session.getPlayerEntity().bedrockPosition(),
+                                                    instrument.range() / 16.0F, 1.0F));
                                         }
                                     }
                                 }
