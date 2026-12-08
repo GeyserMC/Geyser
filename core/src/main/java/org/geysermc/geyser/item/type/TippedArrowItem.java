@@ -61,11 +61,8 @@ public class TippedArrowItem extends ArrowItem {
         return super.translateToBedrock(session, count, components, mapping, mappings);
     }
 
-    /**
-     * Java names it after its potion_contents, never its item_name.
-     */
     @Override
-    public @Nullable Component javaName(@NonNull DataComponents components) {
-        return PotionItem.potionName(this, components);
+    public @Nullable Component javaName(@NonNull GeyserSession session, @NonNull DataComponents components) {
+        return PotionItem.potionName(session, this, components);
     }
 }

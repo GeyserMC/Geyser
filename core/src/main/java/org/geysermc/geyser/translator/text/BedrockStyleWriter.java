@@ -63,6 +63,8 @@ final class BedrockStyleWriter implements FlattenerListener {
     private boolean unknownState;
     /** Whether the current text component's style has been written since it started, or since the last line break or legacy reset. */
     private boolean styleWritten;
+    /** Whether a legacy code in the current text component changed its style. Java keeps that style across a line break. */
+    private boolean legacyStyled;
 
     /**
      * @param clientStyle the style the Bedrock client applies in front of the text, without a colour if that's unknown
@@ -88,14 +90,20 @@ final class BedrockStyleWriter implements FlattenerListener {
     public void component(@NonNull String text) {
         Style style = styles.element();
         styleWritten = false;
+        legacyStyled = false;
         int start = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '\n') {
                 write(style, text, start, i);
                 output.append('\n');
-                unknownState = true;
-                styleWritten = false;
+                if (legacyStyled) {
+                    // The client's style is lost at a line break, so the style set by legacy codes is written again
+                    writeCurrentStyle();
+                } else {
+                    unknownState = true;
+                    styleWritten = false;
+                }
                 start = i + 1;
             } else if (c == ChatColor.ESCAPE) {
                 write(style, text, start, i);
@@ -135,6 +143,7 @@ final class BedrockStyleWriter implements FlattenerListener {
         if (code == 'r') {
             // Not written: the component's style is written again before the next text
             styleWritten = false;
+            legacyStyled = false;
             return;
         }
         int decoration = DECORATION_CODES.indexOf(code);
@@ -149,7 +158,17 @@ final class BedrockStyleWriter implements FlattenerListener {
         } else {
             return;
         }
+        legacyStyled = true;
         output.append(ChatColor.ESCAPE).append(code);
+    }
+
+    private void writeCurrentStyle() {
+        output.append(ChatColor.RESET).append(ChatColor.ESCAPE).append(color);
+        for (int i = 0; i < DECORATIONS.length; i++) {
+            if ((decorations & (1 << i)) != 0) {
+                output.append(ChatColor.ESCAPE).append(DECORATION_CODES.charAt(i));
+            }
+        }
     }
 
     /**

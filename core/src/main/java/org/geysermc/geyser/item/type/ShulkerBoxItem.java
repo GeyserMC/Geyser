@@ -75,7 +75,8 @@ public class ShulkerBoxItem extends BlockItem {
 
             int bedrockData = boxMapping.getBedrockData();
             String bedrockIdentifier = boxMapping.getBedrockIdentifier();
-            DataComponents boxComponents = item.getDataComponentsPatch();
+            DataComponents boxPatch = item.getDataComponentsPatch();
+            DataComponents boxComponents = boxPatch;
 
             if (boxComponents != null) {
                 // Check for custom items - components should never be null as we've checked for air already
@@ -103,8 +104,9 @@ public class ShulkerBoxItem extends BlockItem {
             boxItemNbt.putByte("WasPickedUp", (byte) 0); // ??? TODO might not be needed
 
             // Only the display name is what we have interest in, so just translate that if relevant
-            if (boxComponents != null) {
-                String customName = ItemTranslator.getContainerLineName(session, boxComponents, boxMapping);
+            if (boxPatch != null) {
+                // The name needs the patch: names the item has without one are the client's own
+                String customName = ItemTranslator.getContainerLineName(session, boxPatch, boxMapping);
                 if (customName != null) {
                     boxItemNbt.putCompound("tag", NbtMap.builder()
                             .putCompound("display", NbtMap.builder()

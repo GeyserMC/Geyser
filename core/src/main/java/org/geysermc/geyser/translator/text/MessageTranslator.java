@@ -444,6 +444,20 @@ public class MessageTranslator {
     }
 
     /**
+     * Java's <a href="https://mcsrc.dev/2/26.3/net/minecraft/util/StringUtil">StringUtil#isBlank</a>: empty, or only
+     * whitespace and space characters (unlike {@link String#isBlank()}, which misses e.g. a no-break space).
+     */
+    public static boolean isJavaBlank(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Convert legacy format message to plain text
      *
      * @param message Message to convert

@@ -81,6 +81,12 @@ class BedrockStyleWriterTest {
     }
 
     @Test
+    void legacyColourInTextLastsPastALineBreak() {
+        // Java: the style from a legacy code lasts until the text component ends, line breaks included
+        assertEquals("§r§cfoo\n§r§cbar", write(lore("§cfoo\nbar"), LORE, null));
+    }
+
+    @Test
     void legacyColourInTextTurnsDecorationsOff() {
         // Java: a legacy colour code clears formatting, so this is red and upright
         assertEquals("§r§cRed", write(lore("§cRed"), LORE, null));

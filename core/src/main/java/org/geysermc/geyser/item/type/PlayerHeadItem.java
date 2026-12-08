@@ -29,6 +29,7 @@ import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.level.block.type.Block;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
@@ -42,12 +43,12 @@ public class PlayerHeadItem extends BlockItem {
      * Named after the profile component's own name, never a looked-up one.
      */
     @Override
-    public @Nullable Component javaName(@NonNull DataComponents components) {
+    public @Nullable Component javaName(@NonNull GeyserSession session, @NonNull DataComponents components) {
         ResolvableProfile profile = components.get(DataComponentTypes.PROFILE);
         String name = profile == null ? null : profile.getProfile().getName();
         if (name != null) {
             return Component.translatable("block.minecraft.player_head.named", Component.text(name));
         }
-        return super.javaName(components);
+        return super.javaName(session, components);
     }
 }

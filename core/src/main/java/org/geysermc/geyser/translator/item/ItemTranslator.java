@@ -592,7 +592,7 @@ public final class ItemTranslator {
             // Java shows no tooltip at all, so no name either
             return "";
         }
-        Component name = getHoverName(components, mapping);
+        Component name = getHoverName(session, components, mapping);
         if (name == null) {
             return null;
         }
@@ -610,7 +610,7 @@ public final class ItemTranslator {
      * whatever the item's own tooltip settings. The client appends " x" and the count right after the name.
      */
     public static @Nullable String getContainerLineName(GeyserSession session, DataComponents components, ItemMapping mapping) {
-        Component name = getHoverName(components, mapping);
+        Component name = getHoverName(session, components, mapping);
         if (name == null) {
             return null;
         }
@@ -632,7 +632,7 @@ public final class ItemTranslator {
             return customName;
         }
         WrittenBookContent book = components.get(DataComponentTypes.WRITTEN_BOOK_CONTENT);
-        if (book != null && !book.getTitle().getRaw().isBlank()) {
+        if (book != null && !MessageTranslator.isJavaBlank(book.getTitle().getRaw())) {
             return Component.text(book.getTitle().getRaw());
         }
         return null;
@@ -643,10 +643,10 @@ public final class ItemTranslator {
      * name, else the item's own name. Null when the Bedrock client's own name for the item is right; the translated
      * Java name when the client's name is for a different item.
      */
-    public static @Nullable Component getHoverName(@Nullable DataComponents components, ItemMapping mapping) {
+    public static @Nullable Component getHoverName(GeyserSession session, @Nullable DataComponents components, ItemMapping mapping) {
         Component name = getJavaCustomName(components);
         if (name == null && components != null) {
-            name = mapping.getJavaItem().javaName(components);
+            name = mapping.getJavaItem().javaName(session, components);
         }
         if (name == null && mapping.hasTranslation()) {
             name = Component.translatable(mapping.getTranslationString());

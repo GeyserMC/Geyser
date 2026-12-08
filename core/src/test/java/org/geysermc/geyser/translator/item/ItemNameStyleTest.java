@@ -49,6 +49,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Filterable;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,6 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -130,7 +132,7 @@ class ItemNameStyleTest {
             when(session.locale()).thenReturn(LOCALE);
             mapping = mock(ItemMapping.class);
             Item item = mock(Item.class);
-            when(item.javaName(any())).thenCallRealMethod();
+            when(item.javaName(any(), any())).thenCallRealMethod();
             when(mapping.getJavaItem()).thenReturn(item);
             when(mapping.hasTranslation()).thenReturn(false);
             test.run();
@@ -308,6 +310,8 @@ class ItemNameStyleTest {
     @Test
     void blankBookTitleIsNoName() {
         assertName(null, book(" "));
+        // Java's StringUtil#isBlank counts space characters too
+        assertName(null, book("\u00a0"));
     }
 
     @Test
@@ -328,6 +332,35 @@ class ItemNameStyleTest {
             // The client names the potion itself
             assertNull(ItemTranslator.getCustomName(session, components, mapping));
         });
+    }
+
+    @Test
+    void potionWithoutPotionInPatchIsUncraftable() {
+        // Java reads the item's own, empty potion_contents
+        DataComponents components = components(itemName(Component.text("Mana")), null);
+        run(() -> {
+            mockPotionItem();
+            assertEquals("§r§f" + MinecraftLocale.getLocaleString("item.minecraft.potion.effect.empty", LOCALE),
+                ItemTranslator.getCustomName(session, components, mapping));
+        });
+    }
+
+    @Test
+    void potionWithRemovedPotionUsesItemName() {
+        DataComponents components = components(itemName(Component.text("X")), null);
+        components.put(DataComponentTypes.POTION_CONTENTS, null);
+        run(() -> {
+            mockPotionItem();
+            assertEquals("§r§fX", ItemTranslator.getCustomName(session, components, mapping));
+        });
+    }
+
+    private void mockPotionItem() {
+        PotionItem potion = mock(PotionItem.class, CALLS_REAL_METHODS);
+        doReturn("item.minecraft.potion").when(potion).translationKey();
+        doReturn(new PotionContents(-1, -1, List.of(), null)).when(potion).getComponent(any(), eq(DataComponentTypes.POTION_CONTENTS));
+        doReturn(null).when(potion).getComponent(any(), eq(DataComponentTypes.RARITY));
+        when(mapping.getJavaItem()).thenReturn(potion);
     }
 
     // --- hidden tooltip: Java shows no name ---
@@ -480,6 +513,13 @@ class ItemNameStyleTest {
     }
 
     @Test
+    void hiddenEnchantmentsGetNoLines() {
+        DataComponents components = with(DataComponentTypes.ENCHANTMENTS, new ItemEnchantments(Map.of(ENCHANTMENT_ID, 2)));
+        components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(false, List.of(DataComponentTypes.ENCHANTMENTS)));
+        assertEquals(List.of(), lore(components, new JavaOnlyEnchantment(Component.text("Breach"), 4, false)::register));
+    }
+
+    @Test
     void enchantmentLinesComeBeforeLore() {
         assertEquals(List.of("§r§7Breach II", "lore"), enchantmentLore(new JavaOnlyEnchantment(Component.text("Breach"), 4, false),
             2, List.of(Component.text("lore"))));
@@ -497,7 +537,7 @@ class ItemNameStyleTest {
         }));
     }
 
-    // --- other Java tooltip lines Geyser adds as lore (goat horn instrument) ---
+    // --- other Java tooltip lines Geyser adds as lore, with the gray default GoatHornItem gives the instrument line ---
 
     @Test
     void tooltipLineInLoreIsGrayUpright() {
@@ -595,7 +635,7 @@ class ItemNameStyleTest {
         run(() -> {
             setup.accept(session);
             new Item("test", Item.builder().components(new DataComponents(new HashMap<>())))
-                .translateComponentsToBedrock(session, components, TooltipOptions.ALL_SHOWN, builder);
+                .translateComponentsToBedrock(session, components, TooltipOptions.fromComponents(components), builder);
         });
         return builder.getOrCreateLore();
     }

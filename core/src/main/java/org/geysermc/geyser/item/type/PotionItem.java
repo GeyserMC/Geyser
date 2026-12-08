@@ -88,23 +88,24 @@ public class PotionItem extends Item {
         return true;
     }
 
-    /**
-     * Java names it after its potion_contents, never its item_name.
-     */
     @Override
-    public @Nullable Component javaName(@NonNull DataComponents components) {
-        return potionName(this, components);
+    public @Nullable Component javaName(@NonNull GeyserSession session, @NonNull DataComponents components) {
+        return potionName(session, this, components);
     }
 
     /**
-     * The name of a potion-like item from its potion_contents: its custom potion name, else the potion's own name
-     * when the Bedrock client's name for it would be wrong. That's when it has custom effects shown (Geyser lists
-     * them below the name), or no potion at all ("Uncraftable ...").
+     * Java names a potion-like item after its potion_contents, and only without one after its item_name
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/PotionItem">PotionItem#getName</a>): its custom
+     * potion name, else the potion's own name when the Bedrock client's name for it would be wrong. That's when it has
+     * custom effects shown (Geyser lists them below the name), or no potion at all ("Uncraftable ...").
      */
-    static @Nullable Component potionName(Item item, DataComponents components) {
-        PotionContents contents = components.get(DataComponentTypes.POTION_CONTENTS);
+    static @Nullable Component potionName(GeyserSession session, Item item, DataComponents components) {
+        // Without potion_contents in the patch, the item's own (empty) potion_contents applies
+        PotionContents contents = components.contains(DataComponentTypes.POTION_CONTENTS)
+            ? components.get(DataComponentTypes.POTION_CONTENTS)
+            : item.getComponent(session.getComponentCache(), DataComponentTypes.POTION_CONTENTS);
         if (contents == null) {
-            return null;
+            return components.get(DataComponentTypes.ITEM_NAME);
         }
         String customPotionName = contents.getCustomName();
         if (customPotionName != null) {

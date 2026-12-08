@@ -53,7 +53,8 @@ public class EnchantedBookItem extends Item {
     public void translateComponentsToBedrock(@NonNull GeyserSession session, @NonNull DataComponents components, @NonNull TooltipOptions tooltip, @NonNull BedrockItemBuilder builder) {
         super.translateComponentsToBedrock(session, components, tooltip, builder);
 
-        List<NbtMap> bedrockEnchants = translateEnchantments(session, components.get(DataComponentTypes.STORED_ENCHANTMENTS), builder);
+        List<NbtMap> bedrockEnchants = translateEnchantments(session, components.get(DataComponentTypes.STORED_ENCHANTMENTS),
+            tooltip.showInTooltip(DataComponentTypes.STORED_ENCHANTMENTS), builder);
         if (!bedrockEnchants.isEmpty()) {
             builder.putList("ench", NbtType.COMPOUND, bedrockEnchants);
         }

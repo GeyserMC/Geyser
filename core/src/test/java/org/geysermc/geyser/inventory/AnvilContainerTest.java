@@ -100,6 +100,14 @@ class AnvilContainerTest {
     }
 
     @Test
+    void codesGeyserSentAreNotPartOfARename() {
+        run(Component.text("custom"), false, (session, anvil) -> {
+            assertEquals("custom2", anvil.checkForRename(session, "§fcustom2"));
+            verify(session).sendDownstreamGamePacket(new ServerboundRenameItemPacket("custom2"));
+        });
+    }
+
+    @Test
     void addedCodesAreSentWithLegacyCodesAllowed() {
         run(Component.text("custom"), false, (session, anvil) -> {
             assertEquals("§ccustom", anvil.checkForRename(session, "§ccustom"));
@@ -165,7 +173,7 @@ class AnvilContainerTest {
             when(session.locale()).thenReturn("en_us");
             ItemMapping mapping = mock(ItemMapping.class);
             Item item = mock(Item.class);
-            when(item.javaName(any())).thenCallRealMethod();
+            when(item.javaName(any(), any())).thenCallRealMethod();
             when(mapping.getJavaItem()).thenReturn(item);
             when(session.getItemMappings().getMapping(1)).thenReturn(mapping);
 
