@@ -709,7 +709,7 @@ public class CustomItemRegistryPopulator {
         NbtMapBuilder component = NbtMap.builder()
             .putShort("delay", (short) weapon.delayTicks())
             .putFloat("damage_modifier", 0.0F)
-            .putFloat("damage_multiplier", 1.0F);
+            .putFloat("damage_multiplier", weapon.damageMultiplier());
 
         addAttackRangeProperties(component, attackRange);
         addKineticConditionMap(component, "damage_conditions", weapon.damageConditions());
