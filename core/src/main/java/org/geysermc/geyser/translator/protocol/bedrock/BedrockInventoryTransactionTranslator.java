@@ -125,10 +125,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
         // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
-            switch (packet.getTransactionType()) {
-                case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
-            }
+        switch (packet.getTransactionType()) {
+            case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
         }
 
         switch (packet.getTransactionType()) {
