@@ -2646,7 +2646,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         return switch (inputCache.getInputMode()) {
             case MOUSE -> InputMode.KEYBOARD_MOUSE;
             case TOUCH -> InputMode.TOUCH;
-            case GAMEPAD -> InputMode.CONTROLLER;
+            case GAMEPAD, GAME_PAD_AND_MOUSE -> InputMode.CONTROLLER;
             default -> InputMode.UNKNOWN;
         };
     }
