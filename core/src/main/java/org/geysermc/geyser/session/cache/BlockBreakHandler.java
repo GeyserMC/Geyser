@@ -258,6 +258,12 @@ public class BlockBreakHandler {
                     // so reset it and return since we've already broken the block
                     if (Objects.equals(lastMinedPosition, position)) {
                         lastMinedPosition = null;
+                        // Our break's pending server answer corrects this prediction. Once answered, nothing else would:
+                        // a client mining slower than we calculated (typical for custom items, which Bedrock mines at
+                        // speed 1) predicts after the answer, leaving an invisible block if the server kept it.
+                        if (session.isEmulatePost1_18Logic() && !session.getWorldCache().hasUnverifiedPrediction(position)) {
+                            BlockUtils.restoreCorrectBlock(session, position, session.getPlayerInventory().getHeldItemSlot());
+                        }
                         continue;
                     }
 
