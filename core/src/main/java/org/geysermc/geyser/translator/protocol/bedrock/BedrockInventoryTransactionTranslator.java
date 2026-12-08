@@ -403,8 +403,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.setInteracting(true);
                     }
                     case 1 -> {
-                        if (isIncorrectHeldItem(session, packet)) {
-                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                        PlayerInventory inventory = session.getPlayerInventory();
+
+                        // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
+                        // A `ServerboundUseItemPacket` would fire MCJE's loaded crossbow, so Geyser resends the held slot with an `InventorySlotPacket`.
+                        if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(inventory.getItemInHand(), packet.getItemInHand())) {
+                            session.getPlayerInventoryHolder().updateSlot(inventory.getOffsetForHotbar(packet.getHotbarSlot()));
                             break;
                         }
 
