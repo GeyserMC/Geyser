@@ -576,6 +576,11 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
             renderMethod = node.get("render_method").getAsString();
         }
 
+        String tintMethod = null;
+        if (node.has("tint_method")) {
+            tintMethod = node.get("tint_method").getAsString();
+        }
+
         boolean faceDimming = true;
         if (node.has("face_dimming")) {
             faceDimming = node.get("face_dimming").getAsBoolean();
@@ -606,6 +611,7 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
         return new GeyserMaterialInstance.Builder()
             .texture(texture)
             .renderMethod(renderMethod)
+            .tintMethod(tintMethod)
             .faceDimming(faceDimming)
             .ambientOcclusionExponent(ambientOcclusion)
             .isotropic(isotropic)
