@@ -151,9 +151,9 @@ public record GeyserCameraAnimation(
 
         private void checkTime(float timeSeconds, float previous, String kind) {
             // The client cuts the animation at the duration however far the key frames go, and the camera jumps to the
-            // end pose (1.26.60)
+            // end pose (1.26.70)
             CameraValidation.range(timeSeconds, 0, durationSeconds, kind + " key frame time");
-            // The client does not sort key frames (1.26.60); two at the same time are a cut
+            // The client does not sort key frames (1.26.70); two at the same time are a cut
             if (timeSeconds < previous) {
                 throw new IllegalArgumentException(kind + " key frames must be added in time order, got " + timeSeconds + " after " + previous);
             }
@@ -161,21 +161,21 @@ public record GeyserCameraAnimation(
 
         @Override
         public CameraAnimation build() {
-            // With fewer points the client ignores the whole instruction and the camera stays where it was (1.26.60)
+            // With fewer points the client ignores the spline (1.26.70)
             int minPoints = type == CameraSplineType.CATMULL_ROM ? 4 : 3;
             if (points.size() < minPoints) {
                 throw new IllegalArgumentException("A " + type + " animation needs at least " + minPoints + " points, got " + points.size());
             }
             if (rotation.isEmpty()) {
-                // The client crashes on a spline without rotation key frames (1.26.60)
+                // The client crashes on a spline without rotation key frames (1.26.70)
                 throw new IllegalArgumentException("An animation needs at least one rotation key frame");
             }
 
-            // The client extrapolates before the first key frame and holds after the last (1.26.60), so copies at 0 and
+            // The client extrapolates before the first key frame and holds after the last (1.26.70), so copies at 0 and
             // at the duration make both ends hold
             List<CameraProgressKeyFrame> progress = new ArrayList<>(this.progress);
             if (progress.isEmpty()) {
-                // The client crashes on a spline without progress key frames (1.26.60)
+                // The client crashes on a spline without progress key frames (1.26.70)
                 progress.add(new GeyserCameraProgressKeyFrame(0, 0, CameraEaseType.LINEAR));
                 progress.add(new GeyserCameraProgressKeyFrame(1, durationSeconds, CameraEaseType.LINEAR));
             } else {

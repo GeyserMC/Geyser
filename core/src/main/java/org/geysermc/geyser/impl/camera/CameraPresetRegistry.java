@@ -137,14 +137,14 @@ public final class CameraPresetRegistry {
      * @throws CameraPresetRegisterException if the parent is unknown or the identifier is taken
      */
     public static void check(GeyserCameraPreset preset, Map<Identifier, ?> registered) {
+        if (registered.containsKey(preset.identifier()) || builtInRoot(preset.identifier()) != null) {
+            throw new CameraPresetRegisterException("Camera preset " + preset.identifier() + " is already registered");
+        }
         GeyserCameraPreset parent = Objects.requireNonNull(preset.parent(), "custom presets have a parent");
         // The parent must be a built-in preset or the preset registered under its identifier, not another one that shares it.
         // Geyser's own geyser:free_* presets are not part of the API and are not resolved like custom presets
         if (!GeyserCameraPreset.isBuiltIn(parent) && !parent.equals(registered.get(parent.identifier()))) {
             throw new CameraPresetRegisterException("Unknown parent camera preset " + parent.identifier() + " for " + preset.identifier());
-        }
-        if (registered.containsKey(preset.identifier()) || builtInRoot(preset.identifier()) != null) {
-            throw new CameraPresetRegisterException("Camera preset " + preset.identifier() + " is already registered");
         }
     }
 

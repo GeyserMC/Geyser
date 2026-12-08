@@ -36,6 +36,7 @@ import org.cloudburstmc.protocol.bedrock.packet.CameraInstructionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundControlSchemeSetPacket;
 import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
+import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPerspective;
 import org.geysermc.geyser.api.bedrock.camera.CameraSet;
 import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
@@ -51,6 +52,7 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -105,6 +107,10 @@ class GeyserCameraDataTest {
         return new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).rotation(10, 90).build();
     }
 
+    private static CameraFade fade(float holdSeconds) {
+        return new GeyserCameraFade.Builder().color(Color.BLACK).fadeHoldSeconds(holdSeconds).build();
+    }
+
     private static GeyserCameraPreset relative() {
         return (GeyserCameraPreset) new GeyserCameraPresetBuilder.Free(Identifier.of("test", "relative"))
             .controlScheme(CameraControlScheme.CAMERA_RELATIVE)
@@ -121,8 +127,12 @@ class GeyserCameraDataTest {
 
     private CameraInstructionPacket onlyPacket() {
         assertEquals(1, packets.size(), () -> "Expected one packet, got " + packets);
-        CameraInstructionPacket packet = assertInstanceOf(CameraInstructionPacket.class, packets.remove(0));
-        return packet;
+        return assertInstanceOf(CameraInstructionPacket.class, packets.remove(0));
+    }
+
+    private ControlScheme onlyScheme() {
+        assertEquals(1, packets.size(), () -> "Expected one packet, got " + packets);
+        return assertInstanceOf(ClientboundControlSchemeSetPacket.class, packets.remove(0)).getScheme();
     }
 
     /**
@@ -270,7 +280,7 @@ class GeyserCameraDataTest {
             }
             GeyserCameraAnimation animation = (GeyserCameraAnimation) builder.rotation(10, 20, 30, 0).build();
             camera.onSpectatingStarted();
-            assertThrows(IllegalStateException.class, () -> camera.playAnimation(animation));
+            assertFalse(camera.playAnimation(animation).join());
             assertTrue(packets.isEmpty());
             assertFalse(camera.isAnimationPlaying());
         });
@@ -568,9 +578,93 @@ class GeyserCameraDataTest {
             }
             GeyserCameraAnimation animation = (GeyserCameraAnimation) builder.rotation(0, 0, 0, 0).build();
 
-            camera.playAnimation(animation);
+            CompletableFuture<Boolean> first = camera.playAnimation(animation);
             assertTrue(camera.isAnimationPlaying());
-            assertThrows(IllegalStateException.class, () -> camera.playAnimation(animation));
+            packets.clear();
+            assertFalse(camera.playAnimation(animation).join());
+            assertTrue(packets.isEmpty());
+
+            assertFalse(first.isDone());
+            scheduled.forEach(Runnable::run);
+            assertTrue(first.join(), "Completes once the animation's time has run out");
+        });
+    }
+
+    @Test
+    void aControlSchemeAskedForReplacesThePresetsOwnUntilItIsDropped() {
+        withCamera(() -> List.of(relative()), camera -> {
+            camera.setControlScheme(CameraControlScheme.PLAYER_RELATIVE);
+            assertEquals(ControlScheme.PLAYER_RELATIVE, onlyScheme());
+
+            camera.setCamera(relative());
+            onlyPacket();
+            assertEquals(CameraControlScheme.PLAYER_RELATIVE, camera.controlScheme());
+
+            camera.setControlScheme(null);
+            assertEquals(ControlScheme.CAMERA_RELATIVE, onlyScheme(), "The preset's own scheme comes back");
+            camera.setControlScheme(null);
+            assertTrue(packets.isEmpty(), "The client already uses that scheme");
+        });
+    }
+
+    @Test
+    void onlyAPresetThatCanFollowOrLookAtAnEntityTakesOne() {
+        withCamera(camera -> {
+            Entity entity = entity(5);
+            assertThrows(IllegalStateException.class, () -> camera.attachTo(entity), "No preset is set");
+            assertThrows(IllegalStateException.class, () -> camera.lookAt(entity), "No preset is set");
+
+            camera.setCamera(free());
+            packets.clear();
+            assertThrows(IllegalStateException.class, () -> camera.attachTo(entity));
+            assertNull(camera.attachedEntity());
+
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            packets.clear();
+            assertThrows(IllegalStateException.class, () -> camera.lookAt(entity));
+            assertNull(camera.lookingAt());
+            assertTrue(packets.isEmpty());
+        });
+    }
+
+    @Test
+    void aRegisteredAnimationIsPlayedByItsIdentifier() {
+        withCamera(camera -> {
+            GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.LINEAR, 5);
+            for (int i = 0; i < 3; i++) {
+                builder.point(Vector3f.from(i, 64, 0));
+            }
+            GeyserCameraAnimation animation = (GeyserCameraAnimation) builder.rotation(0, 0, 0, 0).build();
+            Identifier flight = Identifier.of("test", "flight");
+            camera.setPresets(CameraPresetRegistry.create(List.of()), Map.of(flight, animation));
+
+            camera.playAnimation(flight);
+            assertEquals(animation.toBedrock(), onlyPacket().getSplineInstruction());
+            assertThrows(IllegalArgumentException.class, () -> camera.playAnimation(Identifier.of("test", "missing")));
+        });
+    }
+    @Test
+    void aFadeCountsAsShowingThroughAClear() {
+        withCamera(camera -> {
+            assertFalse(camera.isFading());
+            camera.sendCameraFade(fade(10));
+            assertTrue(camera.isFading());
+            camera.clearCameraInstructions();
+            assertTrue(camera.isFading());
+        });
+    }
+
+    @Test
+    void aSetsFadeOnlyCountsOnceItIsSent() {
+        withCamera(camera -> {
+            CameraSet fading = new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).fade(fade(10)).build();
+            camera.onSpectatingStarted();
+            camera.setCamera(fading);
+            camera.onSpectatingStopped();
+            assertFalse(camera.isFading(), "A set made while spectating comes back without its fade");
+
+            camera.setCamera(fading);
+            assertTrue(camera.isFading());
         });
     }
 

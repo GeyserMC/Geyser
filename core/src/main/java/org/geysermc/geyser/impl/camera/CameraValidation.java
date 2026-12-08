@@ -30,7 +30,8 @@ import org.cloudburstmc.math.vector.Vector3f;
 
 /**
  * Checks done before a value of the camera API can reach the client. None of them lets a non finite float pass: a
- * NaN in a set leaves the screen empty, and an infinite position freezes the client for seconds (1.26.60).
+ * NaN in a set freezes the picture and leaves the screen empty once the player moves, and an infinite position
+ * crashes the client (1.26.70).
  */
 final class CameraValidation {
 
@@ -53,7 +54,7 @@ final class CameraValidation {
 
     /**
      * A Java pitch (x) and yaw (y) sent in a set or as a starting rotation. The client clamps those pitches to -90 to
-     * 90 (1.26.60).
+     * 90 (1.26.70).
      */
     static Vector2f rotation(Vector2f rotation, String name) {
         finite(rotation, name);
@@ -64,7 +65,7 @@ final class CameraValidation {
     }
 
     /**
-     * The client clamps the field of view to this range (1.26.60).
+     * The client clamps the field of view to this range (1.26.70).
      */
     static float fov(float fov) {
         return range(fov, 30, 110, "fov");

@@ -38,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * This interface holds all the methods that relate to a client's camera.
@@ -48,11 +49,12 @@ import java.util.UUID;
  * While the player spectates an entity in spectator mode, Geyser moves the camera itself. Camera changes asked for in
  * that time are remembered and applied once spectating ends, without their fades and eases. Of these, only
  * {@link #sendCameraFade(CameraFade)} still takes effect at once, and animations cannot be played. An animation that is
- * already playing keeps playing over the spectated view, since the client cannot end one early (1.26.60). Camera
+ * already playing keeps playing over the spectated view, since the client cannot end one early (1.26.70). Camera
  * shakes, the camera lock, fog and HUD elements are not part of this and work as usual.
  * <p>
  * When the player moves to another dimension or world, a free camera is dropped and the player gets their own camera
- * back; other cameras stay. Dying and respawning in the same dimension keeps the camera.
+ * back; other cameras stay. Dying and respawning in the same dimension keeps the camera. A switch to another server
+ * behind a proxy gives the player their normal camera back, like {@link #clearCameraInstructions()}.
  */
 public interface CameraData {
 
@@ -60,8 +62,8 @@ public interface CameraData {
      * Sends a camera fade instruction to the client.
      * If an existing camera fade is already in progress, the current fade will be prolonged.
      * Can be built using {@link CameraFade.Builder}.
-     * To stop a fade early, use {@link #clearCameraInstructions()}.
-     * The client lets a fade that is already showing run to its end regardless (1.26.60).
+     * A fade cannot be stopped early: the client lets it run to its end, also through
+     * {@link #clearCameraInstructions()} (1.26.70). See {@link #isFading()}.
      *
      * @param fade the camera fade instruction to send
      */
@@ -82,12 +84,12 @@ public interface CameraData {
     void sendCameraPosition(CameraPosition position);
 
     /**
-     * Stops all sent camera instructions (fades, movements, and perspective locks).
+     * Stops all sent camera instructions (movements and perspective locks).
      * This will not stop any camera shakes/input locks/fog effects, use the respective methods for those.
      * <p>
      * The player gets their normal camera back: the preset, the attached and looked at entity, the field of view and
-     * the control scheme set through this API are dropped. The client lets a fade that is already showing run to its
-     * end, and an animation that was playing still has to run out before the next one can be played (1.26.60).
+     * the control scheme set through this API are dropped. A fade is not stopped: the client lets it run to its end. An
+     * animation that was playing still has to run out before the next one can be played (1.26.70).
      */
     void clearCameraInstructions();
 
@@ -327,40 +329,48 @@ public interface CameraData {
      * point when it ends.
      * <p>
      * Only one animation can play at a time. The client merges a new animation into one that is still playing, even
-     * after {@link #clearCameraInstructions()}, so this throws until the previous one has run out.
+     * after {@link #clearCameraInstructions()}, so a new one is not played until the previous one has run out.
      * See {@link #isAnimationPlaying()}.
+     * <p>
+     * The returned future completes on the thread Geyser runs this connection on, so waiting for it there with
+     * {@code join()} or {@code get()} never returns; use a callback such as {@code thenAccept} instead.
      *
      * @param animation the animation to play
+     * @return a future that completes with true once the animation has run out, or with false at once if it was not
+     *         played because an animation is still playing or the player spectates an entity. It does not complete if
+     *         the player disconnects first
      * @throws IllegalArgumentException if the animation's preset is not registered for this connection
-     * @throws IllegalStateException if an animation is still playing, or the player spectates an entity
      * @since 2.13.0
      */
     @ApiStatus.Experimental
-    void playAnimation(CameraAnimation animation);
+    CompletableFuture<Boolean> playAnimation(CameraAnimation animation);
 
     /**
      * Builds and plays a camera animation.
      *
      * @param animation the builder of the animation to play
+     * @return a future that completes with true once the animation has run out, or with false at once if it was not
+     *         played
      * @see #playAnimation(CameraAnimation)
      * @since 2.13.0
      */
     @ApiStatus.Experimental
-    default void playAnimation(CameraAnimation.Builder animation) {
-        playAnimation(animation.build());
+    default CompletableFuture<Boolean> playAnimation(CameraAnimation.Builder animation) {
+        return playAnimation(animation.build());
     }
 
     /**
      * Plays an animation registered in the {@link SessionDefineCameraPresetsEvent}.
      *
      * @param animation the identifier the animation was registered with
+     * @return a future that completes with true once the animation has run out, or with false at once if it was not
+     *         played
      * @throws IllegalArgumentException if no animation is registered with that identifier
-     * @throws IllegalStateException if an animation is still playing, or the player spectates an entity
      * @see #playAnimation(CameraAnimation)
      * @since 2.13.0
      */
     @ApiStatus.Experimental
-    void playAnimation(Identifier animation);
+    CompletableFuture<Boolean> playAnimation(Identifier animation);
 
     /**
      * Gets whether an animation played through this API may still be running on the client. This includes a short
@@ -371,6 +381,15 @@ public interface CameraData {
      */
     @ApiStatus.Experimental
     boolean isAnimationPlaying();
+
+    /**
+     * Gets whether a fade sent through this API may still be showing on the client. This includes a short margin for
+     * network delay.
+     *
+     * @return whether a fade is showing
+     * @since 2.13.0
+     */
+    boolean isFading();
 
     /**
      * Gets the preset last switched to through this API. While the player spectates an entity, this is the preset that

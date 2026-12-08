@@ -30,7 +30,7 @@ package org.geysermc.geyser.api.bedrock.camera;
  * All perspectives except for {@link #FREE} are locked to the player's head,
  * and are therefore relative to the player's position and rotation.
  *
- * @deprecated since 2.13.0: use the identifiers in {@link CameraPresets} instead
+ * @deprecated since 2.13.0: use the presets in {@link CameraPresets} instead
  */
 @Deprecated(since = "2.13.0", forRemoval = true)
 public enum CameraPerspective {

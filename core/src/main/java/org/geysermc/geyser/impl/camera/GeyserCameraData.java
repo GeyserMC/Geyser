@@ -74,6 +74,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 public class GeyserCameraData implements CameraData {
@@ -94,6 +95,12 @@ public class GeyserCameraData implements CameraData {
         GuiElement.PAPER_DOLL,
         GuiElement.VEHICLE_HEALTH
     };
+
+    /**
+     * Added to the length of an animation or fade, in nanoseconds. Some room for network jitter, so the next animation
+     * cannot reach the client before the last one ran out.
+     */
+    private static final long NETWORK_MARGIN = TimeUnit.MILLISECONDS.toNanos(200);
 
     private final GeyserSession session;
 
@@ -120,6 +127,12 @@ public class GeyserCameraData implements CameraData {
      * key frames once it runs out, so this is kept through clears and server switches.
      */
     private long animationEndsAt;
+
+    /**
+     * When the last fade ends on the client, from {@link System#nanoTime()}. Nothing ends a fade that is showing early,
+     * not even a clear or a shorter fade after it (1.26.70).
+     */
+    private long fadeEndsAt;
 
     // What the API last asked for. The client keeps most of it until Geyser undoes it.
     // The methods using these fields are synchronized: the API is called from any thread, and the session's own thread
@@ -231,11 +244,26 @@ public class GeyserCameraData implements CameraData {
     }
 
     @Override
-    public void sendCameraFade(@NonNull CameraFade fade) {
+    public synchronized void sendCameraFade(@NonNull CameraFade fade) {
         Objects.requireNonNull(fade, "fade cannot be null!");
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setFadeInstruction(toBedrock(fade));
         session.sendUpstreamPacket(packet);
+        fadeSent(packet.getFadeInstruction());
+    }
+
+    private void fadeSent(CameraFadeInstruction fade) {
+        CameraFadeInstruction.TimeData time = fade.getTimeData();
+        float seconds = time.getFadeInTime() + time.getWaitTime() + time.getFadeOutTime();
+        long endsAt = System.nanoTime() + (long) (seconds * 1e9) + NETWORK_MARGIN;
+        if (!isFading() || endsAt - fadeEndsAt > 0) {
+            this.fadeEndsAt = endsAt;
+        }
+    }
+
+    @Override
+    public synchronized boolean isFading() {
+        return fadeEndsAt != 0 && System.nanoTime() - fadeEndsAt < 0;
     }
 
     @Override
@@ -410,7 +438,7 @@ public class GeyserCameraData implements CameraData {
 
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
-        // The client does not move the camera for an eased set while it looks at an entity, so that set is sent as a cut (1.26.60)
+        // The client does not move the camera for an eased set while it looks at an entity, so that set is sent as a cut (1.26.70)
         boolean looksAt = lookAt != null || lookAtEntity != null && entry.canLookAt();
         if (set.easeType() != null && !looksAt) {
             instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
@@ -447,6 +475,10 @@ public class GeyserCameraData implements CameraData {
             this.fov = set.fov();
         }
 
+        // A set made while spectating is sent later without its fade
+        if (packet.getFadeInstruction() != null && !spectating) {
+            fadeSent(packet.getFadeInstruction());
+        }
         send(packet);
         activated(entry, set, Pose.of(instruction));
     }
@@ -533,18 +565,15 @@ public class GeyserCameraData implements CameraData {
     }
 
     @Override
-    public synchronized void playAnimation(@NonNull CameraAnimation animation) {
+    public synchronized CompletableFuture<Boolean> playAnimation(@NonNull CameraAnimation animation) {
         Objects.requireNonNull(animation, "animation cannot be null!");
         if (!(animation instanceof GeyserCameraAnimation geyserAnimation)) {
             throw new IllegalArgumentException("Camera animations must be created with CameraAnimation.builder()");
         }
-        // A FreePreset by type: the other built-in cameras ignore the spline and stay where they are (1.26.60)
+        // A FreePreset by type: the other built-in cameras ignore the spline and stay where they are (1.26.70)
         CameraPresetRegistry.Entry entry = requirePreset(animation.preset());
-        if (isAnimationPlaying()) {
-            throw new IllegalStateException("A camera animation is still playing");
-        }
-        if (spectating) {
-            throw new IllegalStateException("The player is spectating an entity");
+        if (isAnimationPlaying() || spectating) {
+            return CompletableFuture.completedFuture(false);
         }
 
         // When the animation ends the client puts the camera at the pose of the last set, so this set carries the end pose
@@ -566,19 +595,23 @@ public class GeyserCameraData implements CameraData {
         dropUnsupportedBindings(packet, entry);
         send(packet);
 
-        // Some room for network jitter, so the next animation cannot reach the client before this one ran out
-        this.animationEndsAt = System.nanoTime() + (long) (animation.durationSeconds() * 1e9) + TimeUnit.MILLISECONDS.toNanos(200);
+        long length = (long) (animation.durationSeconds() * 1e9) + NETWORK_MARGIN;
+        this.animationEndsAt = System.nanoTime() + length;
         activated(entry, null, Pose.of(instruction));
+
+        CompletableFuture<Boolean> finished = new CompletableFuture<>();
+        session.scheduleInEventLoop(() -> finished.complete(true), length, TimeUnit.NANOSECONDS);
+        return finished;
     }
 
     @Override
-    public void playAnimation(@NonNull Identifier animation) {
+    public CompletableFuture<Boolean> playAnimation(@NonNull Identifier animation) {
         Objects.requireNonNull(animation, "animation cannot be null!");
         GeyserCameraAnimation registered = animations.get(animation);
         if (registered == null) {
             throw new IllegalArgumentException("Unknown camera animation " + animation + ". Animations are registered in the SessionDefineCameraPresetsEvent and can be played once it has finished");
         }
-        playAnimation(registered);
+        return playAnimation(registered);
     }
 
     @Override
@@ -618,7 +651,7 @@ public class GeyserCameraData implements CameraData {
 
     /**
      * Called when an entity is removed for this session. A camera still following a removed entity shows nothing but
-     * sky, also after the player moves (1.26.60).
+     * sky, also after the player moves (1.26.70).
      */
     public synchronized void onEntityRemoved(Entity entity) {
         if (entity != attachedEntity && entity != lookAtEntity) {
@@ -786,7 +819,7 @@ public class GeyserCameraData implements CameraData {
         }
         if (own instanceof ItemFrameEntity) {
             // An item frame is a block on Bedrock, so the client has no entity with its id. A camera looking at one
-            // turns to yaw 180 and pitch 0, and an orbit camera attached to one shows nothing but sky (1.26.60)
+            // turns to yaw 180 and pitch 0, and an orbit camera attached to one shows nothing but sky (1.26.70)
             throw new IllegalArgumentException("Item frames are blocks on Bedrock, the camera cannot follow or look at one");
         }
         return own;
@@ -949,7 +982,7 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * The same view direction with the pitch between -90 and 90. A set clamps the pitch instead (1.26.60), so an
+     * The same view direction with the pitch between -90 and 90. A set clamps the pitch instead (1.26.70), so an
      * animation that ends turned over would end looking elsewhere.
      */
     static Vector2f upright(float pitch, float yaw) {

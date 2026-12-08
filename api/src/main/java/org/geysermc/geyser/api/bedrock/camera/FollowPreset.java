@@ -60,7 +60,8 @@ public interface FollowPreset extends CameraPreset {
 
     /**
      * Gets the point the camera pivots around, relative to the center of the player or attached entity.
-     * The offset turns with the camera's yaw: x is to its right, y up and z the way it faces.
+     * Y is up. On an orbit camera x is to the right of that entity and z the way it faces, on a boom camera x is to the
+     * camera's right and z the way the camera faces (1.26.70).
      *
      * @return the entity offset, or null if it comes from the parent
      * @since 2.13.0
@@ -90,7 +91,7 @@ public interface FollowPreset extends CameraPreset {
         /**
          * Sets the point the camera pivots around.
          *
-         * @param entityOffset the entity offset: x to the camera's right, y up, z the way it faces
+         * @param entityOffset the entity offset, with the axes of {@link FollowPreset#entityOffset()}
          * @return this builder
          * @throws IllegalArgumentException if a value is not finite
          * @since 2.13.0

@@ -155,7 +155,7 @@ class GeyserCameraPresetTest {
             CameraPresetData resolved = CameraPresetRegistry.create(List.of((GeyserCameraPreset) parent, (GeyserCameraPreset) child))
                 .get(child.identifier()).preset();
             assertEquals(4f, resolved.radius());
-            assertEquals(GeyserCameraPreset.FOLLOW_ORBIT.identifier(), resolved.parent(), "The client ignores the values of a custom parent (1.26.60)");
+            assertEquals(GeyserCameraPreset.FOLLOW_ORBIT.identifier(), resolved.parent(), "The client ignores the values of a custom parent (1.26.70)");
             assertNull(resolved.startingRotation());
         });
     }
@@ -196,6 +196,7 @@ class GeyserCameraPresetTest {
                 new GeyserCameraPresetBuilder.Free(id("audio")).parent(GeyserCameraPreset.geyserFree(Identifier.of("geyser", "free_audio"))).build()));
             assertThrows(CameraPresetRegisterException.class, () -> event.register(
                 new GeyserCameraPresetBuilder.Free(Identifier.of("geyser", "free_audio")).build()));
+            assertThrows(CameraPresetRegisterException.class, () -> event.register(GeyserCameraPreset.FREE));
             assertEquals(2, event.presets().size());
         });
     }

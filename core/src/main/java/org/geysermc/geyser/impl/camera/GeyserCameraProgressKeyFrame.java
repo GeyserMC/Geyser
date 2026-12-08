@@ -40,7 +40,7 @@ public record GeyserCameraProgressKeyFrame(float progress, float timeSeconds, Ca
         @Override
         public Builder progress(float progress) {
             // Above 1 the client carries the camera on past the last point, then it jumps back to the end pose. Below 0
-            // it starts before the first point (1.26.60)
+            // it starts before the first point (1.26.70)
             this.progress = CameraValidation.range(progress, 0, 1, "progress");
             return this;
         }

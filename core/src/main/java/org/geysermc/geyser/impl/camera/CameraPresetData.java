@@ -62,7 +62,7 @@ public record CameraPresetData(
 
     /**
      * Fills in the values this preset inherits from a custom parent and makes it a direct child of the parent's root.
-     * The client takes the values of the built-in root instead of those of a custom parent (1.26.60).
+     * The client takes the values of the built-in root instead of those of a custom parent (1.26.70).
      * <p>
      * The starting rotation is never inherited, so a child does not turn the player unless it asks to.
      *
@@ -100,7 +100,7 @@ public record CameraPresetData(
             .parentPreset(Objects.requireNonNull(parent, "built-in presets are not sent").toString())
             .pos(position)
             .viewOffset(viewOffset)
-            // The client reads X the other way round here than in a set, where it goes the same way as the view offset (1.26.60)
+            // The client reads X the other way round here than in a set, where it goes the same way as the view offset (1.26.70)
             .entityOffset(entityOffset == null ? null : entityOffset.mul(-1, 1, 1))
             .radius(radius)
             .rotationSpeed(lookAtRotationSpeed)
@@ -130,7 +130,7 @@ public record CameraPresetData(
             builder.controlScheme(toBedrock(controlScheme));
         }
         if (startingRotation != null) {
-            // The client turns the player to Java yaw 90 for a starting rotation yaw of 0 (1.26.60)
+            // The client turns the player to Java yaw 90 for a starting rotation yaw of 0 (1.26.70)
             builder.startingRotation(Vector2f.from(startingRotation.getX(), startingRotation.getY() - 90));
         }
         return builder.build();

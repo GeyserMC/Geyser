@@ -146,7 +146,7 @@ public abstract class GeyserCameraPresetBuilder<P extends CameraPreset, B extend
 
         @Override
         public Free lookAtRotationSpeed(float speed) {
-            // A negative speed tracks at once, the same as zero (1.26.60)
+            // A negative speed tracks at once, the same as zero (1.26.70)
             this.lookAtRotationSpeed = CameraValidation.nonNegative(speed, "lookAtRotationSpeed");
             return this;
         }
@@ -160,7 +160,7 @@ public abstract class GeyserCameraPresetBuilder<P extends CameraPreset, B extend
         @Override
         public Free horizontalLookAtLimit(Vector2f limit) {
             CameraValidation.finite(Objects.requireNonNull(limit, "limit cannot be null!"), "horizontalLookAtLimit");
-            // A negative angle shrinks the window from the other side (1.26.60)
+            // A negative angle shrinks the window from the other side (1.26.70)
             if (limit.getX() < 0 || limit.getY() < 0) {
                 throw new IllegalArgumentException("horizontalLookAtLimit must be two angles of zero or more, got " + limit);
             }
@@ -172,7 +172,7 @@ public abstract class GeyserCameraPresetBuilder<P extends CameraPreset, B extend
         public Free verticalLookAtLimit(Vector2f limit) {
             CameraValidation.finite(Objects.requireNonNull(limit, "limit cannot be null!"), "verticalLookAtLimit");
             // A range, not two amounts as Mojang's docs say. A reversed one never looks at anything, and angles past 0
-            // or 180 act like 0 and 180 (1.26.60)
+            // or 180 act like 0 and 180 (1.26.70)
             if (limit.getX() < 0 || limit.getX() > limit.getY() || limit.getY() > 180) {
                 throw new IllegalArgumentException("verticalLookAtLimit must be a lowest and highest angle from 0 to 180, got " + limit);
             }
@@ -226,7 +226,7 @@ public abstract class GeyserCameraPresetBuilder<P extends CameraPreset, B extend
 
         @Override
         public Orbit radius(float radius) {
-            // A negative radius turns the player around, then the camera sits as far behind them as the positive one (1.26.60)
+            // A negative radius turns the player around, then the camera sits as far behind them as the positive one (1.26.70)
             this.radius = CameraValidation.nonNegative(radius, "radius");
             return this;
         }

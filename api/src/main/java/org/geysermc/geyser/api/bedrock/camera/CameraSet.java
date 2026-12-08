@@ -155,8 +155,8 @@ public interface CameraSet {
 
         /**
          * Sets how the camera eases from the previous camera to this one. The client ignores an ease into a first
-         * person preset and cuts to it (1.26.60). It does not move a free camera for an eased set while that camera
-         * looks at an entity, so Geyser sends such a set without the ease (1.26.60).
+         * person preset and cuts to it (1.26.70). It does not move a free camera for an eased set while that camera
+         * looks at an entity, so Geyser sends such a set without the ease (1.26.70).
          *
          * @param type how the camera eases
          * @param seconds how long the ease takes, zero or more
