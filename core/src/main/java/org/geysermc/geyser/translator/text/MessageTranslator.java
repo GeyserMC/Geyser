@@ -69,6 +69,8 @@ public class MessageTranslator {
 
     private static final LegacyComponentSerializer LEGACY_JAVA_SERIALIZER = LegacyComponentSerializer.legacySection();
     private static final LegacyComponentSerializer BEDROCK_SERIALIZER;
+    private static final ComponentFlattener FLATTENER;
+    private static final BedrockStyleWriter.ColorCodes COLOR_CODES;
     private static final LegacyComponentSerializer NO_COLOR_SERIALIZER;
     private static final String BEDROCK_COLORS;
     private static final String BEDROCK_DECORATIONS;
@@ -103,7 +105,7 @@ public class MessageTranslator {
         formats.add(CharacterAndFormat.characterAndFormat('u', TextColor.color(154, 92, 198))); // Amethyst
         formats.add(CharacterAndFormat.characterAndFormat('v', TextColor.color(235, 114, 20))); // Resin
 
-        ComponentFlattener flattener = ComponentFlattener.basic().toBuilder()
+        FLATTENER = ComponentFlattener.basic().toBuilder()
             .nestingLimit(30)
             .complexMapper(TranslatableComponent.class, (translatable, consumer) -> {
                 final String translated = translatable.key();
@@ -144,9 +146,10 @@ public class MessageTranslator {
             })
             .build();
 
+        COLOR_CODES = new BedrockStyleWriter.ColorCodes(formats);
         BEDROCK_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
                 .formats(formats)
-                .flattener(flattener)
+                .flattener(FLATTENER)
                 .build();
 
         NO_COLOR_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
@@ -156,7 +159,7 @@ public class MessageTranslator {
                 CharacterAndFormat.ITALIC,
                 CharacterAndFormat.WHITE
             ))
-            .flattener(flattener)
+            .flattener(FLATTENER)
             .build();
 
         // Cache all the legacy character codes and formats
@@ -289,6 +292,43 @@ public class MessageTranslator {
     }
 
     /**
+     * Convert a Java message for a place where the Bedrock client already puts its own format codes in front of
+     * the text, such as item names and lore. Codes are only written where the message's style differs from that.
+     *
+     * @param message Java message, with its base style (e.g. the item's rarity colour) already applied
+     * @param locale Locale to use for translation strings
+     * @param clientStyle the style the Bedrock client applies in front of the text, without a colour if that is
+     *                    unknown, so one is always written
+     * @return Parsed and formatted message for bedrock
+     */
+    public static String convertMessageAfterClientStyle(Component message, String locale, Style clientStyle) {
+        return convertMessageAfterClientStyle(message, locale, clientStyle, null);
+    }
+
+    /**
+     * Like {@link #convertMessageAfterClientStyle(Component, String, Style)}, for text the client appends more text to.
+     *
+     * @param trailingStyle the style to switch back to at the end, so the client's appended text gets it,
+     *                      or {@code null} if nothing follows
+     */
+    public static String convertMessageAfterClientStyle(Component message, String locale, Style clientStyle, @Nullable Style trailingStyle) {
+        try {
+            BedrockStyleWriter writer = new BedrockStyleWriter(COLOR_CODES, clientStyle);
+            FLATTENER.flatten(RENDERER.render(message, locale), writer);
+            if (trailingStyle != null) {
+                writer.switchTo(trailingStyle);
+            }
+            return writer.result();
+        } catch (Exception e) {
+            if (GeyserImpl.getInstance().config().debugMode()) {
+                GeyserImpl.getInstance().getLogger().debug(DefaultComponentSerializer.nbt().serialize(message));
+            }
+            GeyserImpl.getInstance().getLogger().error("Failed to parse message", e);
+            return "";
+        }
+    }
+
+    /**
      * Convenience method for locale getting.
      */
     public static String convertMessage(GeyserSession session, Component message) {
@@ -407,18 +447,6 @@ public class MessageTranslator {
         return convertMessage(componentFromNbtTag(tag), locale);
     }
 
-    /**
-     * Convert a Java message to the legacy format ready for bedrock, for use in item tooltips
-     * (a gray color is applied).
-     *
-     * @param message Java message
-     * @param locale Locale to use for translation strings
-     * @return Parsed and formatted message for bedrock, in gray color
-     */
-    public static String convertMessageForTooltip(Component message, String locale) {
-        return RESET + ChatColor.GRAY + convertMessageRaw(message, locale);
-    }
-
     /* === Java -> Bedrock conversion (plain text) === */
 
     /**
@@ -433,6 +461,20 @@ public class MessageTranslator {
             return "";
         }
         return PlainTextComponentSerializer.plainText().serialize(RENDERER.render(message, locale));
+    }
+
+    /**
+     * Java's <a href="https://mcsrc.dev/2/26.3/net/minecraft/util/StringUtil">StringUtil#isBlank</a>: empty, or only
+     * whitespace and space characters (unlike {@link String#isBlank()}, which misses e.g. a no-break space).
+     */
+    public static boolean isJavaBlank(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

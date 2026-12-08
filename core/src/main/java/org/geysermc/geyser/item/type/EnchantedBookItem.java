@@ -42,9 +42,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public class EnchantedBookItem extends Item {
     public EnchantedBookItem(String javaIdentifier, Builder builder) {
@@ -55,17 +53,8 @@ public class EnchantedBookItem extends Item {
     public void translateComponentsToBedrock(@NonNull GeyserSession session, @NonNull DataComponents components, @NonNull TooltipOptions tooltip, @NonNull BedrockItemBuilder builder) {
         super.translateComponentsToBedrock(session, components, tooltip, builder);
 
-        List<NbtMap> bedrockEnchants = new ArrayList<>();
-        ItemEnchantments enchantments = components.get(DataComponentTypes.STORED_ENCHANTMENTS);
-        if (enchantments != null) { // TODO don't duplicate code?
-            for (Map.Entry<Integer, Integer> enchantment : enchantments.getEnchantments().entrySet()) {
-                NbtMap bedrockTag = remapEnchantment(session, enchantment.getKey(), enchantment.getValue(), builder);
-                if (bedrockTag != null) {
-                    bedrockEnchants.add(bedrockTag);
-                }
-            }
-        }
-
+        List<NbtMap> bedrockEnchants = translateEnchantments(session, components.get(DataComponentTypes.STORED_ENCHANTMENTS),
+            tooltip.showInTooltip(DataComponentTypes.STORED_ENCHANTMENTS), builder);
         if (!bedrockEnchants.isEmpty()) {
             builder.putList("ench", NbtType.COMPOUND, bedrockEnchants);
         }
