@@ -32,6 +32,8 @@ import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.geysermc.geyser.util.MinecraftKey;
 
+import java.util.Locale;
+
 public enum GameRuleCategory {
     PLAYER,
     MOBS,
@@ -42,7 +44,7 @@ public enum GameRuleCategory {
     MISC;
 
     public Key id() {
-        return MinecraftKey.key(name().toLowerCase());
+        return MinecraftKey.key(name().toLowerCase(Locale.ROOT));
     }
 
     public Component label() {
