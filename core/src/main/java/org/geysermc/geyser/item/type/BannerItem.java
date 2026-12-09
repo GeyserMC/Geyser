@@ -227,7 +227,7 @@ public class BannerItem extends BlockItem {
 
             components.put(DataComponentTypes.BANNER_PATTERNS, patternLayers);
             // The ominous banner item in the Java creative menu just has banner patterns hidden as of 1.21.5
-            components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(false, List.of(DataComponentTypes.BANNER_PATTERNS)));
+            components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(false, false, List.of(DataComponentTypes.BANNER_PATTERNS)));
             components.put(DataComponentTypes.ITEM_NAME, Component.translatable("block.minecraft.ominous_banner"));
             components.put(DataComponentTypes.RARITY, Rarity.UNCOMMON.ordinal());
         }

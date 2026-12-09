@@ -164,7 +164,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         }
 
                         ServerboundPlayerActionPacket dropPacket = new ServerboundPlayerActionPacket(
-                                dropAll ? PlayerAction.DROP_ITEM_STACK : PlayerAction.DROP_ITEM,
+                                dropAll ? PlayerAction.DROP_ALL_ITEMS : PlayerAction.DROP_ITEM,
                                 Vector3i.ZERO,
                                 Direction.DOWN.mcpl(),
                                 0

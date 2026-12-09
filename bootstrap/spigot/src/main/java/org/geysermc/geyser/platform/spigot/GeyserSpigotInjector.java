@@ -117,6 +117,18 @@ public class GeyserSpigotInjector extends GeyserInjector {
         Method initChannel = childHandler.getClass().getDeclaredMethod("initChannel", Channel.class);
         initChannel.setAccessible(true);
 
+        // Modern Java login negotiation requires preserving the compression setup packet.
+        boolean modernCompressionProtocol;
+        try {
+            Class.forName("net.minecraft.network.protocol.login.ClientboundSetupCompressionPacket",
+                    false, serverClazz.getClassLoader());
+            modernCompressionProtocol = true;
+        } catch (ClassNotFoundException e) {
+            modernCompressionProtocol = false;
+        }
+
+        final boolean useLegacyCompressionDisabler = !modernCompressionProtocol;
+
         ChannelFuture channelFuture = (new ServerBootstrap()
                 .channel(LocalServerChannelWrapper.class)
                 .childHandler(new ChannelInitializer<>() {
@@ -127,7 +139,9 @@ public class GeyserSpigotInjector extends GeyserInjector {
                         int index = ch.pipeline().names().indexOf("encoder");
                         String baseName = index != -1 ? "encoder" : "outbound_config";
 
-                        if (bootstrap.config().advanced().java().disableCompression() && GeyserSpigotCompressionDisabler.ENABLED) {
+                        if (useLegacyCompressionDisabler
+                                && bootstrap.config().advanced().java().disableCompression()
+                                && GeyserSpigotCompressionDisabler.ENABLED) {
                             ch.pipeline().addAfter(baseName, "geyser-compression-disabler", new GeyserSpigotCompressionDisabler());
                         }
                     }

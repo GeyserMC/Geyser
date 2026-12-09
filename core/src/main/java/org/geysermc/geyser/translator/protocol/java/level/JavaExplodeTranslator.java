@@ -30,8 +30,6 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventGenericPacket;
-import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
-import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.level.particle.ParticleRandomization;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.level.particle.ParticleMapping;
@@ -58,7 +56,7 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
 
         // As of Bedrock 1.21 - particles will only be created by the above packet if there are blocks to blow up?
         // Not sure if the packet does anything - sending it just in case, because BDS still sends it.
-        ParticleMapping particleMapping = Registries.PARTICLES.get(packet.getExplosionParticle().getType());
+        ParticleMapping particleMapping = packet.getExplosionParticle() == null ? null : Registries.PARTICLES.get(packet.getExplosionParticle().getType());
         if (particleMapping != null) {
             session.sendUpstreamPacket(particleMapping.mapParticle(session, packet.getExplosionParticle().getData()).apply(ParticleRandomization.ofStatic(vector)));
         }
@@ -68,16 +66,9 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
 
         ThreadLocalRandom random = ThreadLocalRandom.current();
         float pitch = (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f; // As of 1.21, Explosion#finalizeExplosion
-        SoundUtils.playSound(session, packet.getExplosionSound(), vector, 4.0f, pitch);
-
-        if (packet.getPlayerKnockback() != null) {
-            SessionPlayerEntity entity = session.getPlayerEntity();
-            entity.setMotion(entity.getMotion().add(packet.getPlayerKnockback().toFloat()));
-
-            SetEntityMotionPacket motionPacket = new SetEntityMotionPacket();
-            motionPacket.setRuntimeEntityId(entity.geyserId());
-            motionPacket.setMotion(entity.getMotion());
-            session.sendUpstreamPacket(motionPacket);
+        if (packet.getExplosionSound() != null) {
+            SoundUtils.playSound(session, packet.getExplosionSound(), vector, 4.0f, pitch);
         }
+
     }
 }
