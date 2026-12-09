@@ -27,6 +27,7 @@ package org.geysermc.geyser.network.bedrock;
 
 import io.netty.buffer.Unpooled;
 import org.cloudburstmc.math.vector.Vector2f;
+import org.cloudburstmc.protocol.bedrock.data.ExperimentData;
 import org.cloudburstmc.protocol.bedrock.data.ResourcePackType;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
@@ -171,6 +172,10 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
                     stackPacket.setForcedToAccept(false); // Leaving this as false allows the player to choose to download or not
                     stackPacket.setGameVersion("*");
                     stackPacket.getResourcePacks().addAll(this.resourcePackLoadEvent.orderedPacks());
+                    if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                        stackPacket.getExperiments().add(new ExperimentData("offhand_parity", true));
+                        stackPacket.getExperiments().add(new ExperimentData("data_driven_vanilla_blocks_and_items", true));
+                    }
 
                     session.sendUpstreamPacket(stackPacket);
                 }

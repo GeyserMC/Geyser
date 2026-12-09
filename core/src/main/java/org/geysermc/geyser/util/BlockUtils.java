@@ -29,9 +29,11 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
+import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.level.block.property.Property;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
@@ -225,6 +227,11 @@ public final class BlockUtils {
 
     public static void restoreCorrectBlock(GeyserSession session, Vector3i blockPos, int slot) {
         restoreCorrectBlockAndItem(session, blockPos, session.getGeyser().getWorldManager().blockAt(session, blockPos), slot);
+    }
+
+    public static void restoreCorrectBlock(GeyserSession session, Vector3i blockPos, int slot, HandSlot hand) {
+        if (hand == HandSlot.OFFHAND) slot = PlayerInventory.OFFHAND_SLOT;
+        restoreCorrectBlock(session, blockPos, slot);
     }
 
     public static void restoreCorrectBlockAndItem(GeyserSession session, Vector3i vector, BlockState blockState, int slot) {

@@ -353,6 +353,7 @@ public class InventoryUtils {
             case 6 -> Click.SWAP_TO_HOTBAR_7;
             case 7 -> Click.SWAP_TO_HOTBAR_8;
             case 8 -> Click.SWAP_TO_HOTBAR_9;
+            case 45 -> Click.SWAP_TO_OFFHAND;
             default -> null;
         };
     }
