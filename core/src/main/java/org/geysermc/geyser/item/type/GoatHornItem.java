@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.item.type;
 
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -34,7 +35,7 @@ import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.BedrockItemBuilder;
-import org.geysermc.geyser.translator.text.MessageTranslator;
+import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
@@ -72,7 +73,7 @@ public class GoatHornItem extends Item {
         if (component != null && tooltip.showInTooltip(DataComponentTypes.INSTRUMENT)) {
             GeyserInstrument instrument = GeyserInstrument.fromComponent(session.javaRegistries(), component);
             if (instrument.bedrockInstrument() == null) {
-                builder.getOrCreateLore().add(MessageTranslator.convertMessageForTooltip(instrument.description(), session.locale()));
+                builder.getOrCreateLore().add(ItemTranslator.convertLoreLine(session, instrument.description().colorIfAbsent(NamedTextColor.GRAY)));
             }
         }
     }

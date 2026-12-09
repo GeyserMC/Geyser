@@ -46,7 +46,7 @@ public class ICanHasMoreStates implements BlockRemapper {
                 "minecraft:connection_down");
             case "minecraft:redstone_wire" -> ConversionHelper.removeStates(tag, "redstone_north",
                 "redstone_east", "redstone_south", "redstone_west");
-            default -> tag;
+            default -> DeepFreezeConverter.INSTANCE.remapBlock(tag);
         };
     }
 }
