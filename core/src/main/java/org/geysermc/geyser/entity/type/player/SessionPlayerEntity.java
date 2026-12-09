@@ -54,6 +54,7 @@ import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.TrapDoorBlock;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.TeleportCache;
 import org.geysermc.geyser.session.cache.tags.BlockTag;
@@ -514,7 +515,10 @@ public class SessionPlayerEntity extends PlayerEntity {
         byte xd = entityMetadata.getPrimitiveValue();
         boolean isUsingOffhand = (xd & 0x02) == 0x02;
         usedItemHand = isUsingOffhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
-        if (session.getWorldCache().hasCooldown(isUsingOffhand ? getOffHandItem() : getMainHandItem())) {
+        // On 26.70+ the flags mirror Java's item use. Java blocks with a shield in use even when it is on cooldown
+        // (a disable stops the use itself), so a cooldown must not hide the block there
+        if (!GameProtocol.is26_70orHigher(session.protocolVersion())
+            && session.getWorldCache().hasCooldown(isUsingOffhand ? getOffHandItem() : getMainHandItem())) {
             setFlag(EntityFlag.BLOCKING, false);
         }
 

@@ -86,6 +86,11 @@ import java.util.concurrent.TimeUnit;
 @Getter
 @Setter
 public class LivingEntity extends Entity implements Tickable {
+    /**
+     * Flag 131 (using the item in the offhand) as a bit of the third flag word, data 139.
+     */
+    private static final long OFFHAND_USE_FLAG_BIT = 1L << (131 - 128);
+
     protected EnumMap<EquipmentSlot, GeyserItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
 
     @Getter(value = AccessLevel.NONE)
@@ -248,29 +253,33 @@ public class LivingEntity extends Entity implements Tickable {
         // For charged projectiles items (like crossbows), Java is okay with the player continuing using a charged crossbow, but Bedrock is not.
 
         boolean usingItemFlag = isUsingItem && !isUsingEnderEye && !isChargedProjectilesItem;
-        if (!GameProtocol.is26_70orHigher(session.protocolVersion())) {
-            usingItemFlag &= !isUsingShield;
-        }
-
         boolean blockingFlag = isUsingItem && isUsingShield;
 
-        if (getFlag(EntityFlag.BLOCKING) != blockingFlag && GameProtocol.is26_70orHigher(session.protocolVersion())) {
-            setFlag(EntityFlag.TRANSITION_BLOCKING, true);
+        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+            // With offhand parity the client raises the shield by using it, like Java, and only counts it as blocking
+            // after 5 ticks of use. TRANSITION_BLOCKING is set for one tick when blocking starts; it restarts that delay.
+            if (blockingFlag && !getFlag(EntityFlag.BLOCKING)) {
+                setFlag(EntityFlag.TRANSITION_BLOCKING, true);
+                session.scheduleInEventLoop(() -> {
+                    setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+                    updateBedrockMetadata();
+                }, (long) session.getMillisecondsPerTick(), TimeUnit.MILLISECONDS);
+            }
             setFlag(EntityFlag.BLOCKING, blockingFlag);
-            session.scheduleInEventLoop(() -> {
-                setFlag(EntityFlag.TRANSITION_BLOCKING, false);
-            }, 50, TimeUnit.MILLISECONDS);
+            setFlag(EntityFlag.USING_ITEM, usingItemFlag);
+            // Flag 131 tells clients that the item in use is in the offhand. Clients read it when the use starts, so it
+            // must be in the same update as USING_ITEM. It lies in the third flag word (data 139), which the protocol
+            // library does not serialize as flags, so the word is written directly.
+            metadata.put(EntityDataTypes.RESERVED_139, usingItemFlag && isUsingOffhand ? OFFHAND_USE_FLAG_BIT : 0L);
         } else {
             setFlag(EntityFlag.BLOCKING, blockingFlag);
+            setFlag(EntityFlag.USING_ITEM, usingItemFlag && !isUsingShield);
+            // OptionalPack usage
+            setFlag(EntityFlag.EMERGING, isUsingItem && isUsingOffhand);
         }
-
-        setFlag(EntityFlag.USING_ITEM, usingItemFlag);
 
         // Riptide spin attack
         setSpinAttack((xd & 0x04) == 0x04);
-
-        // OptionalPack usage
-        setFlag(EntityFlag.EMERGING, isUsingItem && isUsingOffhand);
     }
 
     protected void setSpinAttack(boolean value) {
