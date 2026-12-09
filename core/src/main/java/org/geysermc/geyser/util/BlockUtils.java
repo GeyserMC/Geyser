@@ -229,12 +229,20 @@ public final class BlockUtils {
         restoreCorrectBlockAndItem(session, blockPos, session.getGeyser().getWorldManager().blockAt(session, blockPos), slot);
     }
 
-    public static void restoreCorrectBlock(GeyserSession session, Vector3i blockPos, int slot, HandSlot hand) {
-        if (hand == HandSlot.OFFHAND) slot = PlayerInventory.OFFHAND_SLOT;
-        restoreCorrectBlock(session, blockPos, slot);
+    public static void restoreCorrectBlock(GeyserSession session, Vector3i blockPos, int hotbarSlot, HandSlot hand) {
+        restoreBlock(session, blockPos, session.getGeyser().getWorldManager().blockAt(session, blockPos));
+        int javaSlot = hand == HandSlot.OFFHAND ? PlayerInventory.OFFHAND_SLOT : session.getPlayerInventory().getOffsetForHotbar(hotbarSlot);
+        session.getPlayerInventoryHolder().updateSlot(javaSlot);
     }
 
     public static void restoreCorrectBlockAndItem(GeyserSession session, Vector3i vector, BlockState blockState, int slot) {
+        restoreBlock(session, vector, blockState);
+
+        // Reset the item in hand to prevent "missing" blocks
+        session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(slot));
+    }
+
+    private static void restoreBlock(GeyserSession session, Vector3i vector, BlockState blockState) {
         BlockDefinition bedrockBlock = session.getBlockMappings().getBedrockBlock(blockState);
 
         if (blockState.block() instanceof SkullBlock skullBlock && skullBlock.skullType() == SkullBlock.Type.PLAYER) {
@@ -258,9 +266,6 @@ public final class BlockUtils {
         updateWaterPacket.setDefinition(BlockRegistries.WATERLOGGED.get().get(blockState.javaId()) ? session.getBlockMappings().getBedrockWater() : session.getBlockMappings().getBedrockAir());
         updateWaterPacket.getFlags().addAll(UpdateBlockPacket.FLAG_ALL_PRIORITY);
         session.sendUpstreamPacket(updateWaterPacket);
-
-        // Reset the item in hand to prevent "missing" blocks
-        session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(slot));
     }
 
     public static void stopBreakAndRestoreBlock(GeyserSession session, Vector3i vector, BlockState blockState) {
