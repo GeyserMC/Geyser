@@ -41,6 +41,7 @@ import net.raphimc.viaproxy.plugins.events.types.ITyped;
 import net.raphimc.viaproxy.protocoltranslator.viaproxy.ViaProxyConfig;
 import org.apache.logging.log4j.LogManager;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.GeyserLogger;
@@ -130,7 +131,7 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
 
         final GeyserSession session = GeyserImpl.getInstance().onlineConnections().stream()
             .filter(c -> c.getDownstream() != null)
-            .filter(c -> c.getDownstream().getSession().getLocalAddress().equals(event.getChannel().remoteAddress()))
+            .filter(c -> matchesLocalAddress(c.getDownstream().getSession().getLocalAddress(), event.getChannel().remoteAddress()))
             .findAny().orElse(null);
         if (session != null) {
             final SocketAddress realAddress = session.getSocketAddress();
@@ -138,6 +139,14 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
                 RStream.of(AbstractChannel.class, event.getChannel()).fields().by("remoteAddress").set(realAddress);
             }
         }
+    }
+
+    /**
+     * Checks whether the local address of a connected session matches the remote address of the channel being initialized.
+     * The local address is null when the downstream channel is not bound yet, which must not abort the lookup.
+     */
+    static boolean matchesLocalAddress(@Nullable SocketAddress localAddress, SocketAddress remoteAddress) {
+        return localAddress != null && localAddress.equals(remoteAddress);
     }
 
     @EventHandler
