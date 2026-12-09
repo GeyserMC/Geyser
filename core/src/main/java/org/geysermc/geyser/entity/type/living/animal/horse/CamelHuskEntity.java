@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.type.living.animal.horse;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.living.MobEntity;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
@@ -39,5 +40,11 @@ public class CamelHuskEntity extends CamelEntity {
     @Override
     protected @Nullable Tag<Item> getFoodTag() {
         return ItemTag.CAMEL_HUSK_FOOD;
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        // MojMap CamelHusk#canBeLeashed: not while a mob rides it
+        return passengers.isEmpty() || !(passengers.getFirst() instanceof MobEntity);
     }
 }

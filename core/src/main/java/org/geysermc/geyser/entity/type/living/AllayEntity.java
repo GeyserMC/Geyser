@@ -32,8 +32,10 @@ import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
+import org.geysermc.geyser.util.SoundUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.data.game.level.sound.BuiltinSound;
 
 public class AllayEntity extends MobEntity {
     private boolean canDuplicate;
@@ -69,17 +71,24 @@ public class AllayEntity extends MobEntity {
     @NonNull
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        // The Java client plays these sounds itself, and the server doesn't send them to the interacting player
         if (this.canDuplicate && getFlag(EntityFlag.DANCING) && isDuplicationItem(itemInHand)) {
-            //TOCHECK sound
+            playInteractionSound(BuiltinSound.BLOCK_AMETHYST_BLOCK_CHIME);
             return InteractionResult.SUCCESS;
         } else if (getMainHandItem().isEmpty() && !itemInHand.isEmpty()) {
-            //TODO play sound?
+            playInteractionSound(BuiltinSound.ENTITY_ALLAY_ITEM_GIVEN);
             return InteractionResult.SUCCESS;
         } else if (!getMainHandItem().isEmpty() && hand == Hand.MAIN_HAND && itemInHand.isEmpty()) {
-            //TOCHECK also play sound here?
+            playInteractionSound(BuiltinSound.ENTITY_ALLAY_ITEM_TAKEN);
             return InteractionResult.SUCCESS;
         } else {
             return super.mobInteract(hand, itemInHand);
+        }
+    }
+
+    private void playInteractionSound(BuiltinSound sound) {
+        if (!session.isPredictingInteraction()) {
+            SoundUtils.playSound(session, sound, this, 2.0f, 1.0f);
         }
     }
 

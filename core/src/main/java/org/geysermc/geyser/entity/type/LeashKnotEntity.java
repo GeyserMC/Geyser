@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.type;
 
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.util.InteractionResult;
+import org.geysermc.geyser.util.InteractiveTag;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class LeashKnotEntity extends Entity {
@@ -37,8 +38,26 @@ public class LeashKnotEntity extends Entity {
     }
 
     @Override
+    protected InteractiveTag testInteraction(Hand hand) {
+        InteractiveTag tag = super.testInteraction(hand);
+        if (tag != InteractiveTag.NONE) {
+            return tag;
+        }
+
+        // Java ties the player's leashed mobs to the knot first; if there are none, it gives the knot's mobs to the
+        // player unless they are sneaking (MojMap LeashFenceKnotEntity#interact)
+        long playerId = session.getPlayerEntity().geyserId();
+        for (Entity entity : session.getEntityCache().getEntitiesUnsafe().values()) {
+            if (entity instanceof Leashable leashable && leashable.leashHolderBedrockId() == playerId) {
+                return InteractiveTag.NONE;
+            }
+        }
+        return !session.isSneaking() && hasLeashesToDrop() ? InteractiveTag.RETRIEVE : InteractiveTag.NONE;
+    }
+
+    @Override
     public InteractionResult interact(Hand hand) {
-        // Un-leashing the knot
+        // The Java client leaves everything to the server
         return InteractionResult.SUCCESS;
     }
 }

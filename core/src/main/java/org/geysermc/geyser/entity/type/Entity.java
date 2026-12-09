@@ -61,6 +61,7 @@ import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.EntityDataBehaviorRegistry;
+import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.physics.BoundingBox;
@@ -912,12 +913,16 @@ public class Entity implements GeyserEntity {
      * Should usually mirror {@link #interact(Hand)} without any side effects.
      */
     protected InteractiveTag testInteraction(Hand hand) {
+        GeyserItemStack itemInHand = session.getPlayerInventory().getItemInHand(hand);
+        if (itemInHand.is(Items.SHEARS) && hasLeashesToDrop()) {
+            return InteractiveTag.CUT;
+        }
+
         if (isAlive() && this instanceof Leashable leashable) {
             if (leashable.leashHolderBedrockId() == session.getPlayerEntity().geyserId()) {
-                // Note this might be client side. Has yet to be an issue though, as of Java 1.21.
                 return InteractiveTag.UNLEASH;
             }
-            if (session.getPlayerInventory().getItemInHand(hand).is(Items.LEAD) && leashable.canBeLeashed()) {
+            if (itemInHand.is(Items.LEAD) && leashable.canBeLeashed() && !isLeashedToPlayer(leashable)) {
                 // We shall leash
                 return InteractiveTag.LEASH;
             }
@@ -942,12 +947,10 @@ public class Entity implements GeyserEntity {
             }
         } else if (isAlive() && this instanceof Leashable leashable) {
             if (leashable.leashHolderBedrockId() == session.getPlayerEntity().geyserId()) {
-                // Note this might also update client side (a theoretical Geyser/client desync and Java parity issue).
-                // Has yet to be an issue though, as of Java 1.21.
+                // Unleashing only happens on the server
                 return InteractionResult.SUCCESS;
             }
-            if (session.getPlayerInventory().getItemInHand(hand).is(Items.LEAD)
-                && !(session.getEntityCache().getEntityByGeyserId(leashable.leashHolderBedrockId()) instanceof PlayerEntity)) {
+            if (session.getPlayerInventory().getItemInHand(hand).is(Items.LEAD) && !isLeashedToPlayer(leashable)) {
                 // We shall leash
                 return InteractionResult.SUCCESS;
             }
@@ -956,21 +959,30 @@ public class Entity implements GeyserEntity {
         return InteractionResult.PASS;
     }
 
-    public boolean hasLeashesToDrop() {
-        BoundingBox searchBB = new BoundingBox(position.getX(), position.getY(), position.getZ(), 32, 32, 32);
-        List<Leashable> leashedInRange = session.getEntityCache().getEntitiesUnsafe().values().stream()
-            .filter(entity -> entity instanceof Leashable leashablex && leashablex.leashHolderBedrockId() == this.geyserId())
-            .filter(entity -> {
-                BoundingBox leashedBB = new BoundingBox(entity.position().toDouble(), entity.boundingBoxWidth, entity.boundingBoxHeight, entity.boundingBoxWidth);
-                return searchBB.checkIntersection(leashedBB);
-            }).map(Leashable.class::cast).toList();
+    private boolean isLeashedToPlayer(Leashable leashable) {
+        return session.getEntityCache().getEntityByGeyserId(leashable.leashHolderBedrockId()) instanceof PlayerEntity;
+    }
 
-        boolean found = !leashedInRange.isEmpty();
+    /**
+     * MojMap Entity#dropAllLeashConnections without side effects: whether this entity is leashed, or holds the leash of
+     * an entity whose bounding box is within the 32 block box around this entity's center (MojMap Leashable#leashableInArea).
+     */
+    public boolean hasLeashesToDrop() {
         if (this instanceof Leashable leashable && leashable.isLeashed()) {
-            found = true;
+            return true;
         }
 
-        return found;
+        BoundingBox searchBB = new BoundingBox(position.up(boundingBoxHeight / 2).toDouble(), 32, 32, 32);
+        for (Entity entity : session.getEntityCache().getEntitiesUnsafe().values()) {
+            if (entity instanceof Leashable leashable && leashable.leashHolderBedrockId() == this.geyserId()) {
+                BoundingBox leashedBB = new BoundingBox(entity.position().up(entity.boundingBoxHeight / 2).toDouble(),
+                    entity.boundingBoxWidth, entity.boundingBoxHeight, entity.boundingBoxWidth);
+                if (searchBB.checkIntersection(leashedBB)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

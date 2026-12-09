@@ -25,20 +25,24 @@
 
 package org.geysermc.geyser.entity.type.living.monster.cubemob;
 
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
-import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket;
 import org.geysermc.geyser.entity.properties.type.StringEnumProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
-import org.geysermc.geyser.translator.item.ItemTranslator;
+import org.geysermc.geyser.util.InteractionResult;
+import org.geysermc.geyser.util.InteractiveTag;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -63,14 +67,8 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
 
     @Override
     public void setBody(GeyserItemStack stack) {
-        MobEquipmentPacket handPacket = new MobEquipmentPacket();
-        handPacket.setRuntimeEntityId(geyserId);
-        handPacket.setItem(ItemTranslator.translateToBedrock(session, stack));
-        handPacket.setHotbarSlot(0);
-        handPacket.setInventorySlot(0);
-        handPacket.setContainerId(ContainerId.INVENTORY);
-
-        session.sendUpstreamPacket(handPacket);
+        super.setBody(stack);
+        updateMainHand();
 
         LevelSoundEventPacket levelSoundEventPacket = new LevelSoundEventPacket();
 
@@ -104,6 +102,19 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
         }
     }
 
+    /**
+     * Bedrock sulfur cubes hold the swallowed item in their main hand, which their resource pack renders inside the cube,
+     * and leave the body slot empty.
+     */
+    @Override
+    protected ItemData translateEquipment(GeyserItemStack stack, EquipmentSlot slot) {
+        return switch (slot) {
+            case MAIN_HAND -> super.translateEquipment(getItemInSlot(EquipmentSlot.BODY), slot);
+            case BODY -> ItemData.AIR;
+            default -> super.translateEquipment(stack, slot);
+        };
+    }
+
     @Override
     public void setCubeScale(IntEntityMetadata entityMetadata) {
         // Ignore, sulfur cubes use age and baby tags instead
@@ -133,6 +144,57 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
         this.metadata.put(EntityDataTypes.FUSE_TIME, fuseTickTime);
     }
 
+    @NonNull
+    @Override
+    protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (isBaby()) {
+            return itemInHand.is(session, ItemTag.SULFUR_CUBE_FOOD) && canAgeUp() ? InteractiveTag.FEED : super.testMobInteraction(hand, itemInHand);
+        } else if (isPrimed()) {
+            return InteractiveTag.NONE;
+        } else if (itemInHand.is(Items.SHEARS) && !getItemInSlot(EquipmentSlot.BODY).isEmpty()) {
+            return InteractiveTag.SHEAR;
+        } else if (canSwallow(itemInHand)) {
+            return InteractiveTag.GIVE_SULFUR_CUBE;
+        }
+        return super.testMobInteraction(hand, itemInHand);
+    }
+
+    @NonNull
+    @Override
+    protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (isBaby()) {
+            if (itemInHand.is(session, ItemTag.SULFUR_CUBE_FOOD) && canAgeUp()) {
+                return InteractionResult.SUCCESS;
+            }
+            return super.mobInteract(hand, itemInHand);
+        } else if (isPrimed()) {
+            return InteractionResult.PASS;
+        }
+
+        GeyserItemStack body = getItemInSlot(EquipmentSlot.BODY);
+        if (isAlive() && body.is(session, ItemTag.SULFUR_CUBE_ARCHETYPE_EXPLOSIVE)
+                && (itemInHand.is(Items.FLINT_AND_STEEL) || itemInHand.is(Items.FIRE_CHARGE))) {
+            // Primes it
+            return InteractionResult.SUCCESS;
+        } else if (itemInHand.is(Items.SHEARS) && !body.isEmpty()) {
+            return InteractionResult.SUCCESS;
+        } else if (itemInHand.is(session, ItemTag.SULFUR_CUBE_SWALLOWABLE)) {
+            return canSwallow(itemInHand) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        } else if (itemInHand.is(Items.BUCKET)) {
+            // Picks it up
+            return InteractionResult.SUCCESS;
+        }
+        return super.mobInteract(hand, itemInHand);
+    }
+
+    private boolean isPrimed() {
+        return fuseTickTime >= 0;
+    }
+
+    private boolean canSwallow(GeyserItemStack itemInHand) {
+        return itemInHand.is(session, ItemTag.SULFUR_CUBE_SWALLOWABLE) && !itemInHand.isSameItem(getItemInSlot(EquipmentSlot.BODY));
+    }
+
     static {
         ARCHETYPE_MAPPING.put(ItemTag.SULFUR_CUBE_ARCHETYPE_BOUNCY, "bouncy");
         ARCHETYPE_MAPPING.put(ItemTag.SULFUR_CUBE_ARCHETYPE_REGULAR, "regular");
@@ -149,5 +211,11 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
 
         BEDROCK_ARCHETYPES.add("none");
         BEDROCK_ARCHETYPES.addAll(ARCHETYPE_MAPPING.values());
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        // MojMap SulfurCube#canBeLeashed: only with a body item
+        return !getItemInSlot(EquipmentSlot.BODY).isEmpty();
     }
 }

@@ -44,7 +44,6 @@ import org.geysermc.geyser.entity.vehicle.HorseVehicleComponent;
 import org.geysermc.geyser.entity.vehicle.VehicleComponent;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.inventory.GeyserItemStack;
-import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
@@ -55,6 +54,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.Attribute;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 
 public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
 
@@ -163,24 +164,9 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
 
     @NonNull
     protected final InteractiveTag testHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        boolean isBaby = isBaby();
-        if (!isBaby) {
-            if (getFlag(EntityFlag.TAMED) && session.isSneaking()) {
-                return InteractiveTag.OPENCONTAINER;
-            }
-
-            if (!passengers.isEmpty()) {
-                return super.testMobInteraction(hand, itemInHand);
-            }
-        }
-
-        if (!itemInHand.isEmpty()) {
+        if (canUseHeldItem() && !itemInHand.isEmpty()) {
             if (canEat(itemInHand)) {
                 return InteractiveTag.FEED;
-            }
-
-            if (testSaddle(itemInHand)) {
-                return InteractiveTag.SADDLE;
             }
 
             if (!getFlag(EntityFlag.TAMED)) {
@@ -191,18 +177,8 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
             if (testForChest(itemInHand)) {
                 return InteractiveTag.ATTACHCHEST;
             }
-
-            if (additionalTestForInventoryOpen(itemInHand) || !isBaby && !getFlag(EntityFlag.SADDLED) && itemInHand.is(Items.SADDLE)) {
-                // Will open the inventory to be saddled
-                return InteractiveTag.OPENCONTAINER;
-            }
         }
-
-        if (isBaby) {
-            return super.testMobInteraction(hand, itemInHand);
-        } else {
-            return InteractiveTag.MOUNT;
-        }
+        return testAbstractHorseInteraction(hand, itemInHand);
     }
 
     @NonNull
@@ -211,32 +187,18 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
         return mobHorseInteract(hand, itemInHand);
     }
 
+    /**
+     * MojMap Horse#mobInteract and AbstractChestedHorse#mobInteract
+     */
     @NonNull
     protected final InteractionResult mobHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        boolean isBaby = isBaby();
-        if (!isBaby) {
-            if (getFlag(EntityFlag.TAMED) && session.isSneaking()) {
-                // Will open the inventory
-                return InteractionResult.SUCCESS;
-            }
-
-            if (!passengers.isEmpty()) {
-                return super.mobInteract(hand, itemInHand);
-            }
-        }
-
-        if (!itemInHand.isEmpty()) {
+        if (canUseHeldItem() && !itemInHand.isEmpty()) {
             if (canEat(itemInHand)) {
-                if (isBaby) {
-                    if (!session.isPredictingInteraction()) {
-                        playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
-                    }
+                if (isBaby() && !session.isPredictingInteraction()) {
+                    playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
                 }
+                // Eating only happens on the server
                 return InteractionResult.CONSUME;
-            }
-
-            if (testSaddle(itemInHand)) {
-                return InteractionResult.SUCCESS;
             }
 
             if (!getFlag(EntityFlag.TAMED)) {
@@ -245,77 +207,56 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
             }
 
             if (testForChest(itemInHand)) {
-                // TODO looks like chest is also handled client side
-                return InteractionResult.SUCCESS;
-            }
-
-            // Note: yes, this code triggers for llamas too. lol (as of Java Edition 1.18.1)
-            if (additionalTestForInventoryOpen(itemInHand) || (!isBaby && !getFlag(EntityFlag.SADDLED) && itemInHand.is(Items.SADDLE))) {
-                // Will open the inventory to be saddled
+                // Attaches the chest
                 return InteractionResult.SUCCESS;
             }
         }
-
-        if (isBaby) {
-            return super.mobInteract(hand, itemInHand);
-        } else {
-            // Attempt to mount
-            // TODO client-set flags sitting standing?
-            return InteractionResult.SUCCESS;
-        }
+        return abstractHorseInteract(hand, itemInHand);
     }
 
-    protected boolean testSaddle(@NonNull GeyserItemStack itemInHand) {
-        return isAlive() && !getFlag(EntityFlag.BABY) && getFlag(EntityFlag.TAMED);
+    /**
+     * Whether the held item is checked before the interactions every horse has: not while ridden, not when sneaking
+     * to open a tamed adult's inventory, and not for a baby while holding a golden dandelion in either hand. Zombie and
+     * skeleton horses don't check the golden dandelion, and are the only horses that can't be age locked.
+     */
+    private boolean canUseHeldItem() {
+        boolean isBaby = isBaby();
+        boolean opensInventory = !isBaby && getFlag(EntityFlag.TAMED) && session.isSneaking();
+        return passengers.isEmpty() && !opensInventory && !(isBaby && canBeAgeLocked() && isHoldingGoldenDandelion());
+    }
+
+    /**
+     * MojMap AbstractHorse#mobInteract
+     */
+    protected final InteractionResult abstractHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (!passengers.isEmpty() || isBaby()) {
+            return super.mobInteract(hand, itemInHand);
+        }
+        // Opens the inventory of a tamed horse when sneaking, otherwise equips the held saddle or body armor, or mounts
+        return InteractionResult.SUCCESS;
+    }
+
+    protected final InteractiveTag testAbstractHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (!passengers.isEmpty() || isBaby()) {
+            return super.testMobInteraction(hand, itemInHand);
+        }
+        if (getFlag(EntityFlag.TAMED) && session.isSneaking()) {
+            return InteractiveTag.OPENCONTAINER;
+        }
+
+        Equippable equippable = itemInHand.getComponent(DataComponentTypes.EQUIPPABLE);
+        if (equippable != null && isEquippableInSlot(itemInHand, equippable.slot()) && getItemInSlot(equippable.slot()).isEmpty()) {
+            if (equippable.slot() == EquipmentSlot.SADDLE && equippable.equipOnInteract()) {
+                return InteractiveTag.SADDLE;
+            } else if (equippable.slot() == EquipmentSlot.BODY) {
+                return this instanceof LlamaEntity ? InteractiveTag.EQUIPCARPET : InteractiveTag.EQUIPHORSEARMOR;
+            }
+        }
+        return InteractiveTag.MOUNT;
     }
 
     protected boolean testForChest(@NonNull GeyserItemStack itemInHand) {
         return false;
-    }
-
-    protected boolean additionalTestForInventoryOpen(@NonNull GeyserItemStack itemInHand) {
-        // TODO this doesn't seem right anymore... (as of Java 1.21.9)
-        return itemInHand.asItem().javaKey().value().endsWith("_horse_armor");
-    }
-
-    /* Just a place to stuff common code for the undead variants without having duplicate code */
-
-    protected final InteractiveTag testUndeadHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (!getFlag(EntityFlag.TAMED)) {
-            return InteractiveTag.NONE;
-        } else if (isBaby()) {
-            return testHorseInteraction(hand, itemInHand);
-        } else if (session.isSneaking()) {
-            return InteractiveTag.OPENCONTAINER;
-        } else if (!passengers.isEmpty()) {
-            return testHorseInteraction(hand, itemInHand);
-        } else {
-            if (itemInHand.is(Items.SADDLE)) {
-                return InteractiveTag.OPENCONTAINER;
-            }
-
-            if (testSaddle(itemInHand)) {
-                return InteractiveTag.SADDLE;
-            }
-
-            return InteractiveTag.RIDE_HORSE;
-        }
-    }
-
-    protected final InteractionResult undeadHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (!getFlag(EntityFlag.TAMED)) {
-            return InteractionResult.PASS;
-        } else if (isBaby()) {
-            return mobHorseInteract(hand, itemInHand);
-        } else if (session.isSneaking()) {
-            // Opens inventory
-            return InteractionResult.SUCCESS;
-        } else if (!passengers.isEmpty()) {
-            return mobHorseInteract(hand, itemInHand);
-        } else {
-            // The client tests for saddle but it doesn't matter for us at this point.
-            return InteractionResult.SUCCESS;
-        }
     }
 
     @Override

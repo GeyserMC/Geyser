@@ -77,19 +77,20 @@ public class MobEntity extends LivingEntity implements Leashable {
         if (!isAlive()) {
             // dead lol
             return InteractiveTag.NONE;
-        } else if (leashHolderBedrockId == session.getPlayerEntity().geyserId()) {
-            return InteractiveTag.UNLEASH;
         } else {
+            // Same order as interact: name tag and spawn egg, then leash, then the mob's own interaction
             GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand(hand);
             if (itemStack.is(Items.NAME_TAG)) {
                 InteractionResult result = checkInteractWithNameTag(itemStack);
                 if (result.consumesAction()) {
                     return InteractiveTag.NAME;
                 }
+            } else if (itemStack.asItem() instanceof SpawnEggItem) {
+                return InteractiveTag.NONE;
             }
 
-            InteractiveTag tag = testMobInteraction(hand, itemStack);
-            return tag != InteractiveTag.NONE ? tag : super.testInteraction(hand);
+            InteractiveTag tag = super.testInteraction(hand);
+            return tag != InteractiveTag.NONE ? tag : testMobInteraction(hand, itemStack);
         }
     }
 
@@ -101,17 +102,24 @@ public class MobEntity extends LivingEntity implements Leashable {
         } else {
             GeyserItemStack itemInHand = session.getPlayerInventory().getItemInHand(hand);
             InteractionResult result = checkPriorityInteractions(itemInHand);
-            if (result.consumesAction()) {
-                return result;
-            } else {
-                InteractionResult mobResult = mobInteract(hand, itemInHand);
-                return mobResult.consumesAction() ? mobResult : super.interact(hand);
-            }
+            return result.consumesAction() ? result : super.interact(hand);
         }
     }
 
+    @Override
+    protected final InteractionResult interactBeforeItem(Hand hand) {
+        return mobInteract(hand, session.getPlayerInventory().getItemInHand(hand));
+    }
+
+    /**
+     * MojMap Mob#canShearEquipment
+     */
+    protected boolean canPlayerShearEquipment() {
+        return passengers.isEmpty();
+    }
+
     public boolean canShearEquipment() {
-        if (!passengers.isEmpty()) {
+        if (!canPlayerShearEquipment()) {
             return false;
         }
 

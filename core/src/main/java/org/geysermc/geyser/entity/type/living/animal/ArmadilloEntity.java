@@ -25,15 +25,21 @@
 
 package org.geysermc.geyser.entity.type.living.animal;
 
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.entity.properties.type.EnumProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
+import org.geysermc.geyser.util.InteractionResult;
+import org.geysermc.geyser.util.InteractiveTag;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.ArmadilloState;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 import java.util.concurrent.TimeUnit;
 
@@ -89,6 +95,24 @@ public class ArmadilloEntity extends AnimalEntity {
     @Nullable
     protected Tag<Item> getFoodTag() {
         return ItemTag.ARMADILLO_FOOD;
+    }
+
+    @NonNull
+    @Override
+    protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (itemInHand.is(Items.BRUSH) && !isBaby()) {
+            return InteractiveTag.BRUSH;
+        }
+        return armadilloState != ArmadilloState.IDLE ? InteractiveTag.NONE : super.testMobInteraction(hand, itemInHand);
+    }
+
+    @NonNull
+    @Override
+    protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (itemInHand.is(Items.BRUSH) && !isBaby()) {
+            return InteractionResult.SUCCESS;
+        }
+        return armadilloState != ArmadilloState.IDLE ? InteractionResult.PASS : super.mobInteract(hand, itemInHand);
     }
 
     public enum State {

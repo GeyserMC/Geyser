@@ -37,7 +37,6 @@ import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.enchantment.EnchantmentComponent;
-import org.geysermc.geyser.item.type.DyeItem;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.registry.java.JavaRegistryKey;
@@ -151,52 +150,88 @@ public class WolfEntity extends TameableEntity implements VariantIntHolder {
         return !getFlag(EntityFlag.ANGRY);
     }
 
+    @Override
+    protected boolean canPlayerShearEquipment() {
+        return isOwnedBy();
+    }
+
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (getFlag(EntityFlag.ANGRY)) {
-            return InteractiveTag.NONE;
-        }
-        if (itemInHand.is(Items.BONE) && !getFlag(EntityFlag.TAMED)) {
-            // Bone and untamed - can tame
-            return InteractiveTag.TAME;
-        }
-        if (getFlag(EntityFlag.TAMED) && ownerBedrockId == session.getPlayerEntity().geyserId()) {
-            if (itemInHand.asItem() instanceof DyeItem dyeItem) {
-                // If this fails, as of Java Edition 1.18.1, you cannot toggle sit/stand
-                if (dyeItem.dyeColor() != this.collarColor) {
-                    return InteractiveTag.DYE;
-                } else {
-                    return super.testMobInteraction(hand, itemInHand);
-                }
+        if (!getFlag(EntityFlag.TAMED)) {
+            if (itemInHand.is(Items.BONE) && !getFlag(EntityFlag.ANGRY)) {
+                return InteractiveTag.TAME;
             }
-            if (itemInHand.is(Items.WOLF_ARMOR) && !getItemInSlot(EquipmentSlot.BODY).isEmpty() && !getFlag(EntityFlag.BABY)) {
-                return InteractiveTag.EQUIPWOLFARMOR;
-            }
-            if (itemInHand.is(Items.SHEARS) && !getItemInSlot(EquipmentSlot.BODY).isEmpty()
+            return super.testMobInteraction(hand, itemInHand);
+        }
+        if (canEat(itemInHand) && health < maxHealth) {
+            return InteractiveTag.FEED;
+        }
+
+        boolean owned = isOwnedBy();
+        if (owned && itemInHand.is(session, ItemTag.WOLF_COLLAR_DYES)) {
+            return isNewCollarColor(itemInHand) ? InteractiveTag.DYE : super.testMobInteraction(hand, itemInHand);
+        }
+        if (owned) {
+            GeyserItemStack body = getItemInSlot(EquipmentSlot.BODY);
+            if (itemInHand.is(Items.SHEARS) && !body.isEmpty()
                     && (!isCurseOfBinding || session.getGameMode().equals(GameMode.CREATIVE))) {
                 return InteractiveTag.REMOVEWOLFARMOR;
             }
-            if (getFlag(EntityFlag.SITTING) && itemInHand.is(session, repairableItems) &&
-                    !getItemInSlot(EquipmentSlot.BODY).isEmpty() && getItemInSlot(EquipmentSlot.BODY).isDamaged()) {
+            if (isEquippableInSlot(itemInHand, EquipmentSlot.BODY) && body.isEmpty() && !isBaby()) {
+                return InteractiveTag.EQUIPWOLFARMOR;
+            }
+            if (canRepairArmor(itemInHand)) {
                 return InteractiveTag.REPAIRWOLFARMOR;
             }
-            // Tamed and owned by player - can sit/stand
+        }
+
+        InteractiveTag tag = super.testMobInteraction(hand, itemInHand);
+        if (tag == InteractiveTag.NONE && owned) {
             return getFlag(EntityFlag.SITTING) ? InteractiveTag.STAND : InteractiveTag.SIT;
         }
-        return super.testMobInteraction(hand, itemInHand);
+        return tag;
     }
 
     @NonNull
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (ownerBedrockId == session.getPlayerEntity().geyserId() || getFlag(EntityFlag.TAMED)
-                || itemInHand.is(Items.BONE) && !getFlag(EntityFlag.ANGRY)) {
-            // Sitting toggle or feeding; not angry
-            return InteractionResult.CONSUME;
-        } else {
-            return InteractionResult.PASS;
+        // Taming with a bone only happens on the server
+        if (getFlag(EntityFlag.TAMED)) {
+            if (canEat(itemInHand) && health < maxHealth) {
+                return InteractionResult.SUCCESS;
+            }
+
+            boolean owned = isOwnedBy();
+            if (!owned || !itemInHand.is(session, ItemTag.WOLF_COLLAR_DYES)) {
+                if (owned && isEquippableInSlot(itemInHand, EquipmentSlot.BODY) && getItemInSlot(EquipmentSlot.BODY).isEmpty() && !isBaby()) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (owned && canRepairArmor(itemInHand)) {
+                    return InteractionResult.SUCCESS;
+                }
+
+                InteractionResult result = super.mobInteract(hand, itemInHand);
+                // Toggles sitting
+                return !result.consumesAction() && owned ? InteractionResult.SUCCESS : result;
+            }
+
+            if (isNewCollarColor(itemInHand)) {
+                return InteractionResult.SUCCESS;
+            }
         }
+        return super.mobInteract(hand, itemInHand);
+    }
+
+    private boolean isNewCollarColor(GeyserItemStack itemInHand) {
+        Integer dye = itemInHand.getComponent(DataComponentTypes.DYE);
+        return dye != null && dye != collarColor;
+    }
+
+    private boolean canRepairArmor(GeyserItemStack itemInHand) {
+        GeyserItemStack body = getItemInSlot(EquipmentSlot.BODY);
+        return getFlag(EntityFlag.SITTING) && !body.isEmpty() && body.isDamaged()
+            && repairableItems != null && itemInHand.is(session, repairableItems);
     }
 
     // Ordered by bedrock id

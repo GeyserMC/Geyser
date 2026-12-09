@@ -142,6 +142,7 @@ public class PiglinEntity extends BasePiglinEntity {
     }
 
     private boolean canGiveGoldTo(@NonNull GeyserItemStack itemInHand) {
-        return !getFlag(EntityFlag.BABY) && itemInHand.is(Items.GOLD_INGOT) && !getFlag(EntityFlag.ADMIRING);
+        // The arm pose of a dancing piglin is not admiring, even with a loved item in its offhand
+        return !getFlag(EntityFlag.BABY) && itemInHand.is(Items.GOLD_INGOT) && (!getFlag(EntityFlag.ADMIRING) || getFlag(EntityFlag.DANCING));
     }
 }

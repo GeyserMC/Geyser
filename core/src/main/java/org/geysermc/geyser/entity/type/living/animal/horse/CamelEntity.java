@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.entity.type.living.animal.horse;
 
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -37,15 +38,19 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.vehicle.CamelVehicleComponent;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.vehicle.VehicleComponent;
+import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
+import org.geysermc.geyser.util.InteractionResult;
+import org.geysermc.geyser.util.InteractiveTag;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.Attribute;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.LongEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
     public static final float SITTING_HEIGHT_DIFFERENCE = 1.43F;
@@ -97,6 +102,39 @@ public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
     @Override
     protected @Nullable Tag<Item> getFoodTag() {
         return ItemTag.CAMEL_FOOD;
+    }
+
+    @NonNull
+    @Override
+    protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (session.isSneaking() && !isBaby()) {
+            return InteractiveTag.OPENCONTAINER;
+        } else if (interactWithItem(itemInHand).consumesAction()) {
+            return InteractiveTag.SADDLE;
+        } else if (canEat(itemInHand)) {
+            return InteractiveTag.FEED;
+        } else if (passengers.size() < 2 && !isBaby()) {
+            return InteractiveTag.MOUNT;
+        }
+        return InteractiveTag.NONE;
+    }
+
+    @NonNull
+    @Override
+    protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (session.isSneaking() && !isBaby()) {
+            // Opens the inventory
+            return InteractionResult.SUCCESS;
+        }
+        InteractionResult result = interactWithItem(itemInHand);
+        if (result.consumesAction()) {
+            return result;
+        } else if (canEat(itemInHand)) {
+            return InteractionResult.SUCCESS;
+        } else if (passengers.size() < 2 && !isBaby()) {
+            return InteractionResult.CONSUME;
+        }
+        return isBaby() && isHoldingGoldenDandelion() ? super.mobInteract(hand, itemInHand) : InteractionResult.PASS;
     }
 
     @Override

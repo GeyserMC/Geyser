@@ -43,6 +43,14 @@ import java.util.Optional;
 
 public class VillagerEntity extends AbstractMerchantEntity {
     /**
+     * MojMap EntityTypeTags#CANNOT_BE_AGE_LOCKED
+     */
+    @Override
+    protected boolean canBeAgeLocked() {
+        return false;
+    }
+
+    /**
      * A map of Java profession IDs to Bedrock IDs
      */
     private static final int[] VILLAGER_PROFESSIONS = new int[15];

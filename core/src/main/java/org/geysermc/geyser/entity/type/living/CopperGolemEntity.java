@@ -106,7 +106,7 @@ public class CopperGolemEntity extends GolemEntity {
     }
 
     private boolean canBeSheared() {
-        return isAlive() && getItemInSlot(EquipmentSlot.HELMET).is(session, ItemTag.SHEARABLE_FROM_COPPER_GOLEM);
+        return isAlive() && getItemInSlot(EquipmentSlot.SADDLE).is(session, ItemTag.SHEARABLE_FROM_COPPER_GOLEM);
     }
 
     @Override

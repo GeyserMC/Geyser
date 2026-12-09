@@ -153,18 +153,10 @@ public class HappyGhastEntity extends AnimalEntity implements ClientVehicle {
         if (this.isBaby()) {
             return super.mobInteract(hand, itemInHand);
         } else {
-            if (!itemInHand.isEmpty()) {
-                if (itemInHand.is(session, ItemTag.HARNESSES)) {
-                    if (getItemInSlot(EquipmentSlot.BODY).isEmpty()) {
-                        // Harnesses the ghast
-                        return InteractionResult.SUCCESS;
-                    }
-                } else if (itemInHand.is(Items.SHEARS)) {
-                    if (this.canShearEquipment() && !session.isSneaking()) {
-                        // Shears the harness off of the ghast
-                        return InteractionResult.SUCCESS;
-                    }
-                }
+            // Harnesses the ghast. Shearing the harness off happens before this, in interact
+            InteractionResult result = interactWithItem(itemInHand);
+            if (result.consumesAction()) {
+                return result;
             }
 
             if (!getItemInSlot(EquipmentSlot.BODY).isEmpty() && !session.isSneaking()) {

@@ -44,17 +44,15 @@ import org.geysermc.geyser.item.enchantment.EnchantmentComponent;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
+import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
 import org.geysermc.geyser.util.ItemUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
 
 public abstract class AbstractNautilusEntity extends TameableEntity implements ClientVehicle {
-    private HolderSet repairableItems = null;
     private boolean isCurseOfBinding = false;
     private final NautilusVehicleComponent vehicleComponent;
 
@@ -68,50 +66,72 @@ public abstract class AbstractNautilusEntity extends TameableEntity implements C
 
     @Override
     protected @Nullable Tag<Item> getFoodTag() {
-        return ItemTag.NAUTILUS_FOOD;
+        return !getFlag(EntityFlag.TAMED) && !isBaby() ? ItemTag.NAUTILUS_TAMING_ITEMS : ItemTag.NAUTILUS_FOOD;
     }
 
     @Override
     public void setBody(GeyserItemStack stack) {
         super.setBody(stack);
         isCurseOfBinding = ItemUtils.hasEffect(session.javaRegistries(), stack, EnchantmentComponent.PREVENT_ARMOR_CHANGE);
-        repairableItems = stack.getComponent(DataComponentTypes.REPAIRABLE);
     }
 
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (getFlag(EntityFlag.ANGRY)) {
-            return InteractiveTag.NONE;
+        if (isBaby()) {
+            return super.testMobInteraction(hand, itemInHand);
         }
-
-        if (getFlag(EntityFlag.TAMED)) {
-            if (itemInHand.asItem().javaKey().value().endsWith("_nautilus_armor") && getItemInSlot(EquipmentSlot.BODY).isEmpty() && !getFlag(EntityFlag.BABY)) {
-                return InteractiveTag.EQUIPNAUTILUSARMOR;
+        boolean tamed = getFlag(EntityFlag.TAMED);
+        if (tamed && session.isSneaking()) {
+            return InteractiveTag.OPENCONTAINER;
+        }
+        if (!itemInHand.isEmpty()) {
+            if (!tamed && canEat(itemInHand)) {
+                return InteractiveTag.TAME;
             }
-            if (itemInHand.is(Items.SHEARS) && !getItemInSlot(EquipmentSlot.BODY).isEmpty()
+            if (canEat(itemInHand) && health < maxHealth) {
+                return InteractiveTag.FEED;
+            }
+            if (tamed && itemInHand.is(Items.SHEARS) && !getItemInSlot(EquipmentSlot.BODY).isEmpty()
                     && (!isCurseOfBinding || session.getGameMode().equals(GameMode.CREATIVE))) {
                 return InteractiveTag.REMOVENAUTILUSARMOR;
             }
-            if (itemInHand.is(session, repairableItems) &&
-                    !getItemInSlot(EquipmentSlot.BODY).isEmpty() && getItemInSlot(EquipmentSlot.BODY).isDamaged()) {
-                return InteractiveTag.REPAIRWOLFARMOR;
-            }
-            if (itemInHand.isEmpty()) {
-                return InteractiveTag.RIDE_HORSE; // Does not appear to be a specific interaction for Nautilus; needs ProxyPass verification
-            }
-        } else if (getFlag(EntityFlag.BABY) || getFlag(EntityFlag.TAMED)) {
-            if (itemInHand.is(session, ItemTag.NAUTILUS_FOOD)) {
-                // Can feed either baby nautilus, or tamed nautilus
-                return InteractiveTag.FEED;
-            }
-        } else {
-            if (itemInHand.is(session, ItemTag.NAUTILUS_TAMING_ITEMS)) {
-                // Nautilus taming food and untamed - can tame
-                return InteractiveTag.TAME;
+            if (interactWithItem(itemInHand).consumesAction()) {
+                return isEquippableInSlot(itemInHand, EquipmentSlot.BODY) ? InteractiveTag.EQUIPNAUTILUSARMOR : InteractiveTag.SADDLE;
             }
         }
+        if (tamed && !canEat(itemInHand)) {
+            return InteractiveTag.RIDE_HORSE; // Does not appear to be a specific interaction for Nautilus; needs ProxyPass verification
+        }
         return super.testMobInteraction(hand, itemInHand);
+    }
+
+    @NonNull
+    @Override
+    protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (isBaby()) {
+            return super.mobInteract(hand, itemInHand);
+        }
+        boolean tamed = getFlag(EntityFlag.TAMED);
+        if (tamed && session.isSneaking()) {
+            // Opens the inventory
+            return InteractionResult.SUCCESS;
+        }
+        // Taming only happens on the server
+        if (!itemInHand.isEmpty()) {
+            if (canEat(itemInHand) && health < maxHealth) {
+                return InteractionResult.SUCCESS;
+            }
+            InteractionResult result = interactWithItem(itemInHand);
+            if (result.consumesAction()) {
+                return result;
+            }
+        }
+        if (tamed && !canEat(itemInHand)) {
+            // Rides
+            return InteractionResult.SUCCESS;
+        }
+        return super.mobInteract(hand, itemInHand);
     }
 
     @Override

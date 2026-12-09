@@ -66,8 +66,8 @@ public class AbstractMerchantEntity extends AgeableEntity {
         if (!itemInHand.is(Items.VILLAGER_SPAWN_EGG)
                 && (javaDefinition != VanillaEntities.VILLAGER || !getFlag(EntityFlag.SLEEPING))
                 && (javaDefinition != VanillaEntities.WANDERING_TRADER || !getFlag(EntityFlag.BABY))) {
-            // Trading time
-            return InteractionResult.SUCCESS;
+            // Trading time; wandering traders only open trades on the server
+            return javaDefinition == VanillaEntities.WANDERING_TRADER ? InteractionResult.CONSUME : InteractionResult.SUCCESS;
         } else {
             return super.mobInteract(hand, itemInHand);
         }

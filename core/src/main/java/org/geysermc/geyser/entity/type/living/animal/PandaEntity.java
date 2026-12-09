@@ -108,18 +108,19 @@ public class PandaEntity extends AnimalEntity {
             // Huh!
             return InteractionResult.PASS;
         } else if (getFlag(EntityFlag.LAYING_DOWN)) {
-            // Stop the panda from laying down
-            // TODO laying up is client-side?
+            // Rolls the panda off its back
             return InteractionResult.SUCCESS;
         } else if (canEat(itemInHand)) {
-            if (getFlag(EntityFlag.BABY)) {
+            // Adults only eat or breed on the server
+            if (canAgeUp()) {
                 if (!session.isPredictingInteraction()) {
                     playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
                 }
+                return InteractionResult.SUCCESS;
             }
-            return InteractionResult.SUCCESS;
+            return InteractionResult.PASS;
         }
-        return InteractionResult.PASS;
+        return isBaby() && isHoldingGoldenDandelion() ? super.mobInteract(hand, itemInHand) : InteractionResult.PASS;
     }
 
     @Override

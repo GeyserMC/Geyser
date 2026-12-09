@@ -46,6 +46,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.animal.HappyGhastEntity;
+import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.vehicle.HappyGhastVehicleComponent;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -437,14 +438,24 @@ public class LivingEntity extends Entity implements Tickable {
 
     @Override
     public InteractionResult interact(Hand hand) {
-        GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand(hand);
-        if (itemStack.is(Items.NAME_TAG)) {
-            InteractionResult result = checkInteractWithNameTag(itemStack);
-            if (result.consumesAction()) {
-                return result;
-            }
+        InteractionResult result = super.interact(hand);
+        if (!result.consumesAction()) {
+            result = interactBeforeItem(hand);
         }
+        return result.consumesAction() ? result : interactWithItem(session.getPlayerInventory().getItemInHand(hand));
+    }
 
+    /**
+     * Runs after the leash and shears interactions, and before the held item's own interaction.
+     */
+    protected InteractionResult interactBeforeItem(Hand hand) {
+        return InteractionResult.PASS;
+    }
+
+    /**
+     * Mirrors the held item's own interaction with this entity (MojMap ItemStack#interactLivingEntity).
+     */
+    protected final InteractionResult interactWithItem(GeyserItemStack itemStack) {
         final Equippable equippable = itemStack.getComponent(DataComponentTypes.EQUIPPABLE);
         if (equippable != null && equippable.equipOnInteract() && this.isAlive()) {
             if (isEquippableInSlot(itemStack, equippable.slot()) && getItemInSlot(equippable.slot()).isEmpty()) {
@@ -452,7 +463,10 @@ public class LivingEntity extends Entity implements Tickable {
             }
         }
 
-        return super.interact(hand);
+        if (itemStack.is(Items.NAME_TAG)) {
+            return checkInteractWithNameTag(itemStack);
+        }
+        return InteractionResult.PASS;
     }
 
     @Override
@@ -584,7 +598,8 @@ public class LivingEntity extends Entity implements Tickable {
      */
     // Implementation note for 1.20.5: this code was moved to the NameTag item.
     protected final InteractionResult checkInteractWithNameTag(GeyserItemStack itemStack) {
-        if (itemStack.getComponent(DataComponentTypes.CUSTOM_NAME) != null) {
+        // Players are the only living entity type that can't be saved, which name tags require
+        if (itemStack.getComponent(DataComponentTypes.CUSTOM_NAME) != null && !(this instanceof PlayerEntity)) {
             // The mob shall be named
             return InteractionResult.SUCCESS;
         }

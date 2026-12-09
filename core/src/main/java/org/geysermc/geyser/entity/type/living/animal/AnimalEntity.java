@@ -28,7 +28,6 @@ package org.geysermc.geyser.entity.type.living.animal;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.AgeableEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -71,7 +70,7 @@ public abstract class AnimalEntity extends AgeableEntity {
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (canEat(itemInHand)) {
             // FEED
-            if (getFlag(EntityFlag.BABY)) {
+            if (canAgeUp()) {
                 if (!session.isPredictingInteraction()) {
                     playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
                 }

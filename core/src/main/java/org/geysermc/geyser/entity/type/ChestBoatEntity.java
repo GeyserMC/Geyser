@@ -36,12 +36,26 @@ public class ChestBoatEntity extends BoatEntity {
     }
 
     @Override
+    protected int getMaxPassengers() {
+        return 1;
+    }
+
+    @Override
     protected InteractiveTag testInteraction(Hand hand) {
-        return passengers.isEmpty() && !session.isSneaking() ? super.testInteraction(hand) : InteractiveTag.OPENCONTAINER;
+        InteractiveTag tag = super.testInteraction(hand);
+        if (tag != InteractiveTag.NONE) {
+            return tag;
+        }
+        return passengers.isEmpty() && !isEyeInWater() && !session.isSneaking() ? InteractiveTag.NONE : InteractiveTag.OPENCONTAINER;
     }
 
     @Override
     public InteractionResult interact(Hand hand) {
-        return passengers.isEmpty() && !session.isSneaking() ? super.interact(hand) : InteractionResult.SUCCESS;
+        InteractionResult result = super.interact(hand);
+        if (result != InteractionResult.PASS) {
+            return result;
+        }
+        // Opens the chest, unless the player could board the boat instead (MojMap AbstractChestBoat#interact)
+        return passengers.isEmpty() && !isEyeInWater() && !session.isSneaking() ? InteractionResult.PASS : InteractionResult.SUCCESS;
     }
 }

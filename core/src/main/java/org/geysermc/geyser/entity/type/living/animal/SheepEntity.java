@@ -38,8 +38,10 @@ import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
+import org.geysermc.geyser.util.SoundUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.data.game.level.sound.BuiltinSound;
 
 public class SheepEntity extends AnimalEntity {
     private int color;
@@ -90,7 +92,10 @@ public class SheepEntity extends AnimalEntity {
                 return superResult;
             } else {
                 if (canDye(itemInHand)) {
-                    // Dyeing the sheep
+                    // Dyeing the sheep; the Java client plays the sound itself
+                    if (!session.isPredictingInteraction()) {
+                        SoundUtils.playSound(session, BuiltinSound.ITEM_DYE_USE, this, 1.0f, 1.0f);
+                    }
                     return InteractionResult.SUCCESS;
                 }
                 return InteractionResult.PASS;

@@ -25,27 +25,39 @@
 
 package org.geysermc.geyser.entity.type.living.animal.horse;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
-import org.geysermc.geyser.inventory.GeyserItemStack;
-import org.geysermc.geyser.util.InteractionResult;
-import org.geysermc.geyser.util.InteractiveTag;
-import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.geyser.entity.type.living.MobEntity;
+import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.session.cache.tags.ItemTag;
+import org.geysermc.geyser.session.cache.tags.Tag;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 
 public class ZombieHorseEntity extends AbstractHorseEntity {
     public ZombieHorseEntity(EntitySpawnContext context) {
         super(context);
     }
 
-    @NonNull
     @Override
-    protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        return testUndeadHorseInteraction(hand, itemInHand);
+    protected @Nullable Tag<Item> getFoodTag() {
+        return ItemTag.ZOMBIE_HORSE_FOOD;
     }
 
-    @NonNull
     @Override
-    protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        return undeadHorseInteract(hand, itemInHand);
+    protected boolean canBeAgeLocked() {
+        return false;
+    }
+
+    @Override
+    protected boolean canUseSlot(EquipmentSlot slot) {
+        // MojMap ZombieHorse#canUseSlot: also untamed and baby zombie horses
+        return true;
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        // MojMap ZombieHorse#canBeLeashed: tamed, or not ridden by a mob
+        return getFlag(EntityFlag.TAMED) || passengers.isEmpty() || !(passengers.getFirst() instanceof MobEntity);
     }
 }

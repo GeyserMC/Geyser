@@ -43,19 +43,7 @@ public class ChestedHorseEntity extends AbstractHorseEntity {
     }
 
     @Override
-    protected boolean testSaddle(@NonNull GeyserItemStack itemInHand) {
-        // Not checked here
-        return false;
-    }
-
-    @Override
     protected boolean testForChest(@NonNull GeyserItemStack itemInHand) {
         return itemInHand.is(Items.CHEST) && !getFlag(EntityFlag.CHESTED);
-    }
-
-    @Override
-    protected boolean additionalTestForInventoryOpen(@NonNull GeyserItemStack itemInHand) {
-        // Armor won't work on these
-        return false;
     }
 }

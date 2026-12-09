@@ -26,10 +26,12 @@
 package org.geysermc.geyser.entity.type.living.animal.horse;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class SkeletonHorseEntity extends AbstractHorseEntity {
@@ -37,15 +39,28 @@ public class SkeletonHorseEntity extends AbstractHorseEntity {
         super(context);
     }
 
+    @Override
+    protected boolean canBeAgeLocked() {
+        return false;
+    }
+
+    @Override
+    protected boolean canUseSlot(EquipmentSlot slot) {
+        // MojMap SkeletonHorse#canUseSlot: also untamed and baby skeleton horses
+        return true;
+    }
+
+    // Skeleton horses only interact when tamed, and don't check the held item first (MojMap SkeletonHorse#mobInteract)
+
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        return testUndeadHorseInteraction(hand, itemInHand);
+        return getFlag(EntityFlag.TAMED) ? testAbstractHorseInteraction(hand, itemInHand) : InteractiveTag.NONE;
     }
 
     @NonNull
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        return undeadHorseInteract(hand, itemInHand);
+        return getFlag(EntityFlag.TAMED) ? abstractHorseInteract(hand, itemInHand) : InteractionResult.PASS;
     }
 }

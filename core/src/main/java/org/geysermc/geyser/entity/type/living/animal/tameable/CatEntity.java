@@ -43,6 +43,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.Boolea
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 
 public class CatEntity extends TameableEntity implements VariantIntHolder {
 
@@ -114,25 +115,35 @@ public class CatEntity extends TameableEntity implements VariantIntHolder {
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        boolean tamed = getFlag(EntityFlag.TAMED);
-        if (tamed && ownerBedrockId == session.getPlayerEntity().geyserId()) {
+        if (getFlag(EntityFlag.TAMED) && isOwnedBy()) {
             // Toggle sitting
             return getFlag(EntityFlag.SITTING) ? InteractiveTag.STAND : InteractiveTag.SIT;
-        } else {
-            return !canEat(itemInHand) || health >= maxHealth && tamed ? InteractiveTag.NONE : InteractiveTag.FEED;
         }
+        return super.testMobInteraction(hand, itemInHand);
     }
 
     @NonNull
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        boolean tamed = getFlag(EntityFlag.TAMED);
-        if (tamed && ownerBedrockId == session.getPlayerEntity().geyserId()) {
+        if (getFlag(EntityFlag.TAMED)) {
+            if (isOwnedBy()) {
+                if (itemInHand.is(session, ItemTag.CAT_COLLAR_DYES)) {
+                    Integer dye = itemInHand.getComponent(DataComponentTypes.DYE);
+                    if (dye != null && dye != collarColor) {
+                        return InteractionResult.SUCCESS;
+                    }
+                } else if (canEat(itemInHand) && health < maxHealth) {
+                    return InteractionResult.SUCCESS;
+                }
+                InteractionResult result = super.mobInteract(hand, itemInHand);
+                // Toggles sitting
+                return result.consumesAction() ? result : InteractionResult.SUCCESS;
+            }
+        } else if (canEat(itemInHand)) {
+            // Taming
             return InteractionResult.SUCCESS;
-        } else {
-            // Attempt to feed
-            return !canEat(itemInHand) || health >= maxHealth && tamed ? InteractionResult.PASS : InteractionResult.SUCCESS;
         }
+        return super.mobInteract(hand, itemInHand);
     }
 
     // Ordered by bedrock id

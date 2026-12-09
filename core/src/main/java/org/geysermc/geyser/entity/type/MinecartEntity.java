@@ -319,8 +319,10 @@ public class MinecartEntity extends Entity implements Tickable {
     protected InteractiveTag testInteraction(Hand hand) {
         if (javaDefinition == VanillaEntities.CHEST_MINECART || javaDefinition == VanillaEntities.HOPPER_MINECART) {
             return InteractiveTag.OPENCONTAINER;
+        } else if (javaDefinition != VanillaEntities.MINECART) {
+            return super.testInteraction(hand);
         } else {
-            if (session.isSneaking() || javaDefinition == VanillaEntities.TNT_MINECART) {
+            if (session.isSneaking()) {
                 return InteractiveTag.NONE;
             } else if (!passengers.isEmpty()) {
                 // Can't enter if someone is inside
@@ -337,6 +339,8 @@ public class MinecartEntity extends Entity implements Tickable {
         if (javaDefinition == VanillaEntities.CHEST_MINECART || javaDefinition == VanillaEntities.HOPPER_MINECART) {
             // Opening the UI of this minecart
             return InteractionResult.SUCCESS;
+        } else if (javaDefinition != VanillaEntities.MINECART) {
+            return super.interact(hand);
         } else {
             if (session.isSneaking()) {
                 return InteractionResult.PASS;

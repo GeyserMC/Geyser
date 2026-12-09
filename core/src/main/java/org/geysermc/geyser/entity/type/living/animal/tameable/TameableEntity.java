@@ -81,6 +81,10 @@ public abstract class TameableEntity extends AnimalEntity {
         metadata.put(EntityDataTypes.OWNER_EID, ownerBedrockId);
     }
 
+    protected final boolean isOwnedBy() {
+        return ownerBedrockId == session.getPlayerEntity().geyserId();
+    }
+
     @Override
     public boolean canBeLeashed() {
         return true;
