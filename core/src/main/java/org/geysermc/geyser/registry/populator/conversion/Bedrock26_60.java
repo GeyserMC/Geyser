@@ -71,6 +71,7 @@ final class Bedrock26_60 extends ConversionHelper {
 
         addBlock(Blocks.CHISELED_SOULSHALE, Blocks.WARPED_PLANKS);
 
+        addItem(Items.ICE_BALL, Items.SNOWBALL);
         addItem(Items.MUSIC_DISC_FLURRY, Items.MUSIC_DISC_WAIT);
 
         // New block states in Bedrock
