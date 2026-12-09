@@ -25,7 +25,9 @@
 
 package org.geysermc.geyser.translator.protocol.bedrock;
 
+import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -45,6 +47,15 @@ public class BedrockAnimateTranslator extends PacketTranslator<AnimatePacket> {
         }
 
         if (packet.getAction() == AnimatePacket.Action.SWING_ARM) {
+            // 26.70+ clients say which hand swung and why. Java only hears about left-click swings (attacking, mining
+            // and missing); it swings for item use and interactions itself. Swings sent to this client by Geyser are
+            // echoed back without a source.
+            if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                AnimatePacket.SwingSource source = packet.getSwingSource();
+                if (packet.getHand() == HandSlot.OFFHAND || (source != AnimatePacket.SwingSource.ATTACK && source != AnimatePacket.SwingSource.MINE)) {
+                    return;
+                }
+            }
 
             // If this is the case, we just hit the air. Poor air.
             // Touch devices send PlayerAuthInputPackets with MISSED_SWING, and then the animate packet.

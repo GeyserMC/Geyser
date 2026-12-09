@@ -61,7 +61,8 @@ public class JavaSwingAnimationTranslator extends PacketTranslator<ClientboundSw
                 AnimatePacket animatePacket = new AnimatePacket();
                 animatePacket.setRuntimeEntityId(entity.geyserId());
                 animatePacket.setAction(AnimatePacket.Action.SWING_ARM);
-                if (entity.getEntityId() == session.getPlayerEntity().getEntityId()) {
+                // 26.70+ clients don't echo this swing as an attack, so it can't be mistaken for one
+                if (entity.getEntityId() == session.getPlayerEntity().getEntityId() && !GameProtocol.is26_70orHigher(session.protocolVersion())) {
                     session.activateArmAnimationTicking();
                 }
                 session.sendUpstreamPacket(animatePacket);
@@ -69,7 +70,8 @@ public class JavaSwingAnimationTranslator extends PacketTranslator<ClientboundSw
             case OFF_HAND -> {
                 // In 26.70+, we get the animation for free! No pesky integrated pack required
                 if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
-                    // TODO figure this out, doesn't support setting hand
+                    // Bedrock clients only take the hand of an animate packet for players. Other mobs can only swing
+                    // their main hand, through the attack event, which is the closest match.
                     if (entity instanceof LivingEntity livingEntity && livingEntity.useArmSwingAttack()) {
                         EntityEventPacket entityEventPacket = new EntityEventPacket();
                         entityEventPacket.setRuntimeEntityId(entity.geyserId());
@@ -82,9 +84,6 @@ public class JavaSwingAnimationTranslator extends PacketTranslator<ClientboundSw
                     animatePacket.setRuntimeEntityId(entity.geyserId());
                     animatePacket.setAction(AnimatePacket.Action.SWING_ARM);
                     animatePacket.setHand(HandSlot.OFFHAND);
-                    if (entity.getEntityId() == session.getPlayerEntity().getEntityId()) {
-                        session.activateArmAnimationTicking();
-                    }
                     session.sendUpstreamPacket(animatePacket);
                     return;
                 }

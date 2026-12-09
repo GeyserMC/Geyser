@@ -175,11 +175,11 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
         if (isAlive() && body.is(session, ItemTag.SULFUR_CUBE_ARCHETYPE_EXPLOSIVE)
                 && (itemInHand.is(Items.FLINT_AND_STEEL) || itemInHand.is(Items.FIRE_CHARGE))) {
             // Primes it
-            return InteractionResult.SUCCESS;
+            return InteractionResult.CONSUME;
         } else if (itemInHand.is(Items.SHEARS) && !body.isEmpty()) {
             return InteractionResult.SUCCESS;
         } else if (itemInHand.is(session, ItemTag.SULFUR_CUBE_SWALLOWABLE)) {
-            return canSwallow(itemInHand) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+            return canSwallow(itemInHand) ? InteractionResult.CONSUME : InteractionResult.PASS;
         } else if (itemInHand.is(Items.BUCKET)) {
             // Picks it up
             return InteractionResult.SUCCESS;

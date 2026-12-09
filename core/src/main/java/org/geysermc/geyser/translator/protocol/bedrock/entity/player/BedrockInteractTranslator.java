@@ -34,14 +34,12 @@ import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.living.animal.horse.AbstractHorseEntity;
 import org.geysermc.geyser.entity.type.living.animal.nautilus.AbstractNautilusEntity;
-import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.InventoryUtils;
-import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerState;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundAttackPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket;
@@ -61,35 +59,20 @@ public class BedrockInteractTranslator extends PacketTranslator<InteractPacket> 
         } else {
             entity = session.getEntityCache().getEntityByGeyserId(packet.getRuntimeEntityId());
         }
-        if (entity == null)
+        // A mouseover of runtime ID 0 means the player stopped looking at an entity
+        if (entity == null && packet.getAction() != InteractPacket.Action.MOUSEOVER) {
             return;
+        }
 
         switch (packet.getAction()) {
             case INTERACT:
-                if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
-                    // We need to know if an item can or cannot be used
-                    Hand[] handsUsed;
-                    GeyserItemStack mainStack = session.getPlayerInventory().getItemInHand();
-                    if (!session.getWorldCache().hasCooldown(mainStack) && entity.interact(Hand.MAIN_HAND).consumesAction()) {
-                        handsUsed = new Hand[]{Hand.MAIN_HAND};
-                    } else {
-                        // A java client sends both if it fails or the offhand succeeded, so we don't need to check
-                        handsUsed = new Hand[]{Hand.MAIN_HAND, Hand.OFF_HAND};
-                    }
-
-                    for (Hand hand : handsUsed) {
-                        ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
-                            hand, Vector3d.ZERO, session.isSneaking());
-                        session.sendDownstreamGamePacket(interactPacket);
-                    }
-                } else {
-                    if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
-                        break;
-                    }
-                    ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
-                        Vector3d.ZERO, session.isSneaking());
-                    session.sendDownstreamGamePacket(interactPacket);
+                // Not sent by 26.70+ clients; they interact through ITEM_USE_ON_ENTITY inventory transactions
+                if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {
+                    break;
                 }
+                ServerboundInteractPacket interactPacket = new ServerboundInteractPacket(entity.getEntityId(),
+                    Vector3d.ZERO, session.isSneaking());
+                session.sendDownstreamGamePacket(interactPacket);
                 break;
             case DAMAGE:
                 ServerboundAttackPacket attackPacket = new ServerboundAttackPacket(entity.getEntityId());

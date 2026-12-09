@@ -130,7 +130,7 @@ public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
         if (result.consumesAction()) {
             return result;
         } else if (canEat(itemInHand)) {
-            return InteractionResult.SUCCESS;
+            return InteractionResult.CONSUME;
         } else if (passengers.size() < 2 && !isBaby()) {
             return InteractionResult.CONSUME;
         }

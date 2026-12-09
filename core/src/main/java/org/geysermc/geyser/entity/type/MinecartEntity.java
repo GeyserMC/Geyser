@@ -349,7 +349,7 @@ public class MinecartEntity extends Entity implements Tickable {
                 return InteractionResult.PASS;
             } else {
                 // Attempt to enter
-                return InteractionResult.SUCCESS;
+                return InteractionResult.CONSUME;
             }
         }
     }
