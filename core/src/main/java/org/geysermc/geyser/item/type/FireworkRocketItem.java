@@ -34,6 +34,7 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
 import org.geysermc.geyser.item.TooltipOptions;
+import org.geysermc.geyser.item.hashing.data.FireworkExplosionShape;
 import org.geysermc.geyser.level.FireworkColor;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -181,22 +182,39 @@ public class FireworkRocketItem extends Item implements BedrockRequiresTagItem {
     }
 
     /**
-     * The only thing that the Bedrock creative inventory has - as of 1.20.80 - is color.
+     * The Bedrock creative inventory only exposes colors (as of 1.20.80), but items that came from
+     * Java - or that were crafted on Bedrock - carry the full explosion data, so translate all of it.
      */
     static Fireworks.FireworkExplosion translateExplosionToJava(NbtMap explosion) {
         byte[] javaColors = explosion.getByteArray("FireworkColor", null);
-        if (javaColors != null) {
-            int[] colors = new int[javaColors.length];
-
-            int i = 0;
-            for (byte color : javaColors) {
-                colors[i++] = FireworkColor.fromBedrockId(color);
-            }
-
-            return new Fireworks.FireworkExplosion(0, colors, IntArrays.EMPTY_ARRAY, false, false);
-        } else {
+        if (javaColors == null) {
             return null;
         }
+
+        int[] colors = new int[javaColors.length];
+        int i = 0;
+        for (byte color : javaColors) {
+            colors[i++] = FireworkColor.fromBedrockId(color);
+        }
+
+        byte[] javaFadeColors = explosion.getByteArray("FireworkFade", null);
+        int[] fadeColors = IntArrays.EMPTY_ARRAY;
+        if (javaFadeColors != null) {
+            fadeColors = new int[javaFadeColors.length];
+            i = 0;
+            for (byte color : javaFadeColors) {
+                fadeColors[i++] = FireworkColor.fromBedrockId(color);
+            }
+        }
+
+        int shapeId = explosion.getByte("FireworkType", (byte) 0);
+        if (shapeId < 0 || shapeId >= FireworkExplosionShape.values().length) {
+            // A malformed tag must not put an unknown shape into the Java item.
+            shapeId = 0;
+        }
+
+        return new Fireworks.FireworkExplosion(shapeId, colors, fadeColors,
+            explosion.getBoolean("FireworkTrail", false), explosion.getBoolean("FireworkFlicker", false));
     }
 
     public static String withTranslation(String... strings) {
