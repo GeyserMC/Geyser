@@ -56,7 +56,7 @@ public class JavaSetPlayerInventoryTranslator extends PacketTranslator<Clientbou
      *
      * @return the menu slot, or -1 if the index has no slot in the player inventory menu
      */
-    static int toMenuSlot(int inventorySlot) {
+    public static int toMenuSlot(int inventorySlot) {
         if (inventorySlot >= 0 && inventorySlot <= 8) {
             return inventorySlot + 36; // hotbar
         }

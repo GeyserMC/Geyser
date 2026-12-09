@@ -164,6 +164,7 @@ public final  class GeyserGameTests {
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.ENDER_DRAGON_PARTS);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.REQUIRED_COMPONENTS_FOR_HASHING);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.MINECRAFT_VERSION);
+        registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.PLAYER_INVENTORY_SLOTS);
         registerResolvableComponentLoadingTests(testEnvironments, platform, entries);
 
         registerPacketTranslatorTests(testEnvironments, entries, ConfigurationProtocols.CLIENTBOUND_TEMPLATE);
