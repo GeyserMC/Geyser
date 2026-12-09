@@ -564,6 +564,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private Entity mouseoverEntity;
 
     /**
+     * True while Geyser predicts the result of an entity interaction, during which interactions must not have side effects.
+     */
+    @Setter
+    private boolean predictingInteraction;
+
+    /**
      * Stores all Java recipes by ID, and matches them to all possible Bedrock recipe identifiers.
      */
     private final Int2ObjectMap<List<String>> javaToBedrockRecipeIds = new Int2ObjectOpenHashMap<>();
@@ -1665,6 +1671,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         boolean currentlySpectator = this.gameMode == GameMode.SPECTATOR;
         this.gameMode = newGamemode;
         this.cameraData.handleGameModeChange(currentlySpectator, newGamemode);
+        if (mouseoverEntity != null) {
+            mouseoverEntity.updateInteractiveTag();
+        }
+    }
+
+    /**
+     * Updates what the player can do with the entity they look at, if that is the given entity.
+     */
+    public void updateInteractiveTag(Entity entity) {
+        if (mouseoverEntity != null && mouseoverEntity == entity) {
+            mouseoverEntity.updateInteractiveTag();
+        }
     }
 
     public void setClientData(BedrockClientData data) {

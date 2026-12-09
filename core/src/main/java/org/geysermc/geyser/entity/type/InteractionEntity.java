@@ -97,7 +97,9 @@ public class InteractionEntity extends Entity {
             AnimatePacket animatePacket = new AnimatePacket();
             animatePacket.setRuntimeEntityId(session.getPlayerEntity().geyserId());
             animatePacket.setAction(AnimatePacket.Action.SWING_ARM);
-            session.sendUpstreamPacket(animatePacket);
+            if (!session.isPredictingInteraction()) {
+                session.sendUpstreamPacket(animatePacket);
+            }
             return InteractionResult.SUCCESS;
         }
 

@@ -64,6 +64,7 @@ import org.geysermc.geyser.entity.EntityDataBehaviorRegistry;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.physics.BoundingBox;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.text.MessageTranslator;
@@ -77,6 +78,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 
@@ -91,6 +93,11 @@ import java.util.function.Consumer;
 @Getter
 @Setter
 public class Entity implements GeyserEntity {
+    /**
+     * Data 141 when the player has no entity interaction to predict.
+     */
+    private static final byte NO_INTERACTION_HAND = 2;
+
     private static final boolean PRINT_ENTITY_SPAWN_DEBUG = Boolean.parseBoolean(System.getProperty("Geyser.PrintEntitySpawnDebug", "false"));
 
     protected final GeyserSession session;
@@ -864,7 +871,40 @@ public class Entity implements GeyserEntity {
             }
         }
         session.getPlayerEntity().getMetadata().put(EntityDataTypes.INTERACT_TEXT, tag.getValue());
+        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+            // 26.70+ clients predict an entity click to succeed only for this hand, and try the offhand only if the main
+            // hand did not succeed
+            Hand hand = predictInteractionHand();
+            session.getPlayerEntity().getMetadata().put(EntityDataTypes.UNKNOWN_141,
+                hand == null ? NO_INTERACTION_HAND : hand == Hand.MAIN_HAND ? (byte) 0 : (byte) 1);
+        }
         session.getPlayerEntity().updateBedrockMetadata();
+    }
+
+    /**
+     * @return the hand whose interaction a Java client would predict to succeed, trying the main hand first, or null if
+     * neither would
+     */
+    private @Nullable Hand predictInteractionHand() {
+        if (session.getGameMode() == GameMode.SPECTATOR) {
+            return null;
+        }
+
+        session.setPredictingInteraction(true);
+        try {
+            for (Hand hand : EntityUtils.HANDS) {
+                InteractionResult result = interactAt(hand);
+                if (!result.consumesAction()) {
+                    result = interact(hand);
+                }
+                if (result.consumesAction()) {
+                    return hand;
+                }
+            }
+            return null;
+        } finally {
+            session.setPredictingInteraction(false);
+        }
     }
 
     /**

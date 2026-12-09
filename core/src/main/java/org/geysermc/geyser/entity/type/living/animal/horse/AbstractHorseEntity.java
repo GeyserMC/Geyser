@@ -228,7 +228,9 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
         if (!itemInHand.isEmpty()) {
             if (canEat(itemInHand)) {
                 if (isBaby) {
-                    playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+                    if (!session.isPredictingInteraction()) {
+                        playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+                    }
                 }
                 return InteractionResult.CONSUME;
             }

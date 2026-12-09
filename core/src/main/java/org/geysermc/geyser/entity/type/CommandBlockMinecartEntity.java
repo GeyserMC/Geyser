@@ -77,7 +77,9 @@ public class CommandBlockMinecartEntity extends DefaultBlockMinecartEntity {
             openPacket.setId((byte) 1);
             openPacket.setType(ContainerType.COMMAND_BLOCK);
             openPacket.setUniqueEntityId(geyserId);
-            session.sendUpstreamPacket(openPacket);
+            if (!session.isPredictingInteraction()) {
+                session.sendUpstreamPacket(openPacket);
+            }
 
             return InteractionResult.SUCCESS;
         } else {

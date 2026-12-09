@@ -112,5 +112,6 @@ public class JavaSetEquipmentTranslator extends PacketTranslator<ClientboundSetE
         if (offHandUpdated) {
             livingEntity.updateOffHand();
         }
+        session.updateInteractiveTag(entity);
     }
 }

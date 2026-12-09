@@ -65,7 +65,9 @@ public class CowEntity extends TemperatureVariantAnimal {
             return super.mobInteract(hand, itemInHand);
         }
 
-        session.playSoundEvent(SoundEvent.MILK, bedrockPosition());
+        if (!session.isPredictingInteraction()) {
+            session.playSoundEvent(SoundEvent.MILK, bedrockPosition());
+        }
         return InteractionResult.SUCCESS;
     }
 

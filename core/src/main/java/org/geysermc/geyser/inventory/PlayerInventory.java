@@ -31,6 +31,7 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
@@ -132,6 +133,12 @@ public class PlayerInventory extends Inventory {
         }
 
         super.setItem(slot, newItem, session);
+
+        // What the player can do with the entity they look at depends on the items in their hands
+        Entity mouseoverEntity = session.getMouseoverEntity();
+        if (mouseoverEntity != null && (slot == getOffsetForHotbar(heldItemSlot) || slot == OFFHAND_SLOT)) {
+            mouseoverEntity.updateInteractiveTag();
+        }
     }
 
     public GeyserItemStack getOffhand() {

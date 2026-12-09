@@ -72,7 +72,9 @@ public abstract class AnimalEntity extends AgeableEntity {
         if (canEat(itemInHand)) {
             // FEED
             if (getFlag(EntityFlag.BABY)) {
-                playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+                if (!session.isPredictingInteraction()) {
+                    playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+                }
                 return InteractionResult.SUCCESS;
             } else {
                 return InteractionResult.CONSUME;

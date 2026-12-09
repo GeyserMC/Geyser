@@ -74,7 +74,9 @@ public class CreeperEntity extends MonsterEntity {
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (itemInHand.is(session, ItemTag.CREEPER_IGNITERS)) {
             // Ignite creeper - as of 1.19.3
-            session.playSoundEvent(SoundEvent.IGNITE, bedrockPosition());
+            if (!session.isPredictingInteraction()) {
+                session.playSoundEvent(SoundEvent.IGNITE, bedrockPosition());
+            }
             return InteractionResult.SUCCESS;
         } else {
             return super.mobInteract(hand, itemInHand);

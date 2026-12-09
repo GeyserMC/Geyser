@@ -113,7 +113,9 @@ public class PandaEntity extends AnimalEntity {
             return InteractionResult.SUCCESS;
         } else if (canEat(itemInHand)) {
             if (getFlag(EntityFlag.BABY)) {
-                playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+                if (!session.isPredictingInteraction()) {
+                    playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+                }
             }
             return InteractionResult.SUCCESS;
         }

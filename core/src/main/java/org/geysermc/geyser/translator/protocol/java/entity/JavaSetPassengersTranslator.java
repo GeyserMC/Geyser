@@ -159,5 +159,6 @@ public class JavaSetPassengersTranslator extends PacketTranslator<ClientboundSet
                 entity.updateBedrockMetadata();
             }
         }
+        session.updateInteractiveTag(entity);
     }
 }
