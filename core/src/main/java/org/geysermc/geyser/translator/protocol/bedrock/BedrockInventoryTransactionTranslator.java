@@ -374,11 +374,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 }
                             }
 
-                            // TODO Fix with bedrock offhand
                             // Fix https://github.com/GeyserMC/Geyser/issues/5295
                             // This is not an issue on 1.21.8, as there the Java server matches the client prediction
                             // However, plugins might change that, so, let's always stop Bedrock shenanigans
                             if (blockState.block() instanceof FlowerPotBlock flowerPotBlock && flowerPotBlock.flower() != Blocks.AIR) {
+                                // Java stacks the flower onto the selected slot or the offhand before the rest
+                                session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(session.getPlayerInventory().getHeldItemSlot()));
+                                session.getPlayerInventoryHolder().updateSlot(PlayerInventory.OFFHAND_SLOT);
                                 Item mightStackHere = flowerPotBlock.flower().asItem();
                                 for (int i = 0; i < 36; i++) {
                                     int slot = i;
@@ -453,12 +455,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 break;
                             } else if (packet.getItemInHand().getDefinition() == session.getItemMappings().getStoredItems().writtenBook().getBedrockDefinition()) {
                                 session.setCurrentBook(packet.getItemInHand());
-                            } else if (session.getPlayerInventory().getItemInHand().is(Items.GOAT_HORN)) {
+                            } else if (usedItem.is(Items.GOAT_HORN)) {
                                 // Temporary workaround while we don't have full item/block use tracking.
-                                if (!session.getWorldCache().hasCooldown(session.getPlayerInventory().getItemInHand())) {
-                                    Holder<Instrument> component = session.getPlayerInventory()
-                                        .getItemInHand()
-                                        .getComponent(DataComponentTypes.INSTRUMENT);
+                                if (!session.getWorldCache().hasCooldown(usedItem)) {
+                                    Holder<Instrument> component = usedItem.getComponent(DataComponentTypes.INSTRUMENT);
                                     if (component != null) {
                                         GeyserInstrument instrument = GeyserInstrument.fromComponent(session.javaRegistries(), component);
                                         if (instrument.bedrockInstrument() != null) {
@@ -479,9 +479,15 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             }
                         }
 
-                        session.useItem(packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND);
+                        Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
+                        boolean used = session.useItem(hand);
+                        if (used && usedItem.is(Items.GOAT_HORN)) {
+                            // Java holds a goat horn's use until the button is released; Bedrock uses it instantly and
+                            // sends no release, which would block every other use for the instrument's duration
+                            session.releaseItem();
+                        }
 
-                        session.getBundleCache().awaitRelease();
+                        session.getBundleCache().awaitRelease(hand);
 
                         List<LegacySetItemSlotData> legacySlots = packet.getLegacySlots();
                         if (packet.getActions().size() == 1 && !legacySlots.isEmpty()) {
@@ -520,13 +526,19 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             case ITEM_RELEASE:
                 if (packet.getActionType() == 0) {
                     session.getPlayerEntity().setFlag(EntityFlag.USING_ITEM, false);
+                    if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                        // The client stopped blocking too; Java's update of the flags arrives later, and would make
+                        // useItem ignore a use until then
+                        session.getPlayerEntity().setFlag(EntityFlag.BLOCKING, false);
+                        session.getPlayerEntity().setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+                    }
                     session.releaseItem();
                     session.getBundleCache().markRelease();
                 }
                 break;
             case ITEM_USE_ON_ENTITY:
                 // The player can only stab in this case, not attack!
-                if (session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
+                if (packet.getActionType() == 1 && session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
                     return;
                 }
 

@@ -51,7 +51,7 @@ public class JavaOpenBookTranslator extends PacketTranslator<ClientboundOpenBook
 
     @Override
     public void translate(GeyserSession session, ClientboundOpenBookPacket packet) {
-        GeyserItemStack stack = session.getPlayerInventory().getItemInHand();
+        GeyserItemStack stack = session.getPlayerInventory().getItemInHand(packet.getHand());
 
         // Don't spawn a fake lectern for books already opened "normally" by the client.
         if (stack.getItemData(session).equals(session.getCurrentBook())) {

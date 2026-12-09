@@ -1629,7 +1629,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public void stopSneaking(boolean updateMetaData) {
-        disableBlocking();
+        // 26.70+ clients block with the shield itself, which sneaking does not affect
+        if (!GameProtocol.is26_70orHigher(protocolVersion())) {
+            disableBlocking();
+        }
         setSneaking(false, updateMetaData);
     }
 
@@ -1740,18 +1743,19 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     /**
      * Same as useItem, with the player's own rotation.
      */
-    public void useItem(Hand hand) {
-        useItem(hand, null);
+    public boolean useItem(Hand hand) {
+        return useItem(hand, null);
     }
 
     /**
      * Convenience method to reduce amount of duplicate code. Sends ServerboundUseItemPacket.
      *
      * @param rotation the rotation to use the item with as (pitch, yaw), or null for the player's own
+     * @return whether the packet was sent
      */
-    public void useItem(Hand hand, @Nullable Vector2f rotation) {
+    public boolean useItem(Hand hand, @Nullable Vector2f rotation) {
         if (playerEntity.getFlag(EntityFlag.USING_ITEM)) {
-            return;
+            return false;
         }
 
         // When the player is using something else, they stop using the shield.
@@ -1761,7 +1765,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 disableBlocking();
             }
         } else if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
-            return;
+            return false;
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
@@ -1771,6 +1775,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         sendDownstreamGamePacket(new ServerboundUseItemPacket(hand, worldCache.nextPredictionSequence(), yaw, pitch));
+        return true;
     }
 
     public void releaseItem() {

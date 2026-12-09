@@ -40,6 +40,7 @@ import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.util.InventoryUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 
@@ -230,8 +231,8 @@ public final class BundleCache {
     * This workaround releases items on behalf of the client if it does not send a packet, while respecting
     * if Bedrock sends its own. */
 
-    public void awaitRelease() {
-        if (session.getPlayerInventory().getItemInHand().is(session, ItemTag.BUNDLES)) {
+    public void awaitRelease(Hand hand) {
+        if (session.getPlayerInventory().getItemInHand(hand).is(session, ItemTag.BUNDLES)) {
             releaseTick = session.getTicks() + 1;
         }
     }
