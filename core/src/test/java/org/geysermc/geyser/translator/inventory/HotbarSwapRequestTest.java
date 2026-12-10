@@ -33,7 +33,6 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.SwapAction;
 import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.GeyserResources;
 import org.geysermc.geyser.inventory.Container;
 import org.geysermc.geyser.inventory.Generic9X3Container;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -41,7 +40,6 @@ import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
-import org.geysermc.geyser.registry.populator.DataComponentRegistryPopulator;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ClickItemAction;
@@ -91,9 +89,8 @@ class HotbarSwapRequestTest {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
-        // Another test in this JVM may have set up the built-in registries already; a second bootstrap breaks the items
+        // Another test in this JVM may have set up the built-in registries already
         if (BuiltInJavaRegistries.ITEM.size() == 0) {
-            DataComponentRegistryPopulator.load(GeyserResources.DEFAULT);
             BuiltInJavaRegistries.bootstrap();
             BuiltInJavaRegistries.freeze();
         }
