@@ -38,6 +38,7 @@ import org.geysermc.geyser.GeyserResources;
 import org.geysermc.geyser.entity.type.living.monster.EnderDragonPartEntity;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.populator.DataComponentRegistryPopulator;
+import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.geyser.translator.protocol.java.entity.JavaAddEntityTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.JavaSetEntityDataTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.player.JavaPlayerInfoUpdateTranslator;
@@ -95,11 +96,15 @@ public class ScoreboardIssueTests {
     @BeforeAll
     static void bootstrapJavaRegistries() {
         // Needed because some tests here require a proper ENTITY_TYPE registry.
-        // This is a temp fix: ideally we wouldn't have a single globally initialised registry for all tests
+        // This is a temp fix: ideally there would not be a single globally initialised registry for all tests
         // (because some future tests may want to test registering to a registry).
-        DataComponentRegistryPopulator.load(GeyserResources.DEFAULT);
-        BuiltInJavaRegistries.bootstrap();
-        BuiltInJavaRegistries.freeze();
+        // Identifiers are resolved through the Geyser API, so bootstrap inside a mock context: otherwise this
+        // class only works when an earlier test already initialised the registries.
+        GeyserMockContext.mockContext(context -> {
+            DataComponentRegistryPopulator.load(GeyserResources.DEFAULT);
+            BuiltInJavaRegistries.bootstrap();
+            BuiltInJavaRegistries.freeze();
+        });
     }
 
     /**
