@@ -25,8 +25,20 @@
 
 package org.geysermc.geyser.registry.loader;
 
+import org.geysermc.geyser.api.bedrock.camera.BoomPreset;
+import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
+import org.geysermc.geyser.api.bedrock.camera.CameraProgressKeyFrame;
+import org.geysermc.geyser.api.bedrock.camera.CameraRotationKeyFrame;
+import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
+import org.geysermc.geyser.api.bedrock.camera.FollowCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.FreeCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.OrbitPreset;
+import org.geysermc.geyser.api.bedrock.camera.PerspectiveCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.PerspectivePreset;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.NonVanillaCustomBlockData;
 import org.geysermc.geyser.api.block.custom.component.CustomBlockComponents;
@@ -85,8 +97,14 @@ import org.geysermc.geyser.extension.command.GeyserExtensionCommand;
 import org.geysermc.geyser.impl.GeyserDimensionPredicate;
 import org.geysermc.geyser.impl.HoldersImpl;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.impl.camera.GeyserCameraAnimation;
 import org.geysermc.geyser.impl.camera.GeyserCameraFade;
 import org.geysermc.geyser.impl.camera.GeyserCameraPosition;
+import org.geysermc.geyser.impl.camera.GeyserCameraPreset;
+import org.geysermc.geyser.impl.camera.GeyserCameraPresetBuilder;
+import org.geysermc.geyser.impl.camera.GeyserCameraProgressKeyFrame;
+import org.geysermc.geyser.impl.camera.GeyserCameraRotationKeyFrame;
+import org.geysermc.geyser.impl.camera.GeyserCameraSet;
 import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.item.GeyserCustomItemData;
 import org.geysermc.geyser.item.GeyserCustomItemOptions;
@@ -212,6 +230,20 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
         // cameras
         providers.put(CameraFade.Builder.class, args -> new GeyserCameraFade.Builder());
         providers.put(CameraPosition.Builder.class, args -> new GeyserCameraPosition.Builder());
+        providers.put(PerspectivePreset.class, args -> GeyserCameraPreset.builtIn(PerspectivePreset.class, (Identifier) args[0]));
+        providers.put(FreePreset.class, args -> GeyserCameraPreset.builtIn(FreePreset.class, (Identifier) args[0]));
+        providers.put(OrbitPreset.class, args -> GeyserCameraPreset.builtIn(OrbitPreset.class, (Identifier) args[0]));
+        providers.put(BoomPreset.class, args -> GeyserCameraPreset.builtIn(BoomPreset.class, (Identifier) args[0]));
+        providers.put(PerspectivePreset.Builder.class, args -> new GeyserCameraPresetBuilder.Perspective((Identifier) args[0], (PerspectivePreset) args[1]));
+        providers.put(FreePreset.Builder.class, args -> new GeyserCameraPresetBuilder.Free((Identifier) args[0]));
+        providers.put(OrbitPreset.Builder.class, args -> new GeyserCameraPresetBuilder.Orbit((Identifier) args[0]));
+        providers.put(BoomPreset.Builder.class, args -> new GeyserCameraPresetBuilder.Boom((Identifier) args[0]));
+        providers.put(FreeCameraSet.Builder.class, args -> new GeyserCameraSet.Free.Builder((FreePreset) args[0]));
+        providers.put(FollowCameraSet.Builder.class, args -> new GeyserCameraSet.Follow.Builder((FollowPreset) args[0]));
+        providers.put(PerspectiveCameraSet.Builder.class, args -> new GeyserCameraSet.Perspective.Builder((PerspectivePreset) args[0]));
+        providers.put(CameraAnimation.Builder.class, args -> new GeyserCameraAnimation.Builder((FreePreset) args[0], (CameraSplineType) args[1], (float) args[2]));
+        providers.put(CameraProgressKeyFrame.Builder.class, args -> new GeyserCameraProgressKeyFrame.Builder());
+        providers.put(CameraRotationKeyFrame.Builder.class, args -> new GeyserCameraRotationKeyFrame.Builder());
 
         // entities
         providers.put(GeyserEntityDefinition.class, args -> BedrockEntityDefinition.getVanilla((Identifier) args[0]));

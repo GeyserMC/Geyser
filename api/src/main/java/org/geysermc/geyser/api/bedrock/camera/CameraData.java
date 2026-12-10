@@ -25,15 +25,36 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.checkerframework.checker.index.qual.NonNegative;
+import org.checkerframework.common.value.qual.IntRange;
+import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.connection.GeyserConnection;
+import org.geysermc.geyser.api.entity.type.GeyserEntity;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
+import org.geysermc.geyser.api.event.bedrock.SessionJoinEvent;
+import org.geysermc.geyser.api.util.Identifier;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * This interface holds all the methods that relate to a client's camera.
  * Can be accessed through {@link GeyserConnection#camera()}.
+ * <p>
+ * The camera can be used from the {@link SessionJoinEvent} on.
+ * <p>
+ * While the player spectates an entity in spectator mode, Geyser moves the camera itself. Camera changes asked for in
+ * that time are remembered and applied once spectating ends, without their fades and eases. Of these, only
+ * {@link #sendCameraFade(CameraFade)} still takes effect at once, and animations cannot be played. An animation that is
+ * already playing keeps playing over the spectated view, since the client cannot end one early (1.26.70). Camera
+ * shakes, the camera lock, fog and HUD elements are not part of this and work as usual.
+ * <p>
+ * When the player moves to another dimension or world, a free camera is dropped and the player gets their own camera
+ * back; other cameras stay. Dying and respawning in the same dimension keeps the camera. A switch to another server
+ * behind a proxy gives the player their normal camera back, like {@link #clearCameraInstructions()}.
  */
 public interface CameraData {
 
@@ -41,7 +62,8 @@ public interface CameraData {
      * Sends a camera fade instruction to the client.
      * If an existing camera fade is already in progress, the current fade will be prolonged.
      * Can be built using {@link CameraFade.Builder}.
-     * To stop a fade early, use {@link #clearCameraInstructions()}.
+     * A fade cannot be stopped early: the client lets it run to its end, also through
+     * {@link #clearCameraInstructions()} (1.26.70). See {@link #isFading()}.
      *
      * @param fade the camera fade instruction to send
      */
@@ -56,12 +78,18 @@ public interface CameraData {
      * To stop reset the camera position/stop ongoing instructions, use {@link #clearCameraInstructions()}.
      *
      * @param position the camera position instruction to send
+     * @deprecated since 2.13.0: use {@link #setCamera(CameraSet)} with {@link CameraPresets#FREE} instead
      */
+    @Deprecated(since = "2.13.0", forRemoval = true)
     void sendCameraPosition(CameraPosition position);
 
     /**
-     * Stops all sent camera instructions (fades, movements, and perspective locks).
+     * Stops all sent camera instructions (movements and perspective locks).
      * This will not stop any camera shakes/input locks/fog effects, use the respective methods for those.
+     * <p>
+     * The player gets their normal camera back: the preset, the attached and looked at entity, the field of view and
+     * the control scheme set through this API are dropped. A fade is not stopped: the client lets it run to its end. An
+     * animation that was playing still has to run out before the next one can be played (1.26.70).
      */
     void clearCameraInstructions();
 
@@ -74,7 +102,9 @@ public interface CameraData {
      * instead of being relative to the player.
      *
      * @param perspective the {@link CameraPerspective} to force
+     * @deprecated since 2.13.0: use {@link #setCamera(CameraPreset)} with one of the {@link CameraPresets} instead
      */
+    @Deprecated(since = "2.13.0", forRemoval = true)
     void forceCameraPerspective(CameraPerspective perspective);
 
     /**
@@ -83,7 +113,9 @@ public interface CameraData {
      * If a perspective is forced, the client will not be able to change their camera perspective until it is unlocked.
      *
      * @return the forced perspective, or {@code null} if none is forced
+     * @deprecated since 2.13.0: use {@link #currentPreset()} instead
      */
+    @Deprecated(since = "2.13.0", forRemoval = true)
     @Nullable CameraPerspective forcedCameraPerspective();
 
     /**
@@ -175,4 +207,241 @@ public interface CameraData {
      * @return an unmodifiable view of all currently hidden {@link GuiElement}s
      */
     Set<GuiElement> hiddenElements();
+
+    /**
+     * Switches to a preset as it is defined, dropping offsets set before. A free camera takes the preset's position and
+     * rotation if it defines them, and otherwise stays where it last was.
+     * The attached and looked at entity and the field of view are kept if the preset supports them.
+     *
+     * @param preset one of the {@link CameraPresets}, or a preset registered in the {@link SessionDefineCameraPresetsEvent}
+     * @throws IllegalArgumentException if the preset is not registered for this connection
+     * @since 2.13.0
+     */
+    void setCamera(CameraPreset preset);
+
+    /**
+     * Switches to a camera. Everything in the set is sent to the client together.
+     *
+     * @param camera the camera to switch to, created with {@link CameraSet#free(FreePreset)},
+     *     {@link CameraSet#follow(FollowPreset)} or {@link CameraSet#perspective(PerspectivePreset)}
+     * @throws IllegalArgumentException if the preset is not registered for this connection, or an entity in the set
+     *     belongs to another connection, is no longer spawned or is an item frame
+     * @see CameraSet
+     * @since 2.13.0
+     */
+    void setCamera(CameraSet camera);
+
+    /**
+     * Builds and switches to a camera.
+     *
+     * @param camera the builder of the camera to switch to
+     * @see #setCamera(CameraSet)
+     * @since 2.13.0
+     */
+    default void setCamera(CameraSet.Builder<?, ?> camera) {
+        setCamera(camera.build());
+    }
+
+    /**
+     * Makes the camera follow an entity instead of the player. Only presets inheriting from {@link CameraPresets#FOLLOW_ORBIT}
+     * or {@link CameraPresets#FIXED_BOOM} can follow an entity. When the entity is removed, the same preset follows the
+     * player again.
+     *
+     * @param entity the entity to follow, or null to make the same preset follow the player again
+     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
+     *     frame, which is a block on Bedrock
+     * @throws IllegalStateException if an entity is given and the current preset cannot follow one
+     * @since 2.13.0
+     */
+    void attachTo(@Nullable GeyserEntity entity);
+
+    /**
+     * Makes the camera keep looking at an entity. Only presets inheriting from {@link CameraPresets#FREE} can look at an entity.
+     * When the entity is removed, the camera stays where it is and keeps its last direction.
+     *
+     * @param entity the entity to look at, or null to stop looking at it
+     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
+     *     frame, which is a block on Bedrock
+     * @throws IllegalStateException if an entity is given and the current preset cannot look at one
+     * @since 2.13.0
+     */
+    void lookAt(@Nullable GeyserEntity entity);
+
+    /**
+     * Makes the camera keep looking at a point relative to the center of an entity.
+     *
+     * @param entity the entity to look at
+     * @param offset the offset from the center of the entity
+     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
+     *     frame, or a value of the offset is not finite
+     * @throws IllegalStateException if the current preset cannot look at an entity
+     * @see #lookAt(GeyserEntity)
+     * @since 2.13.0
+     */
+    void lookAt(GeyserEntity entity, Vector3f offset);
+
+    /**
+     * Sets the field of view at once. The field of view stays when switching presets.
+     *
+     * @param fov the field of view, from 30 to 110
+     * @throws IllegalArgumentException if the field of view is out of range
+     * @see #setFov(Float)
+     * @since 2.13.0
+     */
+    default void setFov(@IntRange(from = 30, to = 110) float fov) {
+        setFov(Float.valueOf(fov));
+    }
+
+    /**
+     * Sets the field of view at once, or gives the player their own field of view back. The field of view stays when
+     * switching presets.
+     *
+     * @param fov the field of view from 30 to 110, or null to go back to the player's own setting
+     * @throws IllegalArgumentException if the field of view is out of range
+     * @since 2.13.0
+     */
+    void setFov(@Nullable @IntRange(from = 30, to = 110) Float fov);
+
+    /**
+     * Eases the field of view to a new value.
+     *
+     * @param fov the field of view, from 30 to 110
+     * @param easeType how the field of view eases
+     * @param easeSeconds how long the ease takes
+     * @throws IllegalArgumentException if the field of view is out of range, or the ease time is negative or not finite
+     * @since 2.13.0
+     */
+    void setFov(@IntRange(from = 30, to = 110) float fov, CameraEaseType easeType, @NonNegative float easeSeconds);
+
+    /**
+     * Sets how movement input is read. The control scheme stays when switching presets.
+     *
+     * @param scheme the control scheme, or null to go back to the current preset's own
+     * @see CameraControlScheme
+     * @since 2.13.0
+     */
+    void setControlScheme(@Nullable CameraControlScheme scheme);
+
+    /**
+     * Plays a camera animation. The camera switches to the animation's preset and stops looking at an entity. Once the
+     * animation ends, the camera stays at the last point of the path with the last rotation, or at the first point if
+     * the progress finishes below one half. An animation whose progress finishes between the two ends jumps to that
+     * point when it ends.
+     * <p>
+     * Only one animation can play at a time. The client merges a new animation into one that is still playing, even
+     * after {@link #clearCameraInstructions()}, so a new one is not played until the previous one has run out.
+     * See {@link #isAnimationPlaying()}.
+     * <p>
+     * The returned future completes on the thread Geyser runs this connection on, so waiting for it there with
+     * {@code join()} or {@code get()} never returns; use a callback such as {@code thenAccept} instead.
+     *
+     * @param animation the animation to play
+     * @return a future that completes with true once the animation has run out, or with false at once if it was not
+     *         played because an animation is still playing or the player spectates an entity. It does not complete if
+     *         the player disconnects first
+     * @throws IllegalArgumentException if the animation's preset is not registered for this connection
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    CompletableFuture<Boolean> playAnimation(CameraAnimation animation);
+
+    /**
+     * Builds and plays a camera animation.
+     *
+     * @param animation the builder of the animation to play
+     * @return a future that completes with true once the animation has run out, or with false at once if it was not
+     *         played
+     * @see #playAnimation(CameraAnimation)
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    default CompletableFuture<Boolean> playAnimation(CameraAnimation.Builder animation) {
+        return playAnimation(animation.build());
+    }
+
+    /**
+     * Plays an animation registered in the {@link SessionDefineCameraPresetsEvent}.
+     *
+     * @param animation the identifier the animation was registered with
+     * @return a future that completes with true once the animation has run out, or with false at once if it was not
+     *         played
+     * @throws IllegalArgumentException if no animation is registered with that identifier
+     * @see #playAnimation(CameraAnimation)
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    CompletableFuture<Boolean> playAnimation(Identifier animation);
+
+    /**
+     * Gets whether an animation played through this API may still be running on the client. This includes a short
+     * margin for network delay.
+     *
+     * @return whether an animation is playing
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    boolean isAnimationPlaying();
+
+    /**
+     * Gets whether a fade sent through this API may still be showing on the client. This includes a short margin for
+     * network delay.
+     *
+     * @return whether a fade is showing
+     * @since 2.13.0
+     */
+    boolean isFading();
+
+    /**
+     * Gets the preset last switched to through this API. While the player spectates an entity, this is the preset that
+     * comes back once spectating ends. After {@link #sendCameraPosition(CameraPosition)} it can be one of Geyser's own
+     * {@code geyser:free_*} presets.
+     *
+     * @return the preset, or null if none is set
+     * @since 2.13.0
+     */
+    @Nullable Identifier currentPreset();
+
+    /**
+     * Gets the camera last switched to with one of the {@code setCamera} methods. It is the set as it was asked for,
+     * not the camera's state now: an entity in it may have been removed since. The deprecated
+     * {@link #sendCameraPosition(CameraPosition)} and {@link #forceCameraPerspective(CameraPerspective)} switch with
+     * a set as well.
+     *
+     * @return the camera set, or null if there is none or the camera was changed in another way since, such as with
+     *     {@link #playAnimation(CameraAnimation)} or {@link #clearCameraInstructions()}
+     * @since 2.13.0
+     */
+    @Nullable CameraSet currentSet();
+
+    /**
+     * Gets the entity the camera follows.
+     *
+     * @return the entity, or null if the camera follows the player
+     * @since 2.13.0
+     */
+    @Nullable GeyserEntity attachedEntity();
+
+    /**
+     * Gets the entity the camera looks at.
+     *
+     * @return the entity, or null if none
+     * @since 2.13.0
+     */
+    @Nullable GeyserEntity lookingAt();
+
+    /**
+     * Gets the field of view set through this API.
+     *
+     * @return the field of view, or null if the player's own setting is used
+     * @since 2.13.0
+     */
+    @Nullable @IntRange(from = 30, to = 110) Float fov();
+
+    /**
+     * Gets the control scheme set through this API.
+     *
+     * @return the control scheme, or null if the preset's own is used
+     * @since 2.13.0
+     */
+    @Nullable CameraControlScheme controlScheme();
 }
