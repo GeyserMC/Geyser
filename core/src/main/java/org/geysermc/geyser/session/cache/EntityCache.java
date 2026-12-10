@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.session.cache;
 
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2LongMap;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -37,12 +39,14 @@ import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import lombok.Getter;
 import org.geysermc.geyser.entity.EntitySpectateHelper;
 import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.entity.type.Leashable;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.waypoint.GeyserWaypoint;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,6 +88,10 @@ public class EntityCache {
     private final Map<UUID, BossBar> bossBars = new Object2ObjectOpenHashMap<>();
     @Getter
     private final Set<Entity> dirtyEntities = new ObjectOpenHashSet<>();
+    /**
+     * Java ids of leashed entities, mapped to the Java id of a leash holder that hasn't spawned yet
+     */
+    private final Int2IntMap delayedLeashHolders = new Int2IntOpenHashMap();
 
     @Getter
     private final AtomicLong nextEntityId = new AtomicLong(2L);
@@ -122,6 +130,40 @@ public class EntityCache {
             }
 
             session.getWaypointCache().addEntity(entity);
+
+            attachDelayedLeashes(entity);
+        }
+    }
+
+    /**
+     * Remembers the leash holder of an entity until the holder spawns, or forgets it if the holder id is 0.
+     * The Java client keeps the holder's id in the same way
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/entity/Leashable#L71-74">Leashable#setDelayedLeashHolderId</a>)
+     * and looks the holder up until it exists
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/entity/Leashable#L334-346">Leashable#getLeashHolder</a>).
+     */
+    public void setDelayedLeashHolder(Entity leashed, int holderId) {
+        if (holderId == 0) {
+            delayedLeashHolders.remove(leashed.getEntityId());
+        } else {
+            delayedLeashHolders.put(leashed.getEntityId(), holderId);
+        }
+    }
+
+    private void attachDelayedLeashes(Entity holder) {
+        // Links only wait until their holder spawns, so this is almost always empty
+        if (delayedLeashHolders.isEmpty()) {
+            return;
+        }
+        for (Iterator<Int2IntMap.Entry> iterator = delayedLeashHolders.int2IntEntrySet().iterator(); iterator.hasNext(); ) {
+            Int2IntMap.Entry entry = iterator.next();
+            if (entry.getIntValue() == holder.getEntityId()) {
+                int leashedId = entry.getIntKey(); // read before remove(), which moves entries
+                iterator.remove();
+                if (getEntityByJavaId(leashedId) instanceof Leashable leashable) {
+                    leashable.setLeashHolder(holder);
+                }
+            }
         }
     }
 
@@ -203,6 +245,7 @@ public class EntityCache {
         session.getWaypointCache().removeEntity(entity);
 
         dirtyEntities.remove(entity);
+        delayedLeashHolders.remove(entity.getEntityId());
     }
 
     public void markDirty(Entity entity) {
