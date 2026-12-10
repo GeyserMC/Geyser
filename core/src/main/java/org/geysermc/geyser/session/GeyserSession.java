@@ -57,8 +57,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtList;
 import org.cloudburstmc.nbt.NbtMap;
-import org.cloudburstmc.netty.channel.raknet.RakChildChannel;
-import org.cloudburstmc.netty.handler.codec.raknet.common.RakSessionCodec;
+import org.cloudburstmc.netty.channel.TransportChannel;
 import org.cloudburstmc.protocol.bedrock.BedrockDisconnectReasons;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.data.Ability;
@@ -139,6 +138,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.Tickable;
+import org.geysermc.geyser.entity.type.player.AvatarEntity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
@@ -154,6 +154,7 @@ import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.LecternContainer;
 import org.geysermc.geyser.inventory.PlayerInventory;
+import org.geysermc.geyser.inventory.click.ClickPlan;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserStonecutterData;
 import org.geysermc.geyser.inventory.recipe.TrimRecipes;
@@ -163,7 +164,6 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -197,6 +197,7 @@ import org.geysermc.geyser.session.dialog.BuiltInDialog;
 import org.geysermc.geyser.session.dialog.Dialog;
 import org.geysermc.geyser.session.dialog.DialogManager;
 import org.geysermc.geyser.skin.SkinManager;
+import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
@@ -281,6 +282,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Setter
     private AuthData authData;
     private BedrockClientData clientData;
+    @Accessors(fluent = true)
+    private String locale = GeyserLocale.getDefaultLocale();
     /**
      * Used for Floodgate skin uploading
      */
@@ -636,12 +639,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private boolean inClientPredictedVehicle;
 
     /**
-     * Store the last time the player charged a projectile (crossbow). Used to fix crossbow discharge instantly.
-     */
-    @Setter
-    private long lastChargedProjectilesTime;
-
-    /**
      * Store the last time the player interacted. Used to fix a right-click spam bug.
      * See <a href="https://github.com/GeyserMC/Geyser/issues/503">this</a> for context.
      */
@@ -752,6 +749,22 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private ScheduledFuture<?> tickThread = null;
 
     /**
+     * Inventory clicks left to send to the Java server this tick.
+     */
+    private int inventoryClicksLeft = ClickPlan.MAX_CLICKS_PER_TICK;
+
+    /**
+     * When an emote of this player was last relayed to other sessions, in milliseconds.
+     */
+    @Setter
+    private long lastEmoteTime;
+
+    /**
+     * How many packet translations of this session have thrown.
+     */
+    private int translatorFailures;
+
+    /**
      * The number of ticks that have elapsed since the start of this session
      */
     private int ticks;
@@ -804,6 +817,15 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * Only used if {@link GeyserConfig.GameplayConfig#forwardPlayerPing()} is enabled.
      */
     private final Queue<Runnable> latencyPingCache = new ConcurrentLinkedQueue<>();
+
+    /**
+     * Counter for server switches (incremented in {@link org.geysermc.geyser.translator.protocol.java.JavaStartConfigurationTranslator})
+     * Used for latency ping stack callbacks, so they can return early if a packet was intended for the previous server...
+     * <p>
+     * We can't just nuke {@link #latencyPingCache} after all sadly, as the ordering in there matters... :(
+     */
+    @Setter
+    private int reconfigCount;
 
     /**
      * Queued packets to be sent immediately at the end of each tick.
@@ -1128,7 +1150,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * If successful, also begins connecting to the Java server.
      */
     public boolean onMicrosoftLoginComplete(PendingMicrosoftAuthentication.AuthenticationTask task) {
-        if (closed) {
+        // A cancelled flow was replaced by a newer attempt, which completes the login instead
+        if (closed || task.getAuthentication().isCancelled()) {
             return false;
         }
         task.cleanup(); // player is online -> remove pending authentication immediately
@@ -1268,6 +1291,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
             // Remove from session manager
             geyser.getSessionManager().removeSession(this);
+            if (playerEntity.uuid() != null) {
+                SkinProvider.removeBedrockSkin(playerEntity.uuid());
+            }
             // Don't cancel any pending Microsoft auth here - the whole point of PendingMicrosoftAuthentication
             // is to let mobile users disconnect to finish auth in the browser. Task cleans up on timeout.
         }
@@ -1344,11 +1370,29 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
     }
 
+    public int incrementTranslatorFailures() {
+        return ++translatorFailures;
+    }
+
+    /**
+     * Takes one inventory click from this tick's budget.
+     *
+     * @return false if the budget is spent
+     */
+    public boolean takeInventoryClick() {
+        if (inventoryClicksLeft <= 0) {
+            return false;
+        }
+        inventoryClicksLeft--;
+        return true;
+    }
+
     /**
      * Called every Minecraft tick.
      */
     protected void tick() {
         try {
+            inventoryClicksLeft = ClickPlan.MAX_CLICKS_PER_TICK;
             pistonCache.tick();
 
             worldBorder.tick();
@@ -1519,6 +1563,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     public void setClientData(BedrockClientData data) {
         this.clientData = data;
+        this.locale = data.getLanguageCode();
         this.inputCache.setInputMode(org.cloudburstmc.protocol.bedrock.data.InputMode.values()[data.getCurrentInputMode().ordinal()]);
     }
 
@@ -1550,6 +1595,17 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
         // Send book update before switching hotbar slot
         bookEditCache.checkForSend();
+
+        // MCJE: `ServerGamePacketListenerImpl#handleSetCarriedItem` stops main hand item use when the selected slot changes.
+        // `LivingEntity#stopUsingItem` calls `LivingEntity#setLivingEntityFlag` to clear `LivingEntity.LIVING_ENTITY_FLAG_IS_USING`.
+        // -> It sends the updated `LivingEntity.DATA_LIVING_ENTITY_FLAGS` to Geyser in a `ClientboundSetEntityDataPacket`.
+
+        // MCBE: the client can report the new main hand slot via `InventoryTransactionPacket` before it sends a `MobEquipmentPacket`.
+        // The first use of the new item can reach Geyser before the MCJE server's `ClientboundSetEntityDataPacket` reports that the player stopped using the previous item.
+        // -> Clear Geyser's cached `EntityFlag.USING_ITEM` here so `GeyserSession#useItem` forwards that first use.
+        if (playerEntity.getUsedItemHand() == Hand.MAIN_HAND && playerEntity.getFlag(EntityFlag.USING_ITEM)) {
+            playerEntity.setFlag(EntityFlag.USING_ITEM, false);
+        }
 
         GeyserItemStack oldItem = playerInventoryHolder.inventory().getItemInHand();
         playerInventoryHolder.inventory().setHeldItemSlot(slot);
@@ -1595,17 +1651,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // When the player is using something else, they stop using the shield.
         if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
             disableBlocking();
-        }
-
-        // We don't want the crossbow to discharge instantly since the player is still holding down right click,
-        // so let's add a little bit of grace period before they can actually use the crossbow. This should be a short enough time
-        // so that they can actually discharge quickly but won't discharge if they don't want to.
-        if (hand == Hand.MAIN_HAND && System.currentTimeMillis() - lastChargedProjectilesTime < 450L) {
-            lastChargedProjectilesTime = 0;
-
-            // The client likes to cycle the crossbow here, so we need to update the crossbow item again.
-            playerInventoryHolder.updateSlot(playerInventoryHolder.inventory().getOffsetForHotbar(playerInventoryHolder.inventory().getHeldItemSlot()));
-            return;
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
@@ -1725,11 +1770,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     @Override
-    public String locale() {
-        return clientData != null ? clientData.getLanguageCode() : GeyserLocale.getDefaultLocale();
-    }
-
-    @Override
     public boolean hasPermission(String permission) {
         // for Geyser-Standalone, standalone's permission system will handle it.
         // for server platforms, the session will be mapped to a server command sender, and the server's api will be used.
@@ -1800,7 +1840,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         Objects.requireNonNull(player, "player uuid must not be null!");
         Objects.requireNonNull(skinData, "skinData must not be null!");
 
-        PlayerEntity entity = this.entityCache.getPlayerEntity(player);
+        // getEntityByUuid also finds the session's own player and spawned entities such as mannequins.
+        // Players in the tab list that are not currently spawned are only in the player cache.
+        AvatarEntity entity = this.entityCache.getEntityByUuid(player) instanceof AvatarEntity avatar ? avatar : this.entityCache.getPlayerEntity(player);
         if (entity == null) {
             return;
         }
@@ -2012,7 +2054,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         startGamePacket.setUniqueEntityId(playerEntity.geyserId());
         startGamePacket.setRuntimeEntityId(playerEntity.geyserId());
         GameType gameType = EntityUtils.toBedrockGamemode(gameMode);
-        if (gameType == GameType.SURVIVAL_VIEWER && GameProtocol.is26_40orHigher(this.protocolVersion())) {
+        if (gameType == GameType.SURVIVAL_VIEWER) {
             gameType = GameType.SURVIVAL;
             pendingSpectator = true;
         }
@@ -2601,7 +2643,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Override
     public @NonNull InputMode inputMode() {
-        return InputMode.values()[inputCache.getInputMode().ordinal()]; //todo
+        return switch (inputCache.getInputMode()) {
+            case MOUSE -> InputMode.KEYBOARD_MOUSE;
+            case TOUCH -> InputMode.TOUCH;
+            case GAMEPAD, GAME_PAD_AND_MOUSE -> InputMode.CONTROLLER;
+            default -> InputMode.UNKNOWN;
+        };
     }
 
     @Override
@@ -2622,11 +2669,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         transferPacket.setPort(port);
         sendUpstreamPacket(transferPacket);
         return true;
-    }
-
-    @Override
-    public void showEmote(@NonNull GeyserPlayerEntity emoter, @NonNull String emoteId) {
-        entities().showEmote(emoter, emoteId);
     }
 
     @Override
@@ -2703,14 +2745,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             return 0;
         }
 
-        // TODO fixme
-        // TODO NetherNet: expose the WebRTC round trip time
-        if (!(getUpstream().getSession().getPeer().getChannel() instanceof RakChildChannel rakChannel)) {
+        if (!(getUpstream().getSession().getPeer().getChannel() instanceof TransportChannel channel)) {
             return 0;
         }
-
-        RakSessionCodec rakSessionCodec = rakChannel.rakPipeline().get(RakSessionCodec.class);
-        return (int) Math.floor(rakSessionCodec.getPing());
+        return (int) channel.getPing();
     }
 
     @Override

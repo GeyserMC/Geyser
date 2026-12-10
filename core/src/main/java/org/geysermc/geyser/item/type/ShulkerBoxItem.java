@@ -37,7 +37,6 @@ import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.translator.item.BedrockItemBuilder;
 import org.geysermc.geyser.translator.item.CustomItemTranslator;
 import org.geysermc.geyser.translator.item.ItemTranslator;
@@ -76,7 +75,8 @@ public class ShulkerBoxItem extends BlockItem {
 
             int bedrockData = boxMapping.getBedrockData();
             String bedrockIdentifier = boxMapping.getBedrockIdentifier();
-            DataComponents boxComponents = item.getDataComponentsPatch();
+            DataComponents boxPatch = item.getDataComponentsPatch();
+            DataComponents boxComponents = boxPatch;
 
             if (boxComponents != null) {
                 // Check for custom items - components should never be null as we've checked for air already
@@ -104,13 +104,10 @@ public class ShulkerBoxItem extends BlockItem {
             boxItemNbt.putByte("WasPickedUp", (byte) 0); // ??? TODO might not be needed
 
             // Only the display name is what we have interest in, so just translate that if relevant
-            if (boxComponents != null) {
-                String customName = ItemTranslator.getCustomName(session, boxComponents, boxMapping, '7', false, true);
+            if (boxPatch != null) {
+                // The name needs the patch: names the item has without one are the client's own
+                String customName = ItemTranslator.getContainerLineName(session, boxPatch, boxMapping);
                 if (customName != null) {
-                    // Fix count display (e.g., x16) with incorrect color due to some items with colored names
-                    if (customName.contains("" + ChatColor.ESCAPE)) {
-                        customName += ChatColor.RESET + ChatColor.GRAY;
-                    }
                     boxItemNbt.putCompound("tag", NbtMap.builder()
                             .putCompound("display", NbtMap.builder()
                                     .putString("Name", customName)

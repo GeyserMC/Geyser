@@ -149,7 +149,7 @@ public class AdvancementsCache {
                 if (earned || !advancement.getDisplayData().isHidden()) {
                     if (advancement.getParentId() != null && currentAdvancementCategoryId.equals(advancement.getRootId(this))) {
                         String color = earned ? advancement.getDisplayColor() : "";
-                        builder.button(color + MessageTranslator.convertMessage(advancement.getDisplayData().getTitle()) + '\n');
+                        builder.button(color + MessageTranslator.convertMessage(advancement.getDisplayData().getTitle(), language) + '\n');
 
                         visibleAdvancements.add(advancement);
                     }
@@ -157,7 +157,7 @@ public class AdvancementsCache {
             }
         }
 
-        builder.button(GeyserLocale.getPlayerLocaleString("gui.back", language));
+        builder.button(MinecraftLocale.getLocaleString("gui.back", language));
 
         builder.closedResultHandler(() -> {
             // Indicate that we have closed the current advancement tab
@@ -232,9 +232,9 @@ public class AdvancementsCache {
 
         session.sendForm(
                 SimpleForm.builder()
-                        .title(MessageTranslator.convertMessage(advancement.getDisplayData().getTitle()))
+                        .title(MessageTranslator.convertMessage(advancement.getDisplayData().getTitle(), language))
                         .content(content)
-                        .button(GeyserLocale.getPlayerLocaleString("gui.back", language))
+                        .button(MinecraftLocale.getLocaleString("gui.back", language))
                         .validResultHandler((response) -> buildAndShowListForm())
                         .closedResultHandler(() -> {
                             // Indicate that we have closed the current advancement tab
