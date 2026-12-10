@@ -47,6 +47,9 @@ public final class GeyserEntityDataManager {
 
     /**
      * Map storing the metadata updates until they're sent to Bedrock, then cleared.
+     * <p>
+     * Access must be synchronized on the map itself: it can be written from another thread while
+     * {@link #apply(EntityDataMap)} is iterating and clearing it.
      */
     private final Map<EntityDataType<?>, Object> dirtyMetadata = new Object2ObjectLinkedOpenHashMap<>();
 
@@ -66,7 +69,9 @@ public final class GeyserEntityDataManager {
                 value = (T) override;
             }
         }
-        dirtyMetadata.put(entityData, value);
+        synchronized (dirtyMetadata) {
+            dirtyMetadata.put(entityData, value);
+        }
     }
 
     public <T> void updateOverride(@NonNull EntityDataType<T> entityData, @Nullable T value) {
@@ -78,11 +83,15 @@ public final class GeyserEntityDataManager {
             overrides.remove(entityData);
             Object currentValue = metadata.get(entityData);
             if (currentValue != null) {
-                dirtyMetadata.put(entityData, currentValue);
+                synchronized (dirtyMetadata) {
+                    dirtyMetadata.put(entityData, currentValue);
+                }
             }
         } else {
             overrides.put(entityData, value);
-            dirtyMetadata.put(entityData, value);
+            synchronized (dirtyMetadata) {
+                dirtyMetadata.put(entityData, value);
+            }
         }
     }
 
@@ -107,24 +116,32 @@ public final class GeyserEntityDataManager {
      * Applies the contents of the dirty metadata into the input and clears the contents of our map.
      */
     public void apply(EntityDataMap map) {
-        map.putAll(dirtyMetadata);
-        dirtyMetadata.clear();
+        synchronized (dirtyMetadata) {
+            map.putAll(dirtyMetadata);
+            dirtyMetadata.clear();
+        }
     }
 
     public boolean hasEntries() {
-        return !dirtyMetadata.isEmpty();
+        synchronized (dirtyMetadata) {
+            return !dirtyMetadata.isEmpty();
+        }
     }
 
     /**
      * Intended for testing purposes only
      */
     public <T> T get(EntityDataType<T> entityData) {
-        //noinspection unchecked
-        return (T) dirtyMetadata.get(entityData);
+        synchronized (dirtyMetadata) {
+            //noinspection unchecked
+            return (T) dirtyMetadata.get(entityData);
+        }
     }
 
     @Override
     public String toString() {
-        return dirtyMetadata.toString();
+        synchronized (dirtyMetadata) {
+            return dirtyMetadata.toString();
+        }
     }
 }
