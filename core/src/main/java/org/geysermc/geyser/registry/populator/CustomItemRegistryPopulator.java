@@ -410,7 +410,11 @@ public class CustomItemRegistryPopulator {
                 kineticWeapon == null || kineticWeapon.sound() == null ? null : SoundUtils.translateSoundEvent(SoundUtils.getKey(kineticWeapon.sound())).sound());
         }
 
+        // A definition that removes entity_data no longer places entities, even when the vanilla item it
+        // overrides is an entity placer (spawn eggs place their entity through entity_data).
+        boolean removesEntityData = context.definition().removedComponents().contains(Identifier.of("minecraft:entity_data"));
         Unit entityPlacer = context.vanillaMapping()
+            .filter(mapping -> !removesEntityData)
             .filter(GeyserMappingItem::isEntityPlacer)
             .map(mapping -> Unit.INSTANCE)
             .orElse(context.definition().components().get(GeyserItemDataComponents.ENTITY_PLACER));
