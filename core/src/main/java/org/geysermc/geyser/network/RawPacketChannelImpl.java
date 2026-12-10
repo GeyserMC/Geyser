@@ -27,16 +27,26 @@ package org.geysermc.geyser.network;
 
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.RawPacketChannel;
 import org.geysermc.geyser.api.util.Identifier;
 
+import java.util.Objects;
+
 public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacketChannel {
+    private final @Nullable ProtocolState protocolState;
     private final int packetId;
 
-    public RawPacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNegative int packetId, @NonNull Class<?> messageType) {
+    public RawPacketChannelImpl(@NonNull Identifier identifier, boolean java, @Nullable ProtocolState protocolState, @NonNegative int packetId, @NonNull Class<?> messageType) {
         super(identifier, java, messageType);
 
+        this.protocolState = protocolState;
         this.packetId = packetId;
+    }
+
+    public @Nullable ProtocolState protocolState() {
+        return this.protocolState;
     }
 
     @Override
@@ -47,11 +57,11 @@ public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacket
 
     @Override
     public boolean equals(Object o) {
-        return super.equals(o) && this.packetId == ((RawPacketChannelImpl) o).packetId;
+        return super.equals(o) && this.packetId == ((RawPacketChannelImpl) o).packetId && this.protocolState == ((RawPacketChannelImpl) o).protocolState;
     }
 
     @Override
     public int hashCode() {
-        return 31 * super.hashCode() + this.packetId;
+        return Objects.hash(super.hashCode(), this.packetId, this.protocolState);
     }
 }

@@ -66,6 +66,7 @@ import org.geysermc.geyser.api.item.custom.v2.component.java.JavaUseCooldown;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaUseEffects;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.PacketChannel;
+import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.RawPacketChannel;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageCodec;
@@ -149,6 +150,7 @@ import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -300,17 +302,15 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
         });
 
         providers.put(RawPacketChannel.class, args -> {
-            if (args.length < 4) {
-                throw new IllegalArgumentException("RawPacketChannel requires at least four arguments, got " + args.length);
+            if (args.length == 5 && args[0] instanceof Extension extension && "java".equals(args[1]) && args[2] instanceof ProtocolState state
+                    && args[3] instanceof Integer packetId && args[4] instanceof Class<?> messageType) {
+                String path = "java_raw_packet_" + state.name().toLowerCase(Locale.ROOT) + "_" + packetId;
+                return new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, path), true, state, packetId, messageType);
             }
 
-            if (args[0] instanceof Extension extension && args[1] instanceof String platform && args[2] instanceof Integer packetId
-                    && args[3] instanceof Class<?> messageType) {
-                return switch (platform) {
-                    case "java" -> new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, "java_raw_packet_" + packetId), true, packetId, messageType);
-                    case "bedrock" -> new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, "bedrock_raw_packet_" + packetId), false, packetId, messageType);
-                    default -> throw new IllegalArgumentException("Unknown platform type for RawPacketChannel: " + platform);
-                };
+            if (args.length == 4 && args[0] instanceof Extension extension && "bedrock".equals(args[1])
+                    && args[2] instanceof Integer packetId && args[3] instanceof Class<?> messageType) {
+                return new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, "bedrock_raw_packet_" + packetId), false, null, packetId, messageType);
             }
 
             throw new IllegalArgumentException("Unknown arguments provided for RawPacketChannel provider. " +

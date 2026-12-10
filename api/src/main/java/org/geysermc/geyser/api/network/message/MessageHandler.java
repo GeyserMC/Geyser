@@ -29,6 +29,18 @@ import org.geysermc.geyser.api.network.MessageDirection;
 
 /**
  * Represents a handler for processing messages.
+ * <p>
+ * Handlers are called on whichever thread the message passes through:
+ * <ul>
+ *     <li>Packets received from the network (serverbound Bedrock, clientbound Java):
+ *     that connection's network thread.</li>
+ *     <li>Plugin messages: the session's own thread.</li>
+ *     <li>Packets being sent (clientbound Bedrock, serverbound Java): the thread
+ *     that sent the packet, which may be any thread.</li>
+ * </ul>
+ * Handlers must not block, as they hold up the connection they are called on.
+ * Work that touches session state, or that may take a while, should be moved
+ * off the calling thread instead.
  *
  * @param <T> the type of message to handle
  * @since 2.12.2

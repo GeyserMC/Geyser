@@ -99,6 +99,9 @@ public class ByteBufCodec implements MessageCodec<ByteBufMessageBuffer> {
     @Override
     public @NonNull String readString(@NonNull ByteBufMessageBuffer buffer) {
         int size = VarInts.readUnsignedInt(buffer.buffer());
+        if (size < 0 || size > buffer.buffer().readableBytes()) {
+            throw new IllegalArgumentException("The received string length (" + Integer.toUnsignedString(size) + ") exceeds the remaining buffer (" + buffer.buffer().readableBytes() + " bytes)");
+        }
         byte[] bytes = new byte[size];
         buffer.buffer().readBytes(bytes);
 
@@ -109,6 +112,9 @@ public class ByteBufCodec implements MessageCodec<ByteBufMessageBuffer> {
     public @NonNull String readString(@NonNull ByteBufMessageBuffer buffer, int maxLength) {
         int maxBytes = ByteBufUtil.utf8MaxBytes(maxLength);
         int size = VarInts.readUnsignedInt(buffer.buffer());
+        if (size < 0 || size > buffer.buffer().readableBytes()) {
+            throw new IllegalArgumentException("The received string length (" + Integer.toUnsignedString(size) + ") exceeds the remaining buffer (" + buffer.buffer().readableBytes() + " bytes)");
+        }
         if (size > maxBytes) {
             throw new IllegalArgumentException("The received encoded string buffer length is longer than maximum allowed (" + size + " > " + maxBytes + ")");
         }

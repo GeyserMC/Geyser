@@ -35,6 +35,7 @@ import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.network.JavaState;
 import org.geysermc.geyser.api.network.MessageDirection;
@@ -70,19 +71,21 @@ import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 public class GeyserNetwork implements Network {
     private final GeyserSession session;
     private final GeyserJavaState javaState;
 
-    private final Map<NetworkChannel, List<MessageDefinition<?, ?>>> definitions = new LinkedHashMap<>();
-    private final List<PacketChannel> packetChannels = new ArrayList<>();
+    // Registered from several threads (transport, auth, tick loop) and read on every packet
+    private final Map<NetworkChannel, List<MessageDefinition<?, ?>>> definitions = new ConcurrentHashMap<>();
+    private final List<PacketChannel> packetChannels = new CopyOnWriteArrayList<>();
 
     public GeyserNetwork(GeyserSession session) {
         this.session = session;
@@ -114,12 +117,6 @@ public class GeyserNetwork implements Network {
     @SuppressWarnings("unchecked")
     private <T extends MessageBuffer, M extends Message<T>> void onRegister(@NonNull NetworkChannel channel, @NonNull MessageCodec<? extends T> codec,
                                                                             @NonNull MessageFactory<T, M> messageFactory, NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
-        if (channel instanceof PacketChannelImpl packetChannel && packetChannel.isJava() && registration.protocolState() == null) {
-            throw new NetworkRegistrationException(sourceOf(channel),
-                    "Java packet channel '" + channel.identifier() + "' was registered without a protocol state. "
-                            + "Call .protocolState(ProtocolState.GAME) (or another appropriate state) on the registration builder before .register().");
-        }
-
         MessageHandler<M> handler;
         int priority;
 
@@ -142,6 +139,9 @@ public class GeyserNetwork implements Network {
             }
         }
 
+        // register() guarantees at least one handler, and handlers are always the registering extension's own code
+        Object owner = handler != null ? handler : clientbound != null ? clientbound.handler() : serverbound.handler();
+
         MessageDefinition<T, M> definition = new MessageDefinition<>((MessageCodec<T>) codec,
                 messageFactory,
                 handler,
@@ -150,7 +150,7 @@ public class GeyserNetwork implements Network {
                 priority,
                 clientbound != null && clientbound.priority() != null ? clientbound.priority().value() : null,
                 serverbound != null && serverbound.priority() != null ? serverbound.priority().value() : null,
-                registration.protocolState(),
+                sourceOf(owner, channel),
                 registration.tag(),
                 registration.beforeTag(),
                 registration.afterTag()
@@ -193,7 +193,7 @@ public class GeyserNetwork implements Network {
                 }
             } else if (packetBase instanceof Message.Packet packet) {
                 if (!(channel instanceof RawPacketChannelImpl packetChannel)) {
-                    throw new NetworkRegistrationException(sourceOf(channel),
+                    throw new NetworkRegistrationException(sourceOf(packet, channel),
                             "Message.Packet may only be sent over a RawPacketChannel, but channel '" + channel.identifier()
                                     + "' is a " + channel.getClass().getSimpleName() + ". "
                                     + "Use PacketChannel.bedrock(...)/java(...) with a wrapped packet, or register a RawPacketChannel instead.");
@@ -201,6 +201,13 @@ public class GeyserNetwork implements Network {
                 int packetId = packetChannel.packetId();
 
                 if (packetChannel.isJava()) {
+                    ProtocolState state = this.javaState(direction);
+                    if (packetChannel.protocolState() != state) {
+                        throw new NetworkDispatchException(sourceOf(channel),
+                                "Raw Java packet channel '" + channel.identifier() + "' is for the " + packetChannel.protocolState()
+                                        + " protocol state, but the connection is in " + state + " for " + direction.name().toLowerCase(Locale.ROOT) + " packets.");
+                    }
+
                     ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE.createBuffer();
                     encode(channel, packet, buffer);
 
@@ -290,13 +297,6 @@ public class GeyserNetwork implements Network {
         }
 
         for (MessageDefinition<?, ?> def : definitions) {
-            ProtocolState state = def.state;
-            if (direction == MessageDirection.CLIENTBOUND && state != null && state != this.javaState.inbound()) {
-                continue;
-            } else if (direction == MessageDirection.SERVERBOUND && state != null && state != this.javaState.outbound()) {
-                continue;
-            }
-
             if (def.handler == null) {
                 if (direction == MessageDirection.CLIENTBOUND && def.clientboundHandler == null) {
                     continue;
@@ -318,7 +318,7 @@ public class GeyserNetwork implements Network {
             } catch (NetworkApiException rethrow) {
                 throw rethrow;
             } catch (Throwable t) {
-                throw new NetworkDispatchException(sourceOf(channel),
+                throw new NetworkDispatchException(definition.source(),
                         "Decoding a " + direction.name().toLowerCase(Locale.ROOT) + " message on channel '" + channel.identifier()
                                 + "' threw a " + t.getClass().getSimpleName() + ". This is a bug in the message factory.", t);
             }
@@ -397,7 +397,7 @@ public class GeyserNetwork implements Network {
 
             boolean typedMatch = impl.messageType().isInstance(packet);
             if (!typedMatch) {
-                if (!(channel instanceof RawPacketChannel raw)) {
+                if (!(channel instanceof RawPacketChannelImpl raw) || raw.protocolState() != this.javaState(direction)) {
                     continue;
                 }
                 if (packetId == null) {
@@ -453,14 +453,6 @@ public class GeyserNetwork implements Network {
         List<MessageDefinition<?, ?>> ordered = new ArrayList<>();
         List<MessageDefinition<?, ?>> unpinnedBlock = new ArrayList<>();
         for (MessageDefinition<?, ?> def : rawList) {
-            // Ensure the packet states match
-            ProtocolState state = def.state;
-            if (direction == MessageDirection.CLIENTBOUND && state != null && state != this.javaState.inbound()) {
-                continue;
-            } else if (direction == MessageDirection.SERVERBOUND && state != null && state != this.javaState.outbound()) {
-                continue;
-            }
-
             boolean pinned = def.tag() != null || def.beforeTag() != null || def.afterTag() != null;
             if (pinned) {
                 // flush any accumulated unpinned block sorted by effective priority for this direction
@@ -515,11 +507,12 @@ public class GeyserNetwork implements Network {
                     // Already a Network API exception with proper blame attribution; let it propagate.
                     throw rethrow;
                 } catch (Throwable t) {
-                    throw new NetworkDispatchException(sourceOf(channel),
-                            "Handler for channel '" + channel.identifier() + "' threw a "
+                    String handlerName = definition.tag() != null ? "Handler '" + definition.tag() + "'" : "Handler";
+                    throw new NetworkDispatchException(definition.source(),
+                            handlerName + " for channel '" + channel.identifier() + "' threw a "
                                     + t.getClass().getSimpleName() + " while dispatching a "
                                     + direction.name().toLowerCase(Locale.ROOT) + " "
-                                    + message.getClass().getName() + ". This is a bug in the handler; please report it to the responsible party.",
+                                    + message.getClass().getName() + ". This is a bug in the handler.",
                             t);
                 }
 
@@ -557,8 +550,8 @@ public class GeyserNetwork implements Network {
         return (MessageDefinition<T, M>) definition;
     }
 
-    private <T extends MessageBuffer, M extends Message<T>> void registerMessage(@NonNull NetworkChannel channel, @NonNull MessageDefinition<T, M> definition) {
-        List<MessageDefinition<?, ?>> list = this.definitions.computeIfAbsent(channel, key -> new ArrayList<>());
+    private synchronized <T extends MessageBuffer, M extends Message<T>> void registerMessage(@NonNull NetworkChannel channel, @NonNull MessageDefinition<T, M> definition) {
+        List<MessageDefinition<?, ?>> list = this.definitions.getOrDefault(channel, List.of());
 
         // Determine the insert position based on pipeline tags or priority
         int insertIndex = -1;
@@ -584,7 +577,7 @@ public class GeyserNetwork implements Network {
             if (definition.beforeTag() != null || definition.afterTag() != null) {
                 String relation = definition.beforeTag() != null ? "before" : "after";
                 String anchor = definition.beforeTag() != null ? definition.beforeTag() : definition.afterTag();
-                throw new NetworkRegistrationException(sourceOf(channel),
+                throw new NetworkRegistrationException(definition.source(),
                         "Pipeline anchor tag '" + anchor + "' referenced by " + relation + "(...) was not found for channel '"
                                 + channel.identifier() + "'. Make sure the handler that calls .tag(\"" + anchor
                                 + "\") is registered before this one, or remove the " + relation + "(...) call.");
@@ -601,11 +594,15 @@ public class GeyserNetwork implements Network {
             }
         }
 
-        list.add(insertIndex, definition);
+        this.definitions.computeIfAbsent(channel, key -> new CopyOnWriteArrayList<>()).add(insertIndex, definition);
 
         if (channel.isPacket() && channel instanceof PacketChannel packetChannel && !this.packetChannels.contains(packetChannel)) {
             this.packetChannels.add(packetChannel);
         }
+    }
+
+    private ProtocolState javaState(MessageDirection direction) {
+        return direction == MessageDirection.CLIENTBOUND ? this.javaState.inbound() : this.javaState.outbound();
     }
 
     private static <T extends MessageBuffer> void encode(@NonNull NetworkChannel channel, @NonNull Message<T> message, @NonNull T buffer) {
@@ -614,11 +611,19 @@ public class GeyserNetwork implements Network {
         } catch (NetworkApiException rethrow) {
             throw rethrow;
         } catch (Throwable t) {
-            throw new NetworkDispatchException(sourceOf(channel),
+            throw new NetworkDispatchException(sourceOf(message, channel),
                     "Encoding " + message.getClass().getName() + " threw a " + t.getClass().getSimpleName()
                             + " on channel '" + channel.identifier()
                             + "'. This is a bug in the message implementation.", t);
         }
+    }
+
+    private static @Nullable String sourceOf(@NonNull Object owner, @NonNull NetworkChannel channel) {
+        if (owner.getClass().getClassLoader() instanceof GeyserExtensionClassLoader loader) {
+            return loader.description().id();
+        }
+
+        return sourceOf(channel);
     }
 
     private static @Nullable String sourceOf(NetworkChannel channel) {
@@ -639,7 +644,7 @@ public class GeyserNetwork implements Network {
             int priority,
             @Nullable Integer clientboundPriority,
             @Nullable Integer serverboundPriority,
-            @Nullable ProtocolState state,
+            @Nullable String source,
             @Nullable String tag,
             @Nullable String beforeTag,
             @Nullable String afterTag

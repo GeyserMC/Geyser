@@ -65,15 +65,20 @@ public interface RawPacketChannel extends PacketChannel {
     }
 
     /**
-     * Creates a new raw Java {@link PacketChannel} for the given packet ID
-     * and message type.
+     * Creates a new raw Java {@link PacketChannel} for the given protocol
+     * state, packet ID and message type.
+     * <p>
+     * Java packet IDs are only unique within a protocol state, so the channel
+     * only matches packets while the connection is in the given state, and
+     * sending over it while in another state fails.
      *
      * @param extension the extension creating the channel
+     * @param state the protocol state the packet ID belongs to
      * @param packetId the packet ID
      * @param messageType the type of the message sent over this channel
      * @return a new raw Java packet channel
      */
-    static RawPacketChannel java(Extension extension, @NonNegative int packetId, Class<? extends Message.Packet> messageType) {
-        return GeyserApi.api().provider(RawPacketChannel.class, extension, "java", packetId, messageType);
+    static RawPacketChannel java(Extension extension, ProtocolState state, @NonNegative int packetId, Class<? extends Message.Packet> messageType) {
+        return GeyserApi.api().provider(RawPacketChannel.class, extension, "java", state, packetId, messageType);
     }
 }

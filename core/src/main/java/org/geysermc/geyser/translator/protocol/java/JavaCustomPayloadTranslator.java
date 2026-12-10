@@ -53,11 +53,7 @@ import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 @Translator(packet = ClientboundCustomPayloadPacket.class)
 public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCustomPayloadPacket> {
@@ -65,11 +61,12 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
     @Override
     public void translate(GeyserSession session, ClientboundCustomPayloadPacket packet) {
+        String channel = packet.getChannel().asString();
+
         if (session.getGeyser().config().java().authType() != AuthType.FLOODGATE) {
+            this.handleNetworkChannels(session, packet, channel);
             return;
         }
-
-        String channel = packet.getChannel().asString();
 
         if (channel.equals(Constants.PLUGIN_MESSAGE)) {
             ByteBuf buf = Unpooled.wrappedBuffer(packet.getData());
@@ -156,35 +153,29 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
                 session.sendUpstreamPacket(toSend);
             });
-            default -> session.ensureInEventLoop(() -> {
-                GeyserNetwork network = session.getNetwork();
-                Set<NetworkChannel> channels = network.registeredChannels();
-                if (channels.isEmpty()) {
-                    this.logger.debug("Received a custom payload for an unregistered channel: " + channel);
-                    return;
-                }
-
-                Map<String, List<NetworkChannel>> channelMap = new HashMap<>();
-                for (NetworkChannel registeredChannel : channels) {
-                    if (!registeredChannel.isPacket()) {
-                        String identifier = registeredChannel.identifier().toString();
-                        channelMap.computeIfAbsent(identifier, k -> new ArrayList<>()).add(registeredChannel);
-                    }
-                }
-
-                List<NetworkChannel> identifiedChannels = channelMap.get(channel);
-                if (identifiedChannels == null || identifiedChannels.isEmpty()) {
-                    this.logger.debug("Received a custom payload for an unregistered channel: " + channel);
-                    return;
-                }
-
-                for (NetworkChannel networkChannel : identifiedChannels) {
-                    Message<MessageBuffer> message = network.createMessage(networkChannel, packet.getData(), MessageDirection.CLIENTBOUND);
-                    if (message != null) {
-                        network.handleMessages(networkChannel, List.of(message), MessageDirection.CLIENTBOUND);
-                    }
-                }
-            });
+            default -> this.handleNetworkChannels(session, packet, channel);
         }
+    }
+
+    private void handleNetworkChannels(GeyserSession session, ClientboundCustomPayloadPacket packet, String channel) {
+        session.ensureInEventLoop(() -> {
+            GeyserNetwork network = session.getNetwork();
+            boolean registered = false;
+            for (NetworkChannel networkChannel : network.registeredChannels()) {
+                if (networkChannel.isPacket() || !networkChannel.identifier().toString().equals(channel)) {
+                    continue;
+                }
+
+                registered = true;
+                Message<MessageBuffer> message = network.createMessage(networkChannel, packet.getData(), MessageDirection.CLIENTBOUND);
+                if (message != null) {
+                    network.handleMessages(networkChannel, List.of(message), MessageDirection.CLIENTBOUND);
+                }
+            }
+
+            if (!registered) {
+                this.logger.debug("Received a custom payload for an unregistered channel: " + channel);
+            }
+        });
     }
 }

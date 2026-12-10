@@ -29,7 +29,6 @@ import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
 import org.geysermc.geyser.api.network.NetworkChannel;
-import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageCodec;
@@ -124,17 +123,6 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         Registration<M> register();
 
         interface Initial<M extends Message<? extends MessageBuffer>> extends Sided<M>, Bidirectional<M> {
-
-            /**
-             * Sets the protocol state for this message.
-             * <p>
-             * This is required for any message involving Java Edition
-             * packets that need to be restricted to certain states.
-             *
-             * @param state the protocol state
-             * @return the initial builder instance
-             */
-            @This Initial<M> protocolState(ProtocolState state);
 
             /**
              * {@inheritDoc}

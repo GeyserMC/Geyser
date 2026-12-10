@@ -32,6 +32,7 @@ import org.geysermc.geyser.api.network.NetworkApiException;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
+import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
@@ -39,6 +40,7 @@ import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.util.List;
 
@@ -122,29 +124,28 @@ public class NetworkExceptionTest {
     }
 
     @Test
-    void javaPacketChannelWithoutProtocolStateBlamesExtension() {
+    void rawJavaSendInWrongProtocolStateBlamesExtension() {
         mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+            Mockito.when(session.getDownstream().getSession().getPacketProtocol().getOutboundState())
+                    .thenReturn(org.geysermc.mcprotocollib.protocol.data.ProtocolState.GAME);
             GeyserNetwork network = new GeyserNetwork(session);
 
-            // Build a Java packet channel directly so we don't have to spin up the provider registry.
             NetworkChannel javaPacketChannel = new RawPacketChannelImpl(
-                    new IdentifierImpl(Key.key("my_extension", "java_raw_packet_2")),
+                    new IdentifierImpl(Key.key("my_extension", "java_raw_packet_configuration_2")),
                     true,
+                    ProtocolState.CONFIGURATION,
                     2,
-                    XuidMessage.class
+                    Message.Packet.class
             );
 
-            NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
-                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(javaPacketChannel, XuidMessage::new, registration))
-                            .clientbound(message -> MessageHandler.State.UNHANDLED)
-                            .register()
-            );
+            Message.Packet packet = buffer -> {};
+            NetworkDispatchException ex = assertThrows(NetworkDispatchException.class, () ->
+                    network.send(javaPacketChannel, packet, MessageDirection.SERVERBOUND));
 
             assertEquals("my_extension", ex.source(), "the channel's namespace should be attributed");
-            assertTrue(ex.getMessage().contains("protocolState"), "message should tell the user exactly which builder call to add, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("my_extension:java_raw_packet_2"), "message should include the channel identifier so logs are actionable, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("responsible party: 'my_extension'"), "the blame suffix should name the responsible party, but was: " + ex.getMessage());
+            assertTrue(ex.getMessage().contains("CONFIGURATION") && ex.getMessage().contains("GAME"), "message should name both states, but was: " + ex.getMessage());
+            assertTrue(ex.getMessage().contains("my_extension:java_raw_packet_configuration_2"), "message should include the channel identifier so logs are actionable, but was: " + ex.getMessage());
         });
     }
 
@@ -219,7 +220,7 @@ public class NetworkExceptionTest {
     void unattributedExceptionsOmitBlameSuffix() {
         NetworkRegistrationException ex = new NetworkRegistrationException(null, "anonymous failure");
         assertTrue(ex.getMessage().startsWith("[Geyser Network API] anonymous failure"));
-        assertFalse(ex.getMessage().contains("responsible party"), "no source means no blame suffix");
+        assertFalse(ex.getMessage().contains("(source:"), "no source means no blame suffix");
     }
 
     public record XuidMessage(String xuid) implements Message.Simple {

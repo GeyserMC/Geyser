@@ -31,8 +31,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * Base class for all Geyser networking API failures.
  * <p>
  * Each exception carries an optional {@link #source() source} identifying who
- * is responsible for the failure (typically the namespace of the extension or
- * plugin that owns the channel involved). The {@linkplain #getMessage() detail
+ * is responsible for the failure (typically the extension that registered the
+ * failing handler, or the extension or plugin that owns the channel involved). The {@linkplain #getMessage() detail
  * message} is written to be readable by server administrators who are not
  * developers, so they know which third party to contact.
  *
@@ -53,14 +53,14 @@ public class NetworkApiException extends RuntimeException {
     }
 
     /**
-     * Returns the namespace of the party responsible for this failure.
+     * Returns the source of this failure.
      * <p>
-     * For extension-owned channels this is the extension id. For inbound
-     * custom payloads originating from a Java server plugin or mod this is
-     * the namespace of the payload. {@code null} indicates the responsible
-     * party could not be identified.
+     * For a failing handler, message factory or message, this is the id of the
+     * extension that registered or sent it. Otherwise, it is the namespace of the
+     * channel involved, such as the extension id for extension-owned channels.
+     * {@code null} indicates the source could not be identified.
      *
-     * @return the responsible party, or {@code null} if not known
+     * @return the source, or {@code null} if not known
      */
     public @Nullable String source() {
         return this.source;
@@ -70,6 +70,6 @@ public class NetworkApiException extends RuntimeException {
         if (source == null || source.isBlank()) {
             return "[Geyser Network API] " + message;
         }
-        return "[Geyser Network API] " + message + " (responsible party: '" + source + "')";
+        return "[Geyser Network API] " + message + " (source: '" + source + "')";
     }
 }

@@ -37,7 +37,11 @@ import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.message.ByteBufCodec;
 import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.api.network.AuthType;
+import org.geysermc.geyser.translator.protocol.java.JavaCustomPayloadTranslator;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -45,6 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class MessageDispatchTest {
     private final NetworkChannel xuidChannel = new ExternalNetworkChannel(new IdentifierImpl(Key.key("geyser_test", "xuid")), XuidMessage.class);
@@ -128,6 +133,40 @@ public class MessageDispatchTest {
             MutableXuidMessage finalMessage = (MutableXuidMessage) message;
             assertEquals("xuid-test-2", finalMessage.xuid(), "Handlers should observe modifications from earlier handlers");
         });
+    }
+
+    @Test
+    void customPayloadReachesExtensionsWithoutFloodgate() {
+        mockContext(context -> {
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+            Mockito.when(session.getGeyser().config().java().authType()).thenReturn(AuthType.ONLINE);
+            Mockito.doAnswer(invocation -> {
+                invocation.<Runnable>getArgument(0).run();
+                return null;
+            }).when(session).ensureInEventLoop(Mockito.any());
+
+            GeyserNetwork network = new GeyserNetwork(session);
+            Mockito.when(session.getNetwork()).thenReturn(network);
+
+            AtomicInteger handled = new AtomicInteger();
+            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                    .clientbound(message -> {
+                        assertEquals("test-xuid", message.xuid());
+                        handled.incrementAndGet();
+                        return MessageHandler.State.UNHANDLED;
+                    })
+                    .register();
+
+            new JavaCustomPayloadTranslator().translate(session, new ClientboundCustomPayloadPacket(Key.key("geyser_test", "xuid"), encodePayload("test-xuid")));
+            assertEquals(1, handled.get(), "Extension channels must receive payloads on non-Floodgate servers");
+        });
+    }
+
+    @Test
+    void stringLengthPrefixBeyondBufferIsRejected() {
+        ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE.createBuffer();
+        buffer.write(DataType.UNSIGNED_VAR_INT, Integer.MAX_VALUE);
+        assertThrows(IllegalArgumentException.class, () -> buffer.read(DataType.STRING));
     }
 
     private static byte[] encodePayload(String xuid) {
