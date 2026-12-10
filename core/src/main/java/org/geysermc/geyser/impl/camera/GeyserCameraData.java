@@ -193,11 +193,22 @@ public class GeyserCameraData implements CameraData {
     @Override
     public synchronized void clearCameraInstructions() {
         CameraInstructionPacket packet = new CameraInstructionPacket();
-        packet.setClear(true);
         if (attachedEntity != null) {
             packet.setDetachFromEntity(OptionalBoolean.of(true));
         }
-        send(packet);
+        if (preset == null || spectating) {
+            packet.setClear(true);
+            send(packet);
+        } else {
+            // The clear comes later, and not at all if another camera is asked for first, so what it would reset is sent here
+            if (lookAtEntity != null) {
+                packet.setRemoveTarget(OptionalBoolean.of(true));
+            }
+            if (fov != null) {
+                packet.setFovInstruction(new CameraFovInstruction(0, 0, CameraEase.LINEAR, true));
+            }
+            handBackCamera(packet);
+        }
 
         // Clear resets the target and the field of view on its own, but not the control scheme
         this.preset = null;
@@ -741,37 +752,13 @@ public class GeyserCameraData implements CameraData {
 
         CameraPresetRegistry.Entry entry = currentEntry();
         if (entry == null) {
-            // Hand the camera back as the default first-person preset, then clear a few ticks later to re-enable F5. Clearing directly
-            // gets ignored after a reconnect while a camera set is still in flight, but a set instruction restores the view either way.
             CameraInstructionPacket reset = new CameraInstructionPacket();
-            CameraSetInstruction defaultCamera = new CameraSetInstruction();
-            defaultCamera.setPreset(CameraDefinitions.getById(CameraPerspective.FIRST_PERSON.ordinal()));
-            defaultCamera.setDefaultPreset(OptionalBoolean.of(true));
-            reset.setSetInstruction(defaultCamera);
             if (fovChangedWhileSpectating) {
-                // Sent here, since the clear below is skipped when a camera was asked for in the meantime
+                // Sent here, since the clear is skipped when a camera was asked for in the meantime
                 reset.setFovInstruction(currentFov());
             }
-            session.sendUpstreamPacket(reset);
+            handBackCamera(reset);
             updateControlScheme();
-
-            int activation = this.activations;
-            session.scheduleInEventLoop(() -> {
-                synchronized (this) {
-                    // A camera asked for in the meantime would be undone by the clear
-                    if (activation != this.activations || spectating) {
-                        return;
-                    }
-                    CameraInstructionPacket clear = new CameraInstructionPacket();
-                    clear.setClear(true);
-                    session.sendUpstreamPacket(clear);
-                    if (fov != null) {
-                        CameraInstructionPacket fovPacket = new CameraInstructionPacket();
-                        fovPacket.setFovInstruction(fovInstruction(fov, null, 0));
-                        session.sendUpstreamPacket(fovPacket);
-                    }
-                }
-            }, 150, TimeUnit.MILLISECONDS);
             return;
         }
 
@@ -791,6 +778,37 @@ public class GeyserCameraData implements CameraData {
         }
         session.sendUpstreamPacket(packet);
         activated(entry, currentSet, null);
+    }
+
+    /**
+     * Hands the camera back as the default first-person preset, then clears a few ticks later to re-enable F5. Clearing directly
+     * gets ignored while a camera set is still in flight, such as after a reconnect: a clear that reaches the client right after
+     * a set leaves the camera on that set (1.26.70). A set instruction restores the view either way.
+     */
+    private void handBackCamera(CameraInstructionPacket reset) {
+        CameraSetInstruction defaultCamera = new CameraSetInstruction();
+        defaultCamera.setPreset(CameraDefinitions.getById(CameraPerspective.FIRST_PERSON.ordinal()));
+        defaultCamera.setDefaultPreset(OptionalBoolean.of(true));
+        reset.setSetInstruction(defaultCamera);
+        send(reset);
+
+        int activation = this.activations;
+        session.scheduleInEventLoop(() -> {
+            synchronized (this) {
+                // A camera asked for in the meantime would be undone by the clear
+                if (activation != this.activations || spectating) {
+                    return;
+                }
+                CameraInstructionPacket clear = new CameraInstructionPacket();
+                clear.setClear(true);
+                session.sendUpstreamPacket(clear);
+                if (fov != null) {
+                    CameraInstructionPacket fovPacket = new CameraInstructionPacket();
+                    fovPacket.setFovInstruction(fovInstruction(fov, null, 0));
+                    session.sendUpstreamPacket(fovPacket);
+                }
+            }
+        }, 150, TimeUnit.MILLISECONDS);
     }
 
     private CameraPresetRegistry.Entry requirePreset(CameraPreset preset) {

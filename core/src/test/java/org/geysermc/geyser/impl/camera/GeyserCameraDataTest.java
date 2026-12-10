@@ -272,6 +272,70 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void aClearHandsTheCameraBackBeforeItClears() {
+        withCamera(camera -> {
+            camera.setCamera(new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).lookAt(entity(5)).fov(80).build());
+            packets.clear();
+
+            // A clear right after a set would leave the client on that set
+            camera.clearCameraInstructions();
+            CameraInstructionPacket handBack = assertInstanceOf(CameraInstructionPacket.class, packets.get(1));
+            assertEquals("minecraft:first_person", handBack.getSetInstruction().getPreset().getIdentifier());
+            assertTrue(handBack.getSetInstruction().getDefaultPreset().orElse(false));
+            assertFalse(handBack.getClear().orElse(false));
+            // The clear that resets these two is not sent if another camera is asked for first
+            assertTrue(handBack.getFovInstruction().isClear());
+            assertRemovesTarget();
+            assertNull(camera.currentPreset());
+            assertNull(camera.lookingAt());
+            assertNull(camera.fov());
+
+            runScheduled();
+            assertTrue(onlyPacket().getClear().orElse(false));
+        });
+    }
+
+    @Test
+    void aCameraRightAfterAClearIsNotCleared() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.clearCameraInstructions();
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            packets.clear();
+
+            runScheduled();
+            assertTrue(packets.isEmpty());
+        });
+    }
+
+    @Test
+    void aFieldOfViewAskedForAfterAClearOutlivesIt() {
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.clearCameraInstructions();
+            camera.setFov(70f);
+            packets.clear();
+
+            runScheduled();
+            assertEquals(2, packets.size());
+            assertTrue(((CameraInstructionPacket) packets.get(0)).getClear().orElse(false));
+            assertEquals(70f, ((CameraInstructionPacket) packets.get(1)).getFovInstruction().getFov());
+        });
+    }
+
+    @Test
+    void aClearWithoutACameraIsSentAtOnce() {
+        withCamera(camera -> {
+            camera.setFov(80f);
+            packets.clear();
+
+            camera.clearCameraInstructions();
+            assertTrue(onlyPacket().getClear().orElse(false));
+            assertTrue(scheduled.isEmpty());
+        });
+    }
+
+    @Test
     void animationsCannotPlayWhileSpectating() {
         withCamera(camera -> {
             GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.CATMULL_ROM, 2);
@@ -432,9 +496,11 @@ class GeyserCameraDataTest {
             camera.setFov(80f);
             packets.clear();
             camera.onServerSwitch();
-            assertTrue(onlyPacket().getClear().orElse(false));
+            assertEquals("minecraft:first_person", onlyPacket().getSetInstruction().getPreset().getIdentifier());
             assertNull(camera.currentPreset());
             assertNull(camera.fov());
+            runScheduled();
+            assertTrue(onlyPacket().getClear().orElse(false));
 
             camera.setCamera(GeyserCameraPreset.FREE);
             packets.clear();
