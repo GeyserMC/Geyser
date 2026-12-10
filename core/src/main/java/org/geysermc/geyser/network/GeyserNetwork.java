@@ -72,6 +72,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -201,14 +202,7 @@ public class GeyserNetwork implements Network {
 
                 if (packetChannel.isJava()) {
                     ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE.createBuffer();
-                    try {
-                        packet.encode(buffer);
-                    } catch (Throwable t) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "Encoding " + packet.getClass().getName() + " threw a " + t.getClass().getSimpleName()
-                                        + " on channel '" + channel.identifier()
-                                        + "'. This is a bug in the Message.Packet implementation.", t);
-                    }
+                    encode(channel, packet, buffer);
 
                     MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
                     Packet javaPacket;
@@ -231,14 +225,7 @@ public class GeyserNetwork implements Network {
                     }
                 } else {
                     ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE_LE.createBuffer();
-                    try {
-                        packet.encode(buffer);
-                    } catch (Throwable t) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "Encoding " + packet.getClass().getName() + " threw a " + t.getClass().getSimpleName()
-                                        + " on channel '" + channel.identifier()
-                                        + "'. This is a bug in the Message.Packet implementation.", t);
-                    }
+                    encode(channel, packet, buffer);
 
                     BedrockCodec codec = this.session.getUpstream().getSession().getCodec();
                     BedrockCodecHelper helper = this.session.getUpstream().getCodecHelper();
@@ -275,7 +262,7 @@ public class GeyserNetwork implements Network {
         MessageDefinition<T, Message<T>> definition = this.findMessageDefinition(channel, message);
 
         T buffer = definition.codec.createBuffer();
-        message.encode(buffer);
+        encode(channel, message, buffer);
 
         Key channelKey = Key.key(channel.identifier().toString());
         byte[] data = buffer.serialize();
@@ -321,12 +308,20 @@ public class GeyserNetwork implements Network {
 
             MessageDefinition<T, M> definition = (MessageDefinition<T, M>) def;
             T buffer = creator.apply(definition);
-            M message = definition.createMessage(buffer);
-            if (message instanceof BedrockPacketMessage<?> packetMessage) {
-                packetMessage.postProcess(this.session, (ByteBufMessageBuffer) buffer);
-            }
+            try {
+                M message = definition.createMessage(buffer);
+                if (message instanceof BedrockPacketMessage<?> packetMessage) {
+                    packetMessage.postProcess(this.session, (ByteBufMessageBuffer) buffer);
+                }
 
-            return message;
+                return message;
+            } catch (NetworkApiException rethrow) {
+                throw rethrow;
+            } catch (Throwable t) {
+                throw new NetworkDispatchException(sourceOf(channel),
+                        "Decoding a " + direction.name().toLowerCase(Locale.ROOT) + " message on channel '" + channel.identifier()
+                                + "' threw a " + t.getClass().getSimpleName() + ". This is a bug in the message factory.", t);
+            }
         }
 
         return null;
@@ -523,7 +518,7 @@ public class GeyserNetwork implements Network {
                     throw new NetworkDispatchException(sourceOf(channel),
                             "Handler for channel '" + channel.identifier() + "' threw a "
                                     + t.getClass().getSimpleName() + " while dispatching a "
-                                    + direction.name().toLowerCase(java.util.Locale.ROOT) + " "
+                                    + direction.name().toLowerCase(Locale.ROOT) + " "
                                     + message.getClass().getName() + ". This is a bug in the handler; please report it to the responsible party.",
                             t);
                 }
@@ -613,7 +608,20 @@ public class GeyserNetwork implements Network {
         }
     }
 
-    private static @org.checkerframework.checker.nullness.qual.Nullable String sourceOf(NetworkChannel channel) {
+    private static <T extends MessageBuffer> void encode(@NonNull NetworkChannel channel, @NonNull Message<T> message, @NonNull T buffer) {
+        try {
+            message.encode(buffer);
+        } catch (NetworkApiException rethrow) {
+            throw rethrow;
+        } catch (Throwable t) {
+            throw new NetworkDispatchException(sourceOf(channel),
+                    "Encoding " + message.getClass().getName() + " threw a " + t.getClass().getSimpleName()
+                            + " on channel '" + channel.identifier()
+                            + "'. This is a bug in the message implementation.", t);
+        }
+    }
+
+    private static @Nullable String sourceOf(NetworkChannel channel) {
         if (channel == null) {
             return null;
         }

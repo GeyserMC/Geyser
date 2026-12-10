@@ -138,7 +138,7 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
             String channels = registeredChannels
                     .stream()
                     .filter(channel -> !channel.isPacket())
-                    .map(channel -> channel.identifier().namespace() + ":" + channel.identifier().path())
+                    .map(channel -> channel.identifier().toString())
                     .distinct()
                     .collect(Collectors.joining("\0"));
 

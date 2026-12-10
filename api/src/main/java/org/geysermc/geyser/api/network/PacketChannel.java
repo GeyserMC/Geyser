@@ -48,6 +48,15 @@ import org.geysermc.geyser.api.network.message.Message;
 public interface PacketChannel extends NetworkChannel {
 
     /**
+     * Gets whether this channel handles Java edition packets
+     * (created via {@code java(...)}) rather than Bedrock edition
+     * packets (created via {@code bedrock(...)}).
+     *
+     * @return true if this channel handles Java edition packets
+     */
+    boolean isJava();
+
+    /**
      * Creates a new Bedrock {@link PacketChannel} keyed by the given packet class.
      *
      * @param extension the extension creating the channel

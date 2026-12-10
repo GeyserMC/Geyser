@@ -44,4 +44,14 @@ public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacket
     public int packetId() {
         return this.packetId;
     }
+
+    @Override
+    public boolean equals(Object o) {
+        return super.equals(o) && this.packetId == ((RawPacketChannelImpl) o).packetId;
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * super.hashCode() + this.packetId;
+    }
 }

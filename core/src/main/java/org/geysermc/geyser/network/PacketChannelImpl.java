@@ -38,6 +38,7 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
         this.java = java;
     }
 
+    @Override
     public boolean isJava() {
         return this.java;
     }
@@ -45,5 +46,15 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
     @Override
     public boolean isPacket() {
         return true;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return super.equals(o) && this.java == ((PacketChannelImpl) o).java;
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * super.hashCode() + Boolean.hashCode(this.java);
     }
 }
