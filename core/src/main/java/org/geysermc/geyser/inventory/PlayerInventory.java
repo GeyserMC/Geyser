@@ -28,19 +28,17 @@ package org.geysermc.geyser.inventory;
 import lombok.Getter;
 import lombok.Setter;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.entity.type.player.PlayerEntity;
+import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.jetbrains.annotations.Range;
 
-import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -114,24 +112,18 @@ public class PlayerInventory extends Inventory {
 
     @Override
     public void setItem(int slot, @NonNull GeyserItemStack newItem, GeyserSession session) {
-        final PlayerEntity entity = session.getPlayerEntity();
-        if (slot == getOffsetForHotbar(heldItemSlot)  && entity.getFlag(EntityFlag.USING_ITEM) && newItem.is(Items.CROSSBOW)) {
-            List<ItemStack> chargedProjectiles = newItem.getComponent(DataComponentTypes.CHARGED_PROJECTILES);
+        final SessionPlayerEntity player = session.getPlayerEntity();
+        if (slot == getOffsetForHotbar(heldItemSlot) &&
+            player.getUsedItemHand() == Hand.MAIN_HAND &&
+            player.getFlag(EntityFlag.USING_ITEM) &&
+            newItem.is(Items.CROSSBOW) &&
+            newItem.hasChargedProjectiles()) {
+            // MCBE: the client clears the held interact input upon receiving this event, so firing requires a new press.
+            player.playEntityEvent(EntityEventType.FINISHED_CHARGING_ITEM);
+            player.setFlag(EntityFlag.USING_ITEM, false);
+            player.updateBedrockMetadata();
 
-            // On Java, when you finished charging a projectile into (a crossbow), the client can keep holding down
-            // right click and keep using it, however and Bedrock if you do that and allow the client to keep using the item
-            // it will loop the crossbow state, so we'll have to forcefully stop them from using the crossbow, and tell
-            // the Java server to stop using the item, because Bedrock will never send RELEASE_ITEM (even if they stop holding down right click)
-            // causing a de-sync, so we'll have to do it ourselves.
-
-            // This is checked here so we'll only do this when the server charged the crossbow.
-            if (chargedProjectiles != null && !chargedProjectiles.isEmpty()) {
-                entity.setFlag(EntityFlag.USING_ITEM, false);
-                entity.updateBedrockMetadata();
-
-                session.releaseItem();
-                session.setLastChargedProjectilesTime(System.currentTimeMillis());
-            }
+            session.releaseItem();
         }
 
         super.setItem(slot, newItem, session);

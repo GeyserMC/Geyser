@@ -46,6 +46,7 @@ import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.registry.java.JavaRegistryKey;
 import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.util.MinecraftKey;
+import org.geysermc.geyser.util.SoundUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
@@ -136,10 +137,10 @@ public interface RegistryHasher<DirectType> extends MinecraftHasher<Integer> {
 
     // Java data-driven registries
 
-    MinecraftHasher<BuiltinSound> BUILTIN_SOUND = KEY.cast(sound -> MinecraftKey.key(sound.getName()));
+    MinecraftHasher<BuiltinSound> BUILTIN_SOUND = KEY.cast(SoundUtils::getKey);
 
     MinecraftHasher<CustomSound> CUSTOM_SOUND = MinecraftHasher.mapBuilder(builder -> builder
-        .accept("sound_id", KEY, sound -> MinecraftKey.key(sound.getName()))
+        .accept("sound_id", KEY, SoundUtils::getKey)
         .optionalTypePredicate("range", FLOAT, CustomSound::getRange, CustomSound::isNewSystem));
 
     MinecraftHasher<Sound> SOUND_EVENT = (sound, encoder) -> {

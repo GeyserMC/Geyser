@@ -69,7 +69,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 
@@ -132,6 +132,9 @@ public class SessionPlayerEntity extends PlayerEntity {
      */
     @Getter @Setter
     private Vector2f bedrockInteractRotation = Vector2f.ZERO;
+
+    @Getter
+    private Hand usedItemHand = Hand.MAIN_HAND;
 
     @Getter @Setter
     private float javaYaw;
@@ -412,10 +415,10 @@ public class SessionPlayerEntity extends PlayerEntity {
     }
 
     @Override
-    protected boolean hasChargedProjectiles() {
+    protected boolean hasChargedProjectiles(boolean offhand) {
         // Must be overridden to point to the player's inventory cache
-        List<ItemStack> chargedProjectiles = session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.CHARGED_PROJECTILES);
-        return chargedProjectiles != null && !chargedProjectiles.isEmpty();
+        Hand hand = offhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        return session.getPlayerInventory().getItemInHand(hand).hasChargedProjectiles();
     }
 
     @Override
@@ -493,6 +496,7 @@ public class SessionPlayerEntity extends PlayerEntity {
 
         byte xd = entityMetadata.getPrimitiveValue();
         boolean isUsingOffhand = (xd & 0x02) == 0x02;
+        usedItemHand = isUsingOffhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
         if (session.getWorldCache().hasCooldown(isUsingOffhand ? getOffHandItem() : getMainHandItem())) {
             setFlag(EntityFlag.BLOCKING, false);
         }
@@ -507,6 +511,7 @@ public class SessionPlayerEntity extends PlayerEntity {
     @Override
     public void resetMetadata() {
         super.resetMetadata();
+        usedItemHand = Hand.MAIN_HAND;
 
         // Reset air
         this.resetAir();
