@@ -35,7 +35,7 @@ import java.util.Set;
  * Represents the network handler responsible for handling network operations
  * for a {@link GeyserConnection}.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface Network {
 

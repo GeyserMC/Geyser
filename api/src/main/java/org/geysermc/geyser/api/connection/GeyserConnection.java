@@ -124,7 +124,7 @@ public interface GeyserConnection extends Connection, CommandSource {
      * network channels and sending messages.
      *
      * @return the network
-     * @since 2.9.2
+     * @since 2.12.2
      */
     Network network();
 

@@ -59,7 +59,7 @@ import java.util.function.Consumer;
  * registering at earlier stages can be useful to capture more information about the connection and
  * the client's behavior during earlier stages of the connection.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent {
     private final State state;

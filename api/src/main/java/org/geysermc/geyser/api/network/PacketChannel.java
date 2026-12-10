@@ -43,7 +43,7 @@ import org.geysermc.geyser.api.network.message.Message;
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface PacketChannel extends NetworkChannel {
 

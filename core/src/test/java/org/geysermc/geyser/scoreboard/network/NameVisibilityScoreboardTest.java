@@ -402,7 +402,42 @@ public class NameVisibilityScoreboardTest {
     }
 
     @Test
-    void anyPassengersHideArmorStandName() {
+    void teamVisibilityOverridesPassengers() {
+        mockContextScoreboard(context -> {
+            PlayerEntity player = spawnPlayerSilently(context, "eclipseisoffline", 2L);
+            spawnArmorStand(context, 3L);
+
+            context.translate(
+                new JavaSetPlayerTeamTranslator(),
+                new ClientboundSetPlayerTeamPacket(
+                    "team1",
+                    Component.text("displayName"),
+                    Component.text("prefix"),
+                    Component.text("suffix"),
+                    false,
+                    false,
+                    NameTagVisibility.ALWAYS,
+                    CollisionRule.NEVER,
+                    TeamColor.DARK_RED,
+                    new String[]{"eclipseisoffline"}
+                )
+            );
+            assertNextPacketType(context, SetEntityDataPacket.class);
+
+            context.translate(new JavaSetPassengersTranslator(), new ClientboundSetPassengersPacket(2, new int[]{3}));
+            // Passenger/vehicle link
+            assertNextPacketType(context, SetEntityLinkPacket.class);
+            // Passenger metadata
+            assertNextPacketType(context, SetEntityDataPacket.class);
+
+            // Java checks the team visibility before passengers, so the name stays
+            player.updateBedrockMetadata();
+            assertNoNextPacket(context);
+        });
+    }
+
+    @Test
+    void passengersDontHideArmorStandName() {
         mockContextScoreboard(context -> {
             ArmorStandEntity vehicle = spawnArmorStand(context, 2L);
             spawnArmorStand(context, 3L);
@@ -420,51 +455,30 @@ public class NameVisibilityScoreboardTest {
             assertNextPacketType(context, SetEntityLinkPacket.class);
             // Passenger metadata
             assertNextPacketType(context, SetEntityDataPacket.class);
+
+            // Java only checks if the custom name is visible for armor stands, so the name stays
             vehicle.updateBedrockMetadata();
-            assertNextPacket(context, () -> {
-                SetEntityDataPacket packet = new SetEntityDataPacket();
-                packet.setRuntimeEntityId(2);
-                packet.getMetadata().put(EntityDataTypes.NAME, "");
-                return packet;
-            });
+            assertNoNextPacket(context);
         });
     }
 
     @Test
-    void noPassengersShowsArmorStandName() {
+    void armorStandVehicleShowsNewName() {
         mockContextScoreboard(context -> {
-            ArmorStandEntity vehicle = spawnArmorStand(context, 2L);
+            spawnArmorStand(context, 2L);
             spawnArmorStand(context, 3L);
 
-            JavaSetPassengersTranslator setPassengersTranslator = new JavaSetPassengersTranslator();
-
-            context.translate(setPassengersTranslator, new ClientboundSetPassengersPacket(2, new int[]{3}));
+            context.translate(new JavaSetPassengersTranslator(), new ClientboundSetPassengersPacket(2, new int[]{3}));
             // Passenger/vehicle link
             assertNextPacketType(context, SetEntityLinkPacket.class);
             // Passenger metadata
             assertNextPacketType(context, SetEntityDataPacket.class);
-
-            vehicle.updateBedrockMetadata();
-            // Since the vehicle has no custom name, no new name should be sent
-            assertNoNextPacket(context);
 
             context.translate(new JavaSetEntityDataTranslator(), new ClientboundSetEntityDataPacket(2, new EntityMetadata[]{
                 new ObjectEntityMetadata<>(2, MetadataTypes.OPTIONAL_COMPONENT, Optional.of(Component.text("apples are gud")))
             }));
 
-            // Since it's a vehicle, the custom name should not be sent
-            assertNextPacketMatch(context, SetEntityDataPacket.class, packet -> {
-                assertEquals("", packet.getMetadata().get(EntityDataTypes.NAME));
-            });
-
-            context.translate(setPassengersTranslator, new ClientboundSetPassengersPacket(2, new int[0]));
-            // Passenger/vehicle link
-            assertNextPacketType(context, SetEntityLinkPacket.class);
-            // Passenger metadata
-            assertNextPacketType(context, SetEntityDataPacket.class);
-
-            // No longer a vehicle, now the name is sent
-            vehicle.updateBedrockMetadata();
+            // The custom name is sent, even though the armor stand is a vehicle
             assertNextPacketMatch(context, SetEntityDataPacket.class, packet -> {
                 assertEquals("apples are gud", packet.getMetadata().get(EntityDataTypes.NAME));
             });

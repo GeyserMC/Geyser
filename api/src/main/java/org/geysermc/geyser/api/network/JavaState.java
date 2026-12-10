@@ -28,7 +28,7 @@ package org.geysermc.geyser.api.network;
 /**
  * Represents the state of a Java connection.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface JavaState {
 

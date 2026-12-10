@@ -30,7 +30,7 @@ import org.checkerframework.common.value.qual.IntRange;
 /**
  * Represents the priority of a message when being processed.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public enum MessagePriority {
     FIRST(100),
@@ -55,9 +55,10 @@ public enum MessagePriority {
     }
 
     /**
-     * Returns a {@link MessagePriority} based on the given value.
+     * Returns the {@link MessagePriority} bucket closest to the given value.
      * <p>
-     * If the value is out of range, it will return {@link #NORMAL}.
+     * Values of 75 and above map to {@link #FIRST}, 25 to 74 to {@link #EARLY},
+     * -24 to 24 to {@link #NORMAL}, -74 to -25 to {@link #LATE}, and -75 and below to {@link #LAST}.
      *
      * @param value the priority value
      * @return the priority

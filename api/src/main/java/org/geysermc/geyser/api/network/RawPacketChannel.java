@@ -39,7 +39,7 @@ import org.geysermc.geyser.api.network.message.Message;
  * cannot infer the packet ID from the class itself, and it must be supplied
  * explicitly.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface RawPacketChannel extends PacketChannel {
 

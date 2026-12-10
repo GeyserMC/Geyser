@@ -74,7 +74,7 @@ import org.geysermc.geyser.api.util.Identifier;
  * an example on how to do this, please see the
  * <a href="https://geysermc.org/wiki/geyser/networking-api">Networking API documentation</a>.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface NetworkChannel {
 

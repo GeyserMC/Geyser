@@ -35,7 +35,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * dispatch. They almost always indicate a programming mistake in the extension
  * that owns the channel.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public class NetworkRegistrationException extends NetworkApiException {
 

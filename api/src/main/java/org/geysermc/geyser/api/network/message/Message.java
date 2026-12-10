@@ -33,7 +33,7 @@ import java.util.function.Supplier;
 /**
  * Represents a message that can be sent over the network.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface Message<T extends MessageBuffer> {
 
@@ -64,7 +64,7 @@ public interface Message<T extends MessageBuffer> {
     interface Packet extends PacketBase<MessageBuffer> {
 
         /**
-         * Creates a new packet message from the given packet object and direction.
+         * Creates a new packet message from the given packet object.
          *
          * @param packet the packet object to create the message from
          * @return a new packet message

@@ -36,7 +36,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * surfaces through Netty's pipeline. Use {@link #source()} to identify which
  * extension or plugin is at fault.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public class NetworkDispatchException extends NetworkApiException {
 

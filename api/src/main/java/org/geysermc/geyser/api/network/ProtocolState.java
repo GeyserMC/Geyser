@@ -28,7 +28,7 @@ package org.geysermc.geyser.api.network;
 /**
  * Represents the protocol state of a Java network connection.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public enum ProtocolState {
     /**

@@ -28,7 +28,7 @@ package org.geysermc.geyser.api.network.message;
 /**
  * A buffer for messages that can be sent over the network.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public interface MessageBuffer {
 

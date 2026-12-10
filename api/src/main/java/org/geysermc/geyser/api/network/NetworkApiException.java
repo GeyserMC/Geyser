@@ -36,7 +36,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * message} is written to be readable by server administrators who are not
  * developers, so they know which third party to contact.
  *
- * @since 2.9.2
+ * @since 2.12.2
  */
 public class NetworkApiException extends RuntimeException {
 
