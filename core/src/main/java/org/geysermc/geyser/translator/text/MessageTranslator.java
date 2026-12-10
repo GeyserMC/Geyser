@@ -25,14 +25,7 @@
 
 package org.geysermc.geyser.translator.text;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.TranslationArgument;
 import net.kyori.adventure.text.flattener.ComponentFlattener;
@@ -41,35 +34,44 @@ import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.renderer.TranslatableComponentRenderer;
-import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.text.serializer.legacy.CharacterAndFormat;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.nbt.NbtList;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
+import org.geysermc.adventure.text.serializer.nbt.HeterogeneousNbtList;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.session.cache.registry.JavaRegistries;
 import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.text.ChatDecoration;
-import org.geysermc.geyser.text.DummyLegacyHoverEventSerializer;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.text.MinecraftTranslationRegistry;
+import org.geysermc.geyser.util.SignUtils;
 import org.geysermc.mcprotocollib.protocol.data.DefaultComponentSerializer;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.chat.ChatType;
 import org.geysermc.mcprotocollib.protocol.data.game.chat.ChatTypeDecoration;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MessageTranslator {
     // These are used for handling the translations of the messages
     // Custom instead of TranslatableComponentRenderer#usingTranslationSource so we don't need to worry about finding a Locale class
     private static final TranslatableComponentRenderer<String> RENDERER = new MinecraftTranslationRegistry();
 
-    // Possible TODO: replace the legacy hover event serializer with an empty one since we have no use for hover events
-    private static final GsonComponentSerializer GSON_SERIALIZER;
-
+    private static final LegacyComponentSerializer LEGACY_JAVA_SERIALIZER = LegacyComponentSerializer.legacySection();
     private static final LegacyComponentSerializer BEDROCK_SERIALIZER;
+    private static final ComponentFlattener FLATTENER;
+    private static final BedrockStyleWriter.ColorCodes COLOR_CODES;
+    private static final LegacyComponentSerializer NO_COLOR_SERIALIZER;
     private static final String BEDROCK_COLORS;
     private static final String BEDROCK_DECORATIONS;
 
@@ -80,16 +82,9 @@ public class MessageTranslator {
     private static final String RESET = BASE + "r";
     private static final Pattern LOCALIZATION_PATTERN = Pattern.compile("%(?:(\\d+)\\$)?s");
 
-    static {
-        GSON_SERIALIZER = DefaultComponentSerializer.get()
-                .toBuilder()
-                // Use a custom legacy hover event deserializer since we don't use any of this data anyway, and
-                // fixes issues where legacy hover events throw deserialization errors
-                .legacyHoverEventSerializer(new DummyLegacyHoverEventSerializer())
-                .build();
-        // Tell MCProtocolLib to use this serializer, too.
-        DefaultComponentSerializer.set(GSON_SERIALIZER);
+    private static final String ERROR_MESSAGE = "§cReport to Geyser";
 
+    static {
         // Customize the formatting characters of our legacy serializer for bedrock edition
         List<CharacterAndFormat> formats = new ArrayList<>(CharacterAndFormat.defaults());
         // The following two do not yet exist on Bedrock - https://bugs.mojang.com/browse/MCPE-41729
@@ -110,7 +105,7 @@ public class MessageTranslator {
         formats.add(CharacterAndFormat.characterAndFormat('u', TextColor.color(154, 92, 198))); // Amethyst
         formats.add(CharacterAndFormat.characterAndFormat('v', TextColor.color(235, 114, 20))); // Resin
 
-        ComponentFlattener flattener = ComponentFlattener.basic().toBuilder()
+        FLATTENER = ComponentFlattener.basic().toBuilder()
             .nestingLimit(30)
             .complexMapper(TranslatableComponent.class, (translatable, consumer) -> {
                 final String translated = translatable.key();
@@ -151,10 +146,21 @@ public class MessageTranslator {
             })
             .build();
 
+        COLOR_CODES = new BedrockStyleWriter.ColorCodes(formats);
         BEDROCK_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
                 .formats(formats)
-                .flattener(flattener)
+                .flattener(FLATTENER)
                 .build();
+
+        NO_COLOR_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
+            .formats(List.of(
+                CharacterAndFormat.OBFUSCATED,
+                CharacterAndFormat.BOLD,
+                CharacterAndFormat.ITALIC,
+                CharacterAndFormat.WHITE
+            ))
+            .flattener(FLATTENER)
+            .build();
 
         // Cache all the legacy character codes and formats
 
@@ -178,42 +184,7 @@ public class MessageTranslator {
         }
     }
 
-    /**
-     * Convert a Java message to the legacy format ready for bedrock. Unlike
-     * {@link #convertMessageRaw(Component, String)} this adds a leading color reset. In Bedrock
-     * some places have build-in colors.
-     *
-     * @param message Java message
-     * @param locale Locale to use for translation strings
-     * @return Parsed and formatted message for bedrock
-     */
-    public static String convertMessage(Component message, String locale) {
-        return convertMessage(message, locale, true);
-    }
-
-    /**
-     * Convert a Java message to the legacy format ready for bedrock, for use in item tooltips
-     * (a gray color is applied).
-     *
-     * @param message Java message
-     * @param locale Locale to use for translation strings
-     * @return Parsed and formatted message for bedrock, in gray color
-     */
-    public static String convertMessageForTooltip(Component message, String locale) {
-        return RESET + ChatColor.GRAY + convertMessageRaw(message, locale);
-    }
-
-    /**
-     * Convert a Java message to the legacy format ready for bedrock. Unlike {@link #convertMessage(Component, String)}
-     * this version does not add a leading color reset. In Bedrock some places have build-in colors.
-     *
-     * @param message Java message
-     * @param locale Locale to use for translation strings
-     * @return Parsed and formatted message for bedrock
-     */
-    public static String convertMessageRaw(Component message, String locale) {
-        return convertMessage(message, locale, false);
-    }
+    /* ===== Java -> Bedrock conversion ===== */
 
     private static String convertMessage(Component message, String locale, boolean addLeadingResetFormat) {
         // Converting messages is quite a hot path, so the code is a bit less optimized for reading and more optimized for performance.
@@ -278,53 +249,83 @@ public class MessageTranslator {
 
             return finalLegacy.toString();
         } catch (Exception e) {
-            GeyserImpl.getInstance().getLogger().debug(GSON_SERIALIZER.serialize(message));
+            if (GeyserImpl.getInstance().config().debugMode()) {
+                GeyserImpl.getInstance().getLogger().debug(DefaultComponentSerializer.nbt().serialize(message));
+            }
             GeyserImpl.getInstance().getLogger().error("Failed to parse message", e);
 
             return "";
         }
     }
 
-    private static int setFormattingFlag(int flags, char format) {
-        // Reset resets all formatting, and is registered as neither a color nor decoration.
-        if (format == 'r') {
-            return 0;
-        }
+    public static String convertNoColorMessage(Component message, String locale) {
+        // Translate the component
+        message = RENDERER.render(message, locale);
 
-        int index = BEDROCK_COLORS.indexOf(format);
-        if (index == -1) {
-            index = BEDROCK_DECORATIONS.indexOf(format);
-            if (index == -1) {
-                // Just silently ignore if it's an unknown format
-                return flags;
-            }
-
-            // You can have multiple decorations.
-            return flags | (1 << (BEDROCK_COLORS.length() + index));
-        }
-
-        // Colors reset all formatting on Java Edition. Note that Bedrock Edition doesn't do this,
-        // but the method callee makes sure that a reset is added.
-        return 1 << index;
+        // Wait what, color? Yes! LegacyComponentSerializer NoSuchElementExceptions with no colors present, so we add white and remove!
+        return NO_COLOR_SERIALIZER.serialize(message).replace("" + LegacyComponentSerializer.SECTION_CHAR + CharacterAndFormat.WHITE.character(), "");
     }
 
-    private static void applyFormattingFlags(int flags, StringBuilder builder) {
-        int colorCount = BEDROCK_COLORS.length();
-
-        for (int i = 0; i < colorCount; i++) {
-            if (((flags >> i) & 0x01) == 0x01) {
-                builder.append(BASE).append(BEDROCK_COLORS.charAt(i));
-            }
-        }
-        for (int i = 0; i < BEDROCK_DECORATIONS.length(); i++) {
-            if (((flags >> (i + colorCount)) & 0x01) == 0x01) {
-                builder.append(BASE).append(BEDROCK_DECORATIONS.charAt(i));
-            }
-        }
+    /**
+     * Convert a Java message to the legacy format ready for bedrock. Unlike {@link #convertMessage(Component, String)}
+     * this version does not add a leading color reset. In Bedrock some places have build-in colors.
+     *
+     * @param message Java message
+     * @param locale Locale to use for translation strings
+     * @return Parsed and formatted message for bedrock
+     */
+    public static String convertMessageRaw(Component message, String locale) {
+        return convertMessage(message, locale, false);
     }
 
-    public static String convertJsonMessage(String message, String locale) {
-        return convertMessage(GSON_SERIALIZER.deserialize(message), locale);
+    /**
+     * Convert a Java message to the legacy format ready for bedrock. Unlike
+     * {@link #convertMessageRaw(Component, String)} this adds a leading color reset. In Bedrock
+     * some places have build-in colors.
+     *
+     * @param message Java message
+     * @param locale Locale to use for translation strings
+     * @return Parsed and formatted message for bedrock
+     */
+    public static String convertMessage(Component message, String locale) {
+        return convertMessage(message, locale, true);
+    }
+
+    /**
+     * Convert a Java message for a place where the Bedrock client already puts its own format codes in front of
+     * the text, such as item names and lore. Codes are only written where the message's style differs from that.
+     *
+     * @param message Java message, with its base style (e.g. the item's rarity colour) already applied
+     * @param locale Locale to use for translation strings
+     * @param clientStyle the style the Bedrock client applies in front of the text, without a colour if that is
+     *                    unknown, so one is always written
+     * @return Parsed and formatted message for bedrock
+     */
+    public static String convertMessageAfterClientStyle(Component message, String locale, Style clientStyle) {
+        return convertMessageAfterClientStyle(message, locale, clientStyle, null);
+    }
+
+    /**
+     * Like {@link #convertMessageAfterClientStyle(Component, String, Style)}, for text the client appends more text to.
+     *
+     * @param trailingStyle the style to switch back to at the end, so the client's appended text gets it,
+     *                      or {@code null} if nothing follows
+     */
+    public static String convertMessageAfterClientStyle(Component message, String locale, Style clientStyle, @Nullable Style trailingStyle) {
+        try {
+            BedrockStyleWriter writer = new BedrockStyleWriter(COLOR_CODES, clientStyle);
+            FLATTENER.flatten(RENDERER.render(message, locale), writer);
+            if (trailingStyle != null) {
+                writer.switchTo(trailingStyle);
+            }
+            return writer.result();
+        } catch (Exception e) {
+            if (GeyserImpl.getInstance().config().debugMode()) {
+                GeyserImpl.getInstance().getLogger().debug(DefaultComponentSerializer.nbt().serialize(message));
+            }
+            GeyserImpl.getInstance().getLogger().error("Failed to parse message", e);
+            return "";
+        }
     }
 
     /**
@@ -342,40 +343,111 @@ public class MessageTranslator {
         return convertMessage(message, GeyserLocale.getDefaultLocale());
     }
 
+    /* === java (legacy § strings) -> bedrock conversion === */
+
     /**
-     * Verifies the message is valid JSON in case it's plaintext. Works around GsonComponentSerializer not using lenient mode.
-     * See <a href="https://wiki.vg/Chat">here</a> for messages sent in lenient mode, and for a description on leniency.
+     * Converts a legacy Java string (using Java §-prefixed formatting codes) to a bedrock message.
      *
-     * @param message Potentially lenient JSON message
-     * @param locale Locale to use for translation strings
-     * @return Bedrock formatted message
+     * <p>This method parses the string into a component using {@link LegacyComponentSerializer},
+     * then converts that component using {@link MessageTranslator#convertMessage(Component, String)}.</p>
+     *
+     * @param message the legacy Java message
+     * @param locale the locale
+     * @return the converted message to be sent to bedrock
      */
-    public static String convertMessageLenient(String message, String locale) {
-        if (message == null) {
-            return "";
-        }
-        if (message.isBlank()) {
-            return message;
-        }
-
+    public static String convertLegacyMessage(String message, String locale) {
+        // Parse legacy message into component with LEGACY_JAVA_SERIALIZER, then convert component to bedrock string
         try {
-            return convertJsonMessage(message, locale);
-        } catch (Exception ignored) {
-            // Use the default legacy serializer since message is java-legacy
-            String convertedMessage = convertMessage(LegacyComponentSerializer.legacySection().deserialize(message), locale);
-
-            // We have to do this since Adventure strips the starting reset character
-            if (message.startsWith(RESET) && !convertedMessage.startsWith(RESET)) {
-                convertedMessage = RESET + convertedMessage;
-            }
-
-            return convertedMessage;
+            Component deserialized = LEGACY_JAVA_SERIALIZER.deserialize(message);
+            return convertMessage(deserialized, locale);
+        } catch (RuntimeException exception) {
+            return ERROR_MESSAGE;
         }
     }
 
-    public static String convertMessageLenient(String message) {
-        return convertMessageLenient(message, GeyserLocale.getDefaultLocale());
+    /**
+     * Shorthand for {@link MessageTranslator#convertLegacyMessage(String, String)}.
+     */
+    public static String convertLegacyMessage(GeyserSession session, String message) {
+        return convertLegacyMessage(message, session.locale());
     }
+
+    /* === java (nbt) -> bedrock conversion === */
+
+    /**
+     * Uses {@link MessageTranslator#convertNbtMessage(GeyserSession, Object)} to convert a Java text component,
+     * serialised to NBT, to a bedrock string.
+     *
+     * <p>This method has a few special cases:</p>
+     *
+     * <ul>
+     *     <li>For {@code null} messages, an empty string is returned.</li>
+     *     <li>For {@link String} tags, of which {@link String#isBlank()} returns true, the original, not-converted string is returned.</li>
+     *     <li>For empty {@link NbtList}s, an empty string is returned.</li>
+     *     <li>When {@link MessageTranslator#convertNbtMessage(GeyserSession, Object)} throws a {@link RuntimeException}, {@code fallback} is returned.</li>
+     * </ul>
+     *
+     * <p>Generally, prefer this method over {@link MessageTranslator#convertNbtMessage(Object, String)}, as it is safer and handles edge-cases.</p>
+     *
+     * @param tag the NBT tag to convert
+     * @param locale the locale to use
+     * @param fallback the string to return when an error occurs during conversion
+     * @return the converted message to be sent to bedrock
+     */
+    public static String convertLenientNbtMessage(@Nullable Object tag, String locale, String fallback) {
+        return switch (tag) {
+            case null -> "";
+            case String message when message.isBlank() -> message;
+            case NbtList<?> list when list.isEmpty() -> "";
+            default -> {
+                try {
+                    yield convertNbtMessage(tag, locale);
+                } catch (RuntimeException exception) {
+                    GeyserImpl.getInstance().getLogger().debug("Failed to translate NBT message leniently: " + tag, exception);
+                    yield fallback;
+                }
+            }
+        };
+    }
+
+    /**
+     * Shorthand for {@link MessageTranslator#convertLenientNbtMessage(Object, String, String)}, uses {@code "Report to Geyser"} as fallback.
+     */
+    public static String convertLenientNbtMessage(@Nullable Object tag, String locale) {
+        return convertLenientNbtMessage(tag, locale, ERROR_MESSAGE);
+    }
+
+    /**
+     * Shorthand for {@link MessageTranslator#convertLenientNbtMessage(Object, String, String)}, uses {@code "Report to Geyser"} as fallback and the session's locale.
+     */
+    public static String convertLenientNbtMessage(GeyserSession session, @Nullable Object tag) {
+        return convertLenientNbtMessage(tag, session.locale());
+    }
+
+    /**
+     * Shorthand method for {@link MessageTranslator#convertNbtMessage(Object, String)}.
+     *
+     * <p>Generally, prefer {@link MessageTranslator#convertLenientNbtMessage(GeyserSession, Object)} over this method, as it is safer and handles edge-cases.</p>
+     */
+    public static String convertNbtMessage(GeyserSession session, Object tag) {
+        return convertNbtMessage(tag, session.locale());
+    }
+
+    /**
+     * Parses the given NBT tag as a {@link Component} using {@link MessageTranslator#componentFromNbtTag(Object)}, then converts it
+     * to a bedrock message using {@link MessageTranslator#convertMessage(Component, String)}.
+     *
+     * <p>Generally prefer {@link MessageTranslator#convertLenientNbtMessage(Object, String)}, as it is safer and handles edge-cases.</p>
+     *
+     * @param tag the NBT tag to convert
+     * @param locale the locale to use
+     * @return the converted message to be sent to bedrock
+     */
+    public static String convertNbtMessage(Object tag, String locale) {
+        return convertMessage(componentFromNbtTag(tag), locale);
+    }
+
+    /* === Java -> Bedrock conversion (plain text) === */
 
     /**
      * Convert a Java message to plain text
@@ -389,6 +461,20 @@ public class MessageTranslator {
             return "";
         }
         return PlainTextComponentSerializer.plainText().serialize(RENDERER.render(message, locale));
+    }
+
+    /**
+     * Java's <a href="https://mcsrc.dev/2/26.3/net/minecraft/util/StringUtil">StringUtil#isBlank</a>: empty, or only
+     * whitespace and space characters (unlike {@link String#isBlank()}, which misses e.g. a no-break space).
+     */
+    public static boolean isJavaBlank(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -431,7 +517,7 @@ public class MessageTranslator {
         if (message.startsWith("{") && message.endsWith("}")) {
             // Message is a JSON object
             try {
-                messageComponent = GSON_SERIALIZER.deserialize(message);
+                messageComponent = DefaultComponentSerializer.get().deserialize(message);
                 // Translate any components that require it
                 messageComponent = RENDERER.render(messageComponent, locale);
             } catch (Exception ignored) {
@@ -441,6 +527,146 @@ public class MessageTranslator {
             messageComponent = LegacyComponentSerializer.legacySection().deserialize(message);
         }
         return PlainTextComponentSerializer.plainText().serialize(messageComponent);
+    }
+
+    /* ===== Java (NBT) component deserialisation ===== */
+
+    public static Component componentFromNbtTag(@Nullable Object nbtTag) {
+        if (nbtTag == null) {
+            return Component.empty();
+        }
+        return DefaultComponentSerializer.nbt().deserialize(nbtTag);
+    }
+
+    public static List<String> signTextFromNbtTag(GeyserSession session, Object nbtTag) {
+        // Try to parse the entire list as a component, which should work because the serializer allows deserializing a list of components,
+        // then convert each child component separately
+        // We have to convert sign text this way because the list can be a combination of e.g. compound tags and string tags wrapped in a compound (a heterogeneous NBT list)
+
+        if (!(nbtTag instanceof NbtList<?> list)) {
+            GeyserImpl.getInstance().getLogger().debug("Failed to translate sign text from NBT tag: " + nbtTag + " (was not a list of components)");
+            return List.of(ERROR_MESSAGE);
+        }
+
+        List<Object> components = HeterogeneousNbtList.tryUnwrap(list);
+
+        try {
+            List<String> messages = new ArrayList<>(components.size());
+            for (Object component : components) {
+                messages.add(convertMessageRaw(componentFromNbtTag(component), session.locale()));
+            }
+            return Collections.unmodifiableList(messages);
+        } catch (RuntimeException exception) {
+            GeyserImpl.getInstance().getLogger().debug("Failed to translate sign text from NBT tag: " + nbtTag, exception);
+            return List.of(ERROR_MESSAGE);
+        }
+    }
+
+    public static Style getStyleFromNbtMap(NbtMap map) {
+        Style.Builder style = Style.style();
+
+        String colorString = map.getString("color", null);
+        if (colorString != null && !colorString.isEmpty()) {
+            if (colorString.charAt(0) == TextColor.HEX_CHARACTER) {
+                style.color(TextColor.fromHexString(colorString));
+            } else {
+                style.color(NamedTextColor.NAMES.value(colorString));
+            }
+        }
+
+        map.listenForBoolean("bold", value -> style.decoration(TextDecoration.BOLD, value));
+        map.listenForBoolean("italic", value -> style.decoration(TextDecoration.ITALIC, value));
+        map.listenForBoolean("underlined", value -> style.decoration(TextDecoration.UNDERLINED, value));
+        map.listenForBoolean("strikethrough", value -> style.decoration(TextDecoration.STRIKETHROUGH, value));
+        map.listenForBoolean("obfuscated", value -> style.decoration(TextDecoration.OBFUSCATED, value));
+
+        return style.build();
+    }
+
+    /* ===== Utility methods ===== */
+
+    public static String wrapLines(String text, int width) {
+        List<String> lines = new ArrayList<>();
+        // Bedrock only keeps colors across new lines, so carry the formatting over and reapply it to every line
+        String formatting = "";
+        for (String line : text.split("\n", -1)) {
+            formatting = wrapLine(formatting, line, width, lines);
+        }
+
+        return String.join("\n", lines);
+    }
+
+    /**
+     * @return the formatting active at the end of the line
+     */
+    private static String wrapLine(String prefix, String line, int width, List<String> lines) {
+        String formatting = prefix;
+        boolean bold = prefix.contains(ChatColor.BOLD);
+        int start = 0;
+        int lineWidth = 0;
+
+        int lastSpace = -1;
+        String formattingAtSpace = "";
+        boolean boldAtSpace = false;
+
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == ChatColor.ESCAPE && i + 1 < line.length()) {
+                char code = Character.toLowerCase(line.charAt(++i));
+                if (code == 'r') {
+                    formatting = "";
+                    bold = false;
+                } else if (Character.digit(code, 16) != -1) {
+                    // Colors reset any other formatting
+                    formatting = ChatColor.ESCAPE + String.valueOf(code);
+                    bold = false;
+                } else {
+                    formatting += ChatColor.ESCAPE + String.valueOf(code);
+                    bold |= code == 'l';
+                }
+                continue;
+            }
+
+            if (c == ' ') {
+                lastSpace = i;
+                formattingAtSpace = formatting;
+                boldAtSpace = bold;
+            }
+
+            int charWidth = SignUtils.getCharacterWidth(c) + (bold ? 1 : 0);
+            if (lineWidth > 0 && lineWidth + charWidth > width) {
+                if (lastSpace > start) {
+                    // Break at the last space, which Java drops
+                    addLine(prefix + line.substring(start, lastSpace), lines);
+                    start = lastSpace + 1;
+                    formatting = formattingAtSpace;
+                    bold = boldAtSpace;
+                } else {
+                    addLine(prefix + line.substring(start, i), lines);
+                    start = i;
+                }
+                prefix = formatting;
+                lineWidth = 0;
+                lastSpace = -1;
+                // Rescan from the start of the new line
+                i = start - 1;
+                continue;
+            }
+            lineWidth += charWidth;
+        }
+        addLine(prefix + line.substring(start), lines);
+        return formatting;
+    }
+
+    private static void addLine(String line, List<String> lines) {
+        // Lines with only formatting codes don't render, so give them something to show
+        for (int i = 0; i < line.length(); i++) {
+            if (line.charAt(i) != ChatColor.ESCAPE || ++i >= line.length()) {
+                lines.add(line);
+                return;
+            }
+        }
+        lines.add(line.isEmpty() ? line : line + " ");
     }
 
     public static void handleChatPacket(GeyserSession session, Component message, Holder<ChatType> chatTypeHolder, Component targetName, Component sender, @Nullable UUID senderUuid) {
@@ -466,14 +692,14 @@ public class MessageTranslator {
 
         textPacket.setNeedsTranslation(false);
 
-        ChatType chatType = chatTypeHolder.getOrCompute(session.getRegistryCache().registry(JavaRegistries.CHAT_TYPE)::byId);
+        ChatType chatType = chatTypeHolder.getOrCompute(JavaRegistries.CHAT_TYPE.resolver(session));
         if (chatType != null && chatType.chat() != null) {
             var chat = chatType.chat();
             // As of 1.19 - do this to apply all the styling for signed messages
             // Though, Bedrock cannot care about the signed stuff.
             TranslatableComponent.Builder withDecoration = Component.translatable()
-                    .key(chat.translationKey())
-                    .style(ChatDecoration.getStyle(chat));
+                .key(chat.translationKey())
+                .style(ChatDecoration.getStyle(chat));
             List<ChatTypeDecoration.Parameter> parameters = chat.parameters();
             List<Component> args = new ArrayList<>(3);
             if (parameters.contains(ChatDecoration.Parameter.TARGET)) {
@@ -547,122 +773,42 @@ public class MessageTranslator {
         return new String(newChars, 0, count - (whitespacesCount > 0 ? 1 : 0)).trim();
     }
 
-    /**
-     * Deserialize an NbtMap with a description text component (usually provided from a registry) into a Bedrock-formatted string.
-     */
-    public static String deserializeDescription(GeyserSession session, NbtMap tag) {
-        Object description = tag.get("description");
-        Component parsed = componentFromNbtTag(description);
-        return convertMessage(session, parsed);
-    }
-
-    /**
-     * Deserialize an NbtMap with a description text component (usually provided from a registry) into a Bedrock-formatted string.
-     */
-    public static String deserializeDescriptionForTooltip(GeyserSession session, NbtMap tag) {
-        Object description = tag.get("description");
-        Component parsed = componentFromNbtTag(description);
-        return convertMessageForTooltip(parsed, session.locale());
-    }
-
-    /**
-     * Should only be used by {@link org.geysermc.geyser.session.cache.RegistryCache.RegistryReader}s, as these do not always have a {@link GeyserSession} available.
-     */
-    public static @Nullable String convertFromNullableNbtTag(Optional<GeyserSession> session, @Nullable Object nbtTag) {
-        if (nbtTag == null) {
-            return null;
+    private static int setFormattingFlag(int flags, char format) {
+        // Reset resets all formatting, and is registered as neither a color nor decoration.
+        if (format == 'r') {
+            return 0;
         }
-        return session.map(present -> convertMessage(present, componentFromNbtTag(nbtTag)))
-            .orElse("MISSING GEYSER SESSION");
-    }
 
-    public static Component componentFromNbtTag(Object nbtTag) {
-        return componentFromNbtTag(nbtTag, Style.empty());
-    }
-
-    public static List<String> signTextFromNbtTag(GeyserSession session, List<?> nbtTag) {
-        var components = componentsFromNbtList(nbtTag, Style.empty());
-        List<String> messages = new ArrayList<>();
-        for (Component component : components) {
-            messages.add(convertMessageRaw(component, session.locale()));
-        }
-        return messages;
-    }
-
-    private static Component componentFromNbtTag(Object nbtTag, Style style) {
-        if (nbtTag instanceof String literal) {
-            return Component.text(literal).style(style);
-        } else if (nbtTag instanceof List<?> list) {
-            return Component.join(JoinConfiguration.noSeparators(), componentsFromNbtList(list, style));
-        } else if (nbtTag instanceof NbtMap map) {
-            Component component = null;
-            String text = map.getString("text", map.getString("", null));
-            if (text != null) {
-                component = Component.text(text);
-            } else {
-                String translateKey = map.getString("translate", null);
-                if (translateKey != null) {
-                    String fallback = map.getString("fallback", null);
-                    List<Component> args = new ArrayList<>();
-
-                    Object with = map.get("with");
-                    if (with instanceof List<?> list) {
-                        args = componentsFromNbtList(list, style);
-                    } else if (with != null) {
-                        args.add(componentFromNbtTag(with, style));
-                    }
-                    component = Component.translatable(translateKey, fallback, args);
-                }
+        int index = BEDROCK_COLORS.indexOf(format);
+        if (index == -1) {
+            index = BEDROCK_DECORATIONS.indexOf(format);
+            if (index == -1) {
+                // Just silently ignore if it's an unknown format
+                return flags;
             }
 
-            if (component != null) {
-                Style newStyle = getStyleFromNbtMap(map, style);
-                component = component.style(newStyle);
+            // You can have multiple decorations.
+            return flags | (1 << (BEDROCK_COLORS.length() + index));
+        }
 
-                Object extra = map.get("extra");
-                if (extra != null) {
-                    component = component.append(componentFromNbtTag(extra, newStyle));
-                }
+        // Colors reset all formatting on Java Edition. Note that Bedrock Edition doesn't do this,
+        // but the method callee makes sure that a reset is added.
+        return 1 << index;
+    }
 
-                return component;
+    private static void applyFormattingFlags(int flags, StringBuilder builder) {
+        int colorCount = BEDROCK_COLORS.length();
+
+        for (int i = 0; i < colorCount; i++) {
+            if (((flags >> i) & 0x01) == 0x01) {
+                builder.append(BASE).append(BEDROCK_COLORS.charAt(i));
             }
         }
-
-        GeyserImpl.getInstance().getLogger().error("Expected tag to be a literal string, a list of components, or a component object with a text/translate key: " + nbtTag);
-        return Component.empty();
-    }
-
-    private static List<Component> componentsFromNbtList(List<?> list, Style style) {
-        List<Component> components = new ArrayList<>();
-        for (Object entry : list) {
-            components.add(componentFromNbtTag(entry, style));
-        }
-        return components;
-    }
-
-    public static Style getStyleFromNbtMap(NbtMap map) {
-        Style.Builder style = Style.style();
-
-        String colorString = map.getString("color", null);
-        if (colorString != null && !colorString.isEmpty()) {
-            if (colorString.charAt(0) == TextColor.HEX_CHARACTER) {
-                style.color(TextColor.fromHexString(colorString));
-            } else {
-                style.color(NamedTextColor.NAMES.value(colorString));
+        for (int i = 0; i < BEDROCK_DECORATIONS.length(); i++) {
+            if (((flags >> (i + colorCount)) & 0x01) == 0x01) {
+                builder.append(BASE).append(BEDROCK_DECORATIONS.charAt(i));
             }
         }
-
-        map.listenForBoolean("bold", value -> style.decoration(TextDecoration.BOLD, value));
-        map.listenForBoolean("italic", value -> style.decoration(TextDecoration.ITALIC, value));
-        map.listenForBoolean("underlined", value -> style.decoration(TextDecoration.UNDERLINED, value));
-        map.listenForBoolean("strikethrough", value -> style.decoration(TextDecoration.STRIKETHROUGH, value));
-        map.listenForBoolean("obfuscated", value -> style.decoration(TextDecoration.OBFUSCATED, value));
-
-        return style.build();
-    }
-
-    public static Style getStyleFromNbtMap(NbtMap map, Style base) {
-        return base.merge(getStyleFromNbtMap(map));
     }
 
     private static boolean endsWith(StringBuilder builder, String suffix) {

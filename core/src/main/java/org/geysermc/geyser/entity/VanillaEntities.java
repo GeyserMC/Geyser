@@ -36,6 +36,7 @@ import org.geysermc.geyser.entity.type.ArrowEntity;
 import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.CommandBlockMinecartEntity;
+import org.geysermc.geyser.entity.type.CushionEntity;
 import org.geysermc.geyser.entity.type.DisplayBaseEntity;
 import org.geysermc.geyser.entity.type.EnderCrystalEntity;
 import org.geysermc.geyser.entity.type.EnderEyeEntity;
@@ -161,7 +162,6 @@ import org.geysermc.geyser.entity.type.player.MannequinEntity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.translator.text.MessageTranslator;
-import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
@@ -200,6 +200,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<CowEntity> COW;
     public static final VanillaEntityType<CreakingEntity> CREAKING;
     public static final VanillaEntityType<CreeperEntity> CREEPER;
+    public static final VanillaEntityType<CushionEntity> CUSHION;
     public static final VanillaEntityType<BoatEntity> DARK_OAK_BOAT;
     public static final VanillaEntityType<ChestBoatEntity> DARK_OAK_CHEST_BOAT;
     public static final VanillaEntityType<DolphinEntity> DOLPHIN;
@@ -251,6 +252,10 @@ public final class VanillaEntities {
     public static final VanillaEntityType<BoatEntity> MANGROVE_BOAT;
     public static final VanillaEntityType<ChestBoatEntity> MANGROVE_CHEST_BOAT;
     public static final VanillaEntityType<MannequinEntity> MANNEQUIN;
+    /**
+     * Is only ever sent over the network within (non-vanilla) entity type tags.
+     */
+    public static final VanillaEntityType<Entity> MARKER;
     public static final VanillaEntityType<MinecartEntity> MINECART;
     public static final VanillaEntityType<MooshroomEntity> MOOSHROOM;
     public static final VanillaEntityType<ChestedHorseEntity> MULE;
@@ -272,6 +277,8 @@ public final class VanillaEntities {
     public static final VanillaEntityType<PillagerEntity> PILLAGER;
     public static final VanillaEntityType<PlayerEntity> PLAYER;
     public static final VanillaEntityType<PolarBearEntity> POLAR_BEAR;
+    public static final VanillaEntityType<BoatEntity> POPLAR_BOAT;
+    public static final VanillaEntityType<ChestBoatEntity> POPLAR_CHEST_BOAT;
     public static final VanillaEntityType<ThrownPotionEntity> SPLASH_POTION;
     public static final VanillaEntityType<ThrownPotionEntity> LINGERING_POTION;
     public static final VanillaEntityType<PufferFishEntity> PUFFERFISH;
@@ -327,7 +334,7 @@ public final class VanillaEntities {
     /**
      * Is not sent over the network
      */
-    public static final VanillaEntityType<EnderDragonPartEntity> ENDER_DRAGON_PART;
+    public static final UntypedEntityType<EnderDragonPartEntity> ENDER_DRAGON_PART;
 
     public static final float PLAYER_ENTITY_OFFSET;
 
@@ -351,6 +358,11 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.FLOAT, AreaEffectCloudEntity::setRadius)
                     .addTranslator(null) // Waiting
                     .addTranslator(MetadataTypes.PARTICLE, AreaEffectCloudEntity::setParticle)
+                    .build();
+            CUSHION = VanillaEntityType.inherited(CushionEntity::new, entityBase)
+                    .type(EntityType.CUSHION)
+                    .width(1.0F).height(0.25F)
+                    .addTranslator(MetadataTypes.DYE_COLOR, CushionEntity::setDyeColor)
                     .build();
             DRAGON_FIREBALL = VanillaEntityType.inherited(FireballEntity::new, entityBase)
                     .type(EntityType.DRAGON_FIREBALL)
@@ -438,12 +450,12 @@ public final class VanillaEntities {
                     .addTranslator(null) // Transformation interpolation duration
                     .addTranslator(null) // Position/Rotation interpolation duration
                     .addTranslator(MetadataTypes.VECTOR3, DisplayBaseEntity::setTranslation) // Translation
-                    .addTranslator(null) // Scale
-                    .addTranslator(null) // Left rotation
-                    .addTranslator(null) // Right rotation
-                    .addTranslator(null) // Billboard render constraints
+                    .addTranslator(MetadataTypes.VECTOR3, DisplayBaseEntity::setScale) // Scale
+                    .addTranslator(MetadataTypes.QUATERNION, DisplayBaseEntity::setLeftRotation) // Left rotation
+                    .addTranslator(MetadataTypes.QUATERNION, DisplayBaseEntity::setRightRotation) // Right rotation
+                    .addTranslator(MetadataTypes.BYTE, DisplayBaseEntity::setBillboard) // Billboard render constraints
                     .addTranslator(null) // Brightness override
-                    .addTranslator(null) // View range
+                    .addTranslator(MetadataTypes.FLOAT, DisplayBaseEntity::setViewDistance) // View range
                     .addTranslator(null) // Shadow radius
                     .addTranslator(null) // Shadow strength
                     .addTranslator(null) // Width
@@ -453,11 +465,11 @@ public final class VanillaEntities {
             TEXT_DISPLAY = VanillaEntityType.inherited(TextDisplayEntity::new, displayBase)
                     .type(EntityType.TEXT_DISPLAY)
                     .bedrockDefinition(BedrockEntityDefinitions.ARMOR_STAND)
-                    .addTranslator(MetadataTypes.COMPONENT, TextDisplayEntity::setText)
-                    .addTranslator(null) // Line width
-                    .addTranslator(null) // Background color
-                    .addTranslator(null) // Text opacity
-                    .addTranslator(null) // Bit mask
+                    .addTranslator(MetadataTypes.COMPONENT, TextDisplayEntity::setTextMetadata)
+                    .addTranslator(MetadataTypes.INT, TextDisplayEntity::setLineWidth) // Line width
+                    .addTranslator(MetadataTypes.INT, TextDisplayEntity::setBackgroundColor) // Background color
+                    .addTranslator(MetadataTypes.BYTE, TextDisplayEntity::setTextOpacity) // Text opacity
+                    .addTranslator(MetadataTypes.BYTE, TextDisplayEntity::setStyleFlags) // Bit mask
                     .build();
 
             INTERACTION = VanillaEntityType.inherited(InteractionEntity::new, entityBase)
@@ -643,6 +655,7 @@ public final class VanillaEntities {
             OAK_BOAT = buildBoat(boatBase, EntityType.OAK_BOAT, BoatEntity.BoatVariant.OAK);
             SPRUCE_BOAT = buildBoat(boatBase, EntityType.SPRUCE_BOAT, BoatEntity.BoatVariant.SPRUCE);
             PALE_OAK_BOAT = buildBoat(boatBase, EntityType.PALE_OAK_BOAT, BoatEntity.BoatVariant.PALE_OAK);
+            POPLAR_BOAT = buildBoat(boatBase, EntityType.POPLAR_BOAT, BoatEntity.BoatVariant.POPLAR);
 
             EntityTypeBase<ChestBoatEntity> chestBoatBase = EntityTypeBase.baseInherited(ChestBoatEntity.class, boatBase)
                 .build();
@@ -657,6 +670,7 @@ public final class VanillaEntities {
             OAK_CHEST_BOAT = buildChestBoat(chestBoatBase, EntityType.OAK_CHEST_BOAT, BoatEntity.BoatVariant.OAK);
             SPRUCE_CHEST_BOAT = buildChestBoat(chestBoatBase, EntityType.SPRUCE_CHEST_BOAT, BoatEntity.BoatVariant.SPRUCE);
             PALE_OAK_CHEST_BOAT = buildChestBoat(chestBoatBase, EntityType.PALE_OAK_CHEST_BOAT, BoatEntity.BoatVariant.PALE_OAK);
+            POPLAR_CHEST_BOAT = buildChestBoat(chestBoatBase, EntityType.POPLAR_CHEST_BOAT, BoatEntity.BoatVariant.POPLAR);
         }
 
         EntityTypeBase<LivingEntity> livingEntityBase = EntityTypeBase.baseInherited(LivingEntity.class, entityBase)
@@ -696,6 +710,10 @@ public final class VanillaEntities {
             .addTranslator(MetadataTypes.RESOLVABLE_PROFILE, MannequinEntity::setProfile)
             .addTranslator(null) // Immovable
             .addTranslator(MetadataTypes.OPTIONAL_COMPONENT, MannequinEntity::setDescription)
+            .build();
+
+        MARKER = VanillaEntityType.inherited(null, entityBase)
+            .type(EntityType.MARKER)
             .build();
 
         PLAYER = VanillaEntityType.<PlayerEntity>inherited(null, avatarEntityBase)
@@ -1140,9 +1158,9 @@ public final class VanillaEntities {
                     .addTranslator(null) // From bucket
                     .build();
 
-            VanillaEntityType<AbstractMerchantEntity> abstractVillagerEntityBase = VanillaEntityType.inherited(AbstractMerchantEntity::new, ageableEntityBase)
+            EntityTypeBase<AbstractMerchantEntity> abstractVillagerEntityBase = EntityTypeBase.baseInherited(AbstractMerchantEntity.class, ageableEntityBase)
                     .addTranslator(null) // Unhappy ticks
-                    .build(false);
+                    .build();
             VILLAGER = VanillaEntityType.inherited(VillagerEntity::new, abstractVillagerEntityBase)
                     .type(EntityType.VILLAGER)
                     .height(1.8f).width(0.6f)
@@ -1150,7 +1168,7 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.VILLAGER_DATA, VillagerEntity::setVillagerData)
                     .addTranslator(null) // Villager data finalized
                     .build();
-            WANDERING_TRADER = VanillaEntityType.inherited(abstractVillagerEntityBase.factory(), abstractVillagerEntityBase)
+            WANDERING_TRADER = VanillaEntityType.inherited(AbstractMerchantEntity::new, abstractVillagerEntityBase)
                     .type(EntityType.WANDERING_TRADER)
                     .height(1.8f).width(0.6f)
                     .build();
@@ -1274,13 +1292,9 @@ public final class VanillaEntities {
                 .build();
 
         // As of 1.18 these don't track entity data at all
-        ENDER_DRAGON_PART = VanillaEntityType.<EnderDragonPartEntity>builder(null)
-                .bedrockDefinition(BedrockEntityDefinitions.ARMOR_STAND) // Emulated
-                .build(false); // Never sent over the network
+        ENDER_DRAGON_PART = new UntypedEntityType<>(BedrockEntityDefinitions.ARMOR_STAND); // Emulated
 
         PLAYER_ENTITY_OFFSET = PLAYER.offset();
-
-        Registries.JAVA_ENTITY_IDENTIFIERS.get().put("minecraft:marker", null); // We don't need an entity definition for this as it is never sent over the network
     }
 
     private static VanillaEntityType<BoatEntity> buildBoat(EntityTypeBase<BoatEntity> base, EntityType EntityType, BoatEntity.BoatVariant variant) {
@@ -1297,8 +1311,8 @@ public final class VanillaEntities {
             .build();
     }
 
-    public static void init() {
-        EntityUtils.callEntityEvents();
+    public static void bootstrap() {
+        // noop
     }
 
     private VanillaEntities() {

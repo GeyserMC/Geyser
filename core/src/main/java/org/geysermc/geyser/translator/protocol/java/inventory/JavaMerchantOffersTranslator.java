@@ -25,11 +25,6 @@
 
 package org.geysermc.geyser.translator.protocol.java.inventory;
 
-import org.geysermc.geyser.inventory.InventoryHolder;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
-import org.geysermc.mcprotocollib.protocol.data.game.inventory.VillagerTrade;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundMerchantOffersPacket;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
@@ -39,8 +34,9 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateTradePacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.inventory.Inventory;
+import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.MerchantContainer;
-import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
@@ -48,6 +44,10 @@ import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.MathUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.VillagerTrade;
+import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundMerchantOffersPacket;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -114,7 +114,12 @@ public class JavaMerchantOffersTranslator extends PacketTranslator<ClientboundMe
             VillagerTrade trade = packet.getOffers().get(i);
             NbtMapBuilder recipe = NbtMap.builder();
             recipe.putInt("netId", i + 1);
-            recipe.putInt("maxUses", trade.isOutOfStock() ? 0 : trade.getMaxUses());
+            // Bedrock treats a negative maxUses as unlimited, and auto-trading (shift-click or touch) computes
+            // maxUses - uses as an int, which overflows for negative uses. Clamp uses to 0 and shift maxUses
+            // so the uses left still match Java's
+            int uses = Math.max(trade.getUses(), 0);
+            int maxUses = trade.isOutOfStock() ? 0 : Math.clamp((long) trade.getMaxUses() - trade.getUses() + uses, 0, Integer.MAX_VALUE);
+            recipe.putInt("maxUses", maxUses);
             recipe.putInt("traderExp", trade.getXp());
             recipe.putFloat("priceMultiplierA", trade.getPriceMultiplier());
             recipe.putFloat("priceMultiplierB", 0.0f);
@@ -130,7 +135,7 @@ public class JavaMerchantOffersTranslator extends PacketTranslator<ClientboundMe
             recipe.putInt("tier", packet.getVillagerLevel() > 0 ? packet.getVillagerLevel() - 1 : 0); // -1 crashes client
             recipe.put("buyA", getItemTag(session, toItemStack(trade.getItemCostA()), trade.getSpecialPriceDiff(), trade.getDemand(), trade.getPriceMultiplier()));
             recipe.put("buyB", getItemTag(session, toItemStack(trade.getItemCostB())));
-            recipe.putInt("uses", trade.getUses());
+            recipe.putInt("uses", uses);
             recipe.putByte("rewardExp", (byte) 1);
             tags.add(recipe.build());
         }
@@ -187,7 +192,7 @@ public class JavaMerchantOffersTranslator extends PacketTranslator<ClientboundMe
 
         // Bedrock expects all price adjustments to be applied to the item's count
         int count = stack.getAmount() + ((int) Math.max(Math.floor(stack.getAmount() * demand * priceMultiplier), 0)) + specialPrice;
-        count = MathUtils.constrain(count, 1, Registries.JAVA_ITEMS.get().get(stack.getId()).defaultMaxStackSize());
+        count = MathUtils.constrain(count, 1, BuiltInJavaRegistries.ITEM.getOrThrow(stack.getId()).defaultMaxStackSize());
 
         return getItemTag(session, stack, mapping, count);
     }

@@ -58,7 +58,7 @@ import org.geysermc.geyser.item.custom.GeyserCustomItemBedrockOptions;
 import org.geysermc.geyser.item.custom.GeyserCustomItemDefinition;
 import org.geysermc.geyser.item.exception.InvalidItemComponentsException;
 import org.geysermc.geyser.item.type.Item;
-import org.geysermc.geyser.network.GameProtocol;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.mappings.BuiltInMappings;
 import org.geysermc.geyser.registry.mappings.MappingsConfigReader;
 import org.geysermc.geyser.registry.mappings.MappingsType;
@@ -67,6 +67,7 @@ import org.geysermc.geyser.registry.type.GeyserMappingItem;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.NonVanillaItemRegistration;
 import org.geysermc.geyser.util.MinecraftKey;
+import org.geysermc.geyser.util.SoundUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.AttackRange;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Consumable;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
@@ -97,6 +98,7 @@ public class CustomItemRegistryPopulator {
         Consumable.ItemUseAnimation.DRINK, 2,
         Consumable.ItemUseAnimation.BLOCK, 3,
         Consumable.ItemUseAnimation.BOW, 4,
+        Consumable.ItemUseAnimation.TRIDENT, 6,
         Consumable.ItemUseAnimation.SPEAR, 6,
         Consumable.ItemUseAnimation.CROSSBOW, 9,
         Consumable.ItemUseAnimation.SPYGLASS, 10,
@@ -178,10 +180,17 @@ public class CustomItemRegistryPopulator {
         String bedrockIdentifier = customItem.bedrockIdentifier().toString();
         NbtMapBuilder bedrockComponents = createComponentNbt(MinecraftKey.identifierToKey(customItem.identifier()), context);
 
-        Item javaItem = new Item(customItem.identifier().toString(), Item.builder()
-            .components(context.components())
-            .resolvableComponents(context.resolvableComponents()));
-        Items.register(javaItem, customItem.javaId());
+        Item javaItem;
+        // Register item on the first pass, and on other passes get the item back from the registry.
+        // This code really should be improved: only register at the start and freeze ITEM registry before populating item mappings!!!
+        if (firstPass) {
+            javaItem = new Item(customItem.identifier().toString(), Item.builder()
+                .components(context.components())
+                .resolvableComponents(context.resolvableComponents()));
+            Items.register(javaItem, customItem.javaId());
+        } else {
+            javaItem = BuiltInJavaRegistries.ITEM.getOrThrow(customItem.javaId());
+        }
 
         ItemMapping customMapping = ItemMapping.builder()
             .bedrockIdentifier(bedrockIdentifier)
@@ -300,6 +309,18 @@ public class CustomItemRegistryPopulator {
                 .build());
         }
 
+        Integer dyeable = context.definition().bedrockOptions().defaultDyeableColor();
+        if (dyeable != null) {
+            // Please note that we are not including this component by default for items that override vanilla dyeable items, like leather armour
+            // This is because on Java, dyeable items are defined through recipes. As such, we don't know at this time whether the vanilla item actually is a
+            // dyeable: it could've been removed from the recipe!
+            // This unfortunately also applies to vanilla items that have been made dyeable through a nice recipe: again, we don't know about this recipe's existance here.
+            // As such, we have to rely on users putting this component in their mappings.
+            componentBuilder.putCompound("minecraft:dyeable", NbtMap.builder()
+                .putIntArray("default_color", new int[]{(dyeable & 0xFF0000) >> 16, (dyeable & 0x00FF00) >> 8, dyeable & 0xFF})
+                .build());
+        }
+
         AttackRange attackRange = context.components().getOrDefault(DataComponentTypes.ATTACK_RANGE, DEFAULT_ATTACK_RANGE);
 
         KineticWeapon kineticWeapon = context.components().get(DataComponentTypes.KINETIC_WEAPON);
@@ -315,9 +336,9 @@ public class CustomItemRegistryPopulator {
         // Please note that technically this component is present on all items in vanilla Minecraft, which, if we think about consistency, would mean
         // we'd have to translate its default value if the component is removed using a patch or not present on a non-vanilla item
         // It doesn't really matter though, since Bedrock has its own default values if the component isn't present
-        SwingAnimation swingAnimation = context.components().get(DataComponentTypes.SWING_ANIMATION);
-        if (swingAnimation != null) {
-            computeSwingAnimationProperties(componentBuilder, swingAnimation);
+        SwingAnimation attackAnimation = context.components().get(DataComponentTypes.ATTACK_ANIMATION);
+        if (attackAnimation != null) {
+            computeSwingAnimationProperties(componentBuilder, attackAnimation);
         }
 
         Optional<Consumable> consumableComponent = Optional.ofNullable(context.components().get(DataComponentTypes.CONSUMABLE))
@@ -382,10 +403,11 @@ public class CustomItemRegistryPopulator {
         }
 
         // Bedrock doesn't really use these otherwise
-        if (throwable != null || chargeable != null || consumableComponent.isPresent()) {
+        if (throwable != null || chargeable != null || consumableComponent.isPresent() || kineticWeapon != null) {
             computeUseEffectsProperties(itemProperties, componentBuilder,
                 context.components().getOrDefault(DataComponentTypes.USE_EFFECTS, DEFAULT_USE_EFFECTS),
-                consumableComponent.map(Consumable::consumeSeconds));
+                consumableComponent.map(Consumable::consumeSeconds),
+                kineticWeapon == null || kineticWeapon.sound() == null ? null : SoundUtils.translateSoundEvent(SoundUtils.getKey(kineticWeapon.sound())).sound());
         }
 
         Unit entityPlacer = context.vanillaMapping()
@@ -397,11 +419,16 @@ public class CustomItemRegistryPopulator {
             computeEntityPlacerProperties(componentBuilder);
         }
 
+        if (context.components().get(DataComponentTypes.COMPOSTABLE) != null) {
+            componentBuilder.putCompound("minecraft:compostable", NbtMap.builder()
+                .putInt("composting_chance", 1)
+                .build());
+        }
+
         // The client only lets an item into furnace fuel slots when it has this component.
-        int fuelDuration = context.vanillaMapping().map(GeyserMappingItem::getFuelDuration).orElse(0);
-        if (fuelDuration > 0) {
+        if (context.components().get(DataComponentTypes.COOKING_FUEL) != null) {
             componentBuilder.putCompound("minecraft:fuel", NbtMap.builder()
-                .putFloat("duration", fuelDuration / 20.0F)
+                .putFloat("duration", 1.0F)
                 .build());
         }
 
@@ -441,12 +468,11 @@ public class CustomItemRegistryPopulator {
         // This makes bedrock use a 3D render of the block this item places as icon
         GeyserBlockPlacer blockPlacer = definition.components().get(GeyserItemDataComponents.BLOCK_PLACER);
         if (blockPlacer == null || !blockPlacer.useBlockIcon()) {
-            NbtMap iconMap = NbtMap.builder()
-                .putCompound("textures", NbtMap.builder()
-                    .putString("default", definition.icon())
-                    .build())
-                .build();
-            itemProperties.putCompound("minecraft:icon", iconMap);
+            NbtMapBuilder textureMap = NbtMap.builder().putString("default", definition.icon());
+            if (definition.bedrockOptions().icons().dyedIcon() != null) {
+                textureMap.putString("dyed", definition.bedrockOptions().icons().dyedIcon());
+            }
+            itemProperties.putCompound("minecraft:icon", NbtMap.builder().putCompound("textures", textureMap.build()).build());
         }
 
         if (options.creativeCategory() != CreativeCategory.NONE) {
@@ -477,26 +503,13 @@ public class CustomItemRegistryPopulator {
         // This can be missing if a non-vanilla item didn't specify a max stack size, or if a component patch removed the component. In that case vanilla Minecraft defaults to 1
         int stackSize = components.getOrDefault(DataComponentTypes.MAX_STACK_SIZE, 1);
 
-        // Before 1.26.30, minecraft:wearable overrides this component, which leaves equippable items unstackable, see MCPE-176931
-        boolean sendStackSizeComponent = GameProtocol.is26_30orHigher(context.protocolVersion());
-
-        // Hack for v1 compat: Allow e.g. carved pumpkins to continue working as a base
-        if (!sendStackSizeComponent && stackSize > 1 && definition instanceof GeyserCustomItemDefinition customItemDefinition && customItemDefinition.isOldConvertedItem()) {
-            Equippable equippable = components.get(DataComponentTypes.EQUIPPABLE);
-            if (equippable != null) {
-                stackSize = 1;
-            }
-        }
-
         int bedrockStackSize = Math.min(stackSize, Item.BEDROCK_MAX_STACK_SIZE);
         itemProperties.putInt("max_stack_size", bedrockStackSize);
-        if (sendStackSizeComponent) {
-            // Also sent as a component, as a byte: without it minecraft:wearable resets the stack size to one,
-            // and the client refuses to move any slot holding more than one of the item
-            componentBuilder.putCompound("minecraft:max_stack_size", NbtMap.builder()
-                .putByte("value", (byte) bedrockStackSize)
-                .build());
-        }
+        // Also sent as a component, as a byte: without it minecraft:wearable resets the stack size to one,
+        // and the client refuses to move any slot holding more than one of the item
+        componentBuilder.putCompound("minecraft:max_stack_size", NbtMap.builder()
+            .putByte("value", (byte) bedrockStackSize)
+            .build());
 
         // Ignore durability if the item's predicates requires that it be unbreakable
         if (maxDamage > 0 && !isUnbreakableItem(definition)) {
@@ -638,7 +651,7 @@ public class CustomItemRegistryPopulator {
 
     private static void computeConsumableProperties(Consumable consumable, @Nullable FoodProperties foodProperties, NbtMapBuilder itemProperties, NbtMapBuilder componentBuilder) {
         String animationName = switch (consumable.animation()) {
-            case TRIDENT -> "spear"; // SPEAR is not supported in bedrock and not in the BEDROCK_ANIMATIONS map, so it'll be skipped
+            case TRIDENT -> "spear"; // Bedrock's name for the trident's use animation
             default -> consumable.animation().toString().toLowerCase();
         };
         Integer animationId = BEDROCK_ANIMATIONS.get(consumable.animation());
@@ -696,35 +709,43 @@ public class CustomItemRegistryPopulator {
         NbtMapBuilder component = NbtMap.builder()
             .putShort("delay", (short) weapon.delayTicks())
             .putFloat("damage_modifier", 0.0F)
-            .putFloat("damage_multiplier", 1.0F);
+            .putFloat("damage_multiplier", weapon.damageMultiplier());
 
         addAttackRangeProperties(component, attackRange);
+        addKineticConditionMap(component, "damage_conditions", weapon.damageConditions());
+        addKineticConditionMap(component, "knockback_conditions", weapon.knockbackConditions());
         addKineticConditionMap(component, "dismount_conditions", weapon.dismountConditions());
 
-        componentBuilder.putCompound("minecraft:kinetic_weapon", component.build());
+        // BDS sends these nested in a second minecraft:kinetic_weapon tag, the client reads everything as 0 when they're not
+        componentBuilder.putCompound("minecraft:kinetic_weapon", NbtMap.builder()
+            .putCompound("minecraft:kinetic_weapon", component.build())
+            .build());
     }
 
     private static void computePiercingWeaponProperties(NbtMapBuilder componentBuilder, AttackRange attackRange) {
         componentBuilder.putCompound("minecraft:piercing_weapon", addAttackRangeProperties(NbtMap.builder(), attackRange).build());
     }
 
-    private static void computeSwingAnimationProperties(NbtMapBuilder componentBuilder, SwingAnimation swingAnimation) {
+    private static void computeSwingAnimationProperties(NbtMapBuilder componentBuilder, SwingAnimation attackAnimation) {
         componentBuilder.putCompound("minecraft:swing_duration", NbtMap.builder()
-            .putFloat("value", swingAnimation.duration() / 20.0F) // Java is in ticks, bedrock is in seconds
+            .putFloat("value", attackAnimation.duration() / 20.0F) // Java is in ticks, bedrock is in seconds
             .build());
     }
 
     private static void computeUseEffectsProperties(NbtMapBuilder itemProperties, NbtMapBuilder componentBuilder,
-                                                    UseEffects effects, Optional<Float> setUseDuration) {
+                                                    UseEffects effects, Optional<Float> setUseDuration, @Nullable String startSound) {
         float useDuration = setUseDuration.orElse(DEFAULT_ITEM_USE_DURATION);
 
         // this is the duration of the use animation in ticks; note that in behavior packs this is set as a float in seconds, but over the network it is an int in ticks
         itemProperties.putInt("use_duration", (int) (useDuration * 20));
 
-        componentBuilder.putCompound("minecraft:use_modifiers", NbtMap.builder()
+        NbtMapBuilder useModifiers = NbtMap.builder()
             .putFloat("movement_modifier", effects.speedMultiplier()) // TODO: test if this is 1-to-1 with Java, it probably isn't
-            .putFloat("use_duration", useDuration)
-            .build());
+            .putFloat("use_duration", useDuration);
+        if (startSound != null) {
+            useModifiers.putString("start_sound", startSound);
+        }
+        componentBuilder.putCompound("minecraft:use_modifiers", useModifiers.build());
     }
 
     private static NbtMapBuilder addAttackRangeProperties(NbtMapBuilder component, AttackRange attackRange) {

@@ -42,6 +42,8 @@ import org.geysermc.geyser.util.DimensionUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
@@ -60,6 +62,21 @@ public class EnderDragonEntity extends MobEntity implements Tickable {
     private EnderDragonPartEntity[] tail;
 
     private EnderDragonPartEntity[] allParts;
+
+    /**
+     * Hitbox sizes of the dragon parts, in the order of Java's {@code EnderDragon#subEntities}
+     * (head, neck, body, tail1-3, wing1, wing2). A part's Java entity ID is the dragon's ID + index + 1.
+     */
+    public static final List<PartSize> PART_SIZES = List.of(
+        new PartSize(1, 1), // head
+        new PartSize(3, 3), // neck
+        new PartSize(5, 3), // body
+        new PartSize(2, 2), // tail1
+        new PartSize(2, 2), // tail2
+        new PartSize(2, 2), // tail3
+        new PartSize(4, 2), // wing1
+        new PartSize(4, 2) // wing2
+    );
 
     /**
      * A circular buffer that stores a history of
@@ -115,17 +132,18 @@ public class EnderDragonEntity extends MobEntity implements Tickable {
         super.spawnEntity();
 
         AtomicLong nextEntityId = session.getEntityCache().getNextEntityId();
-        head = new EnderDragonPartEntity(session, entityId + 1, nextEntityId.incrementAndGet(), 1, 1);
-        neck = new EnderDragonPartEntity(session, entityId + 2, nextEntityId.incrementAndGet(), 3, 3);
-        body = new EnderDragonPartEntity(session, entityId + 3, nextEntityId.incrementAndGet(), 5, 3);
-        leftWing = new EnderDragonPartEntity(session, entityId + 4, nextEntityId.incrementAndGet(), 4, 2);
-        rightWing = new EnderDragonPartEntity(session, entityId + 5, nextEntityId.incrementAndGet(), 4, 2);
-        tail = new EnderDragonPartEntity[3];
-        for (int i = 0; i < 3; i++) {
-            tail[i] = new EnderDragonPartEntity(session, entityId + 6 + i, nextEntityId.incrementAndGet(), 2, 2);
+        allParts = new EnderDragonPartEntity[PART_SIZES.size()];
+        for (int i = 0; i < allParts.length; i++) {
+            PartSize size = PART_SIZES.get(i);
+            allParts[i] = new EnderDragonPartEntity(session, entityId + i + 1, nextEntityId.incrementAndGet(), size.width(), size.height());
         }
-
-        allParts = new EnderDragonPartEntity[]{head, neck, body, leftWing, rightWing, tail[0], tail[1], tail[2]};
+        head = allParts[0];
+        neck = allParts[1];
+        body = allParts[2];
+        tail = Arrays.copyOfRange(allParts, 3, 6);
+        // Java's wing1 is positioned at +4.5 * (cos(yaw), sin(yaw)), which is our right wing
+        rightWing = allParts[6];
+        leftWing = allParts[7];
 
         for (EnderDragonPartEntity part : allParts) {
             session.getEntityCache().spawnEntity(part);
@@ -339,5 +357,8 @@ public class EnderDragonEntity extends MobEntity implements Tickable {
     private static class Segment {
         private float yaw;
         private float y;
+    }
+
+    public record PartSize(float width, float height) {
     }
 }

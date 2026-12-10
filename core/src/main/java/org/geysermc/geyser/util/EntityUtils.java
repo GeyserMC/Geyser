@@ -45,6 +45,7 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.CustomBedrockEntityDefinition;
+import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.entity.GeyserEntityType;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.properties.type.BooleanProperty;
@@ -64,8 +65,9 @@ import org.geysermc.geyser.entity.type.living.animal.horse.CamelEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.session.cache.registry.JavaRegistries;
+import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
@@ -187,6 +189,14 @@ public final class EntityUtils {
             float xOffset = 0;
             float yOffset = mountedHeightOffset + heightOffset;
             float zOffset = 0;
+            if (passenger instanceof TextDisplayEntity textDisplay) {
+                xOffset = 0;
+                yOffset = 0.2f;
+                zOffset = 0;
+
+                // Mark the text display as requiring an update
+                textDisplay.setDisplayDataDirty();
+            }
             switch (mount.getEntityType()) {
                 case CAMEL -> {
                     zOffset = 0.5f;
@@ -208,30 +218,6 @@ public final class EntityUtils {
                 }
                 case CHICKEN -> zOffset = -0.1f;
                 case TRADER_LLAMA, LLAMA -> zOffset = -0.3f;
-                case TEXT_DISPLAY -> {
-                    if (passenger instanceof TextDisplayEntity textDisplay) {
-                        Vector3f displayTranslation = textDisplay.getTranslation();
-                        if (displayTranslation == null) {
-                            return;
-                        }
-
-                        xOffset = displayTranslation.getX();
-                        yOffset = displayTranslation.getY() + 0.2f;
-                        zOffset = displayTranslation.getZ();
-                    }
-                }
-                case PLAYER -> {
-                    if (passenger instanceof TextDisplayEntity textDisplay) {
-                        Vector3f displayTranslation = textDisplay.getTranslation();
-                        int lines = textDisplay.getLineCount();
-                        if (displayTranslation != null && lines != 0) {
-                            float multiplier = .1414f;
-                            xOffset = displayTranslation.getX();
-                            yOffset += displayTranslation.getY() + multiplier * lines;
-                            zOffset = displayTranslation.getZ();
-                        }
-                    }
-                }
                 case HAPPY_GHAST -> {
                     int seatingIndex = Math.min(index, 4);
                     xOffset = HappyGhastEntity.X_OFFSETS[seatingIndex];
@@ -358,13 +344,13 @@ public final class EntityUtils {
         return translatedEntityName(typeName.namespace(), typeName.path(), session);
     }
 
-    public static boolean equipmentUsableByEntity(GeyserSession session, Equippable equippable, GeyserEntityType entity) {
+    public static boolean equipmentUsableByEntity(JavaRegistryProvider registries, Equippable equippable, EntityTypeDefinition<?> entity) {
         if (equippable.allowedEntities() == null) {
             return true;
         }
 
-        GeyserHolderSet<GeyserEntityType> holderSet = GeyserHolderSet.fromHolderSet(JavaRegistries.ENTITY_TYPE, equippable.allowedEntities());
-        return holderSet.contains(session, entity);
+        GeyserHolderSet<EntityTypeDefinition<?>> holderSet = GeyserHolderSet.fromMCPL(JavaRegistries.ENTITY_TYPE, equippable.allowedEntities());
+        return holderSet.contains(registries, entity);
     }
 
     // From ViaVersion! thank u!!
