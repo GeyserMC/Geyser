@@ -194,7 +194,8 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
     private static ResourcePackManifest readManifest(Path path, String packLocation) throws IllegalArgumentException {
         try (ZipFile zip = new ZipFile(path.toFile())) {
             Set<String> topLevelFolders = new ObjectOpenHashSet<>();
-            zip.stream().forEach(entry -> {
+            boolean backslashes = false;
+            for (ZipEntry entry : zip.stream().toList()) {
                 String name = entry.getName();
                 if (SHOW_RESOURCE_PACK_LENGTH_WARNING && name.length() >= 80) {
                     GeyserImpl.getInstance().getLogger().warning("The resource pack " + packLocation
@@ -202,11 +203,20 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
                             + ", " + name.length() + " characters long). This will cause problems on some Bedrock platforms." +
                             " Please rename it to be shorter, or reduce the amount of folders needed to get to the file.");
                 }
+                // Some zip tools write \ as the folder separator; Bedrock clients extracting the pack treat it like /
+                int backslash = name.indexOf('\\');
+                backslashes |= backslash >= 0;
                 int slash = name.indexOf('/');
-                if (slash >= 0) {
-                    topLevelFolders.add(name.substring(0, slash + 1));
+                int separator = slash < 0 || (backslash >= 0 && backslash < slash) ? backslash : slash;
+                if (separator >= 0) {
+                    topLevelFolders.add(name.substring(0, separator + 1));
                 }
-            });
+            }
+            if (backslashes) {
+                GeyserImpl.getInstance().getLogger().warning("The resource pack " + packLocation
+                        + " uses backslashes (\\) as folder separators. Bedrock clients can fail to load it when it is downloaded"
+                        + " from a URL. Please re-zip it with a tool that writes forward slashes (/).");
+            }
 
             // The manifest must be at the root of the pack, or in its only top-level folder
             ZipEntry manifestEntry = findManifest(zip, "");

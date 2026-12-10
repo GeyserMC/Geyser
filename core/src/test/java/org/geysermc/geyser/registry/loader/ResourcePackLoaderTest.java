@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.registry.loader;
 
+import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class ResourcePackLoaderTest {
 
@@ -101,6 +108,24 @@ public class ResourcePackLoaderTest {
         assertRejected(zip(dir, "two_folders.zip", "MyPack/manifest.json", "__MACOSX/MyPack/._manifest.json"));
     }
 
+    @Test
+    public void testBackslashSeparators(@TempDir Path dir) throws IOException {
+        GeyserImpl geyser = mock(GeyserImpl.class);
+        GeyserLogger logger = mock(GeyserLogger.class);
+        when(geyser.getLogger()).thenReturn(logger);
+        try (var ignored = mockStatic(GeyserImpl.class)) {
+            when(GeyserImpl.getInstance()).thenReturn(geyser);
+
+            // Zips written with \ separators are read like /, with a warning to re-zip them
+            assertEquals("a4f8d1c2-0b6e-4c55-9d3a-7e2f1b8c9d01", readUuid(zip(dir, "folder.zip", "MyPack\\manifest.json", "MyPack\\textures\\stone.png")));
+            assertEquals("a4f8d1c2-0b6e-4c55-9d3a-7e2f1b8c9d01", readUuid(zip(dir, "root.zip", "manifest.json", "textures\\stone.png")));
+            verify(logger, times(2)).warning(contains("backslashes"));
+
+            assertRejected(zip(dir, "deep.zip", "a\\MyPack\\manifest.json"));
+            assertRejected(zip(dir, "two_folders.zip", "MyPack\\manifest.json", "Other/file.png"));
+        }
+    }
+
     private void assertRejected(Path path) {
         // The loader's error message needs a locale, which unit tests don't load
         try (var ignored = mockStatic(GeyserLocale.class)) {
@@ -126,7 +151,7 @@ public class ResourcePackLoaderTest {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(path))) {
             for (String entry : entries) {
                 zip.putNextEntry(new ZipEntry(entry));
-                String fileName = entry.substring(entry.lastIndexOf('/') + 1);
+                String fileName = entry.substring(Math.max(entry.lastIndexOf('/'), entry.lastIndexOf('\\')) + 1);
                 if (fileName.equals("manifest.json") || fileName.equals("pack_manifest.json")) {
                     zip.write(manifest.getBytes(StandardCharsets.UTF_8));
                 } else if (!entry.endsWith("/")) {
