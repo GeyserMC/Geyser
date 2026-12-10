@@ -29,6 +29,7 @@ import org.cloudburstmc.protocol.bedrock.BedrockDisconnectReasons;
 import org.cloudburstmc.protocol.bedrock.packet.*;
 import org.cloudburstmc.protocol.common.PacketSignal;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
 
@@ -45,6 +46,15 @@ public class LoggingPacketHandler implements BedrockPacketHandler {
     LoggingPacketHandler(GeyserImpl geyser, GeyserSession session) {
         this.geyser = geyser;
         this.session = session;
+    }
+
+    @Override
+    public PacketSignal handlePacket(BedrockPacket packet) {
+        if (!this.session.getNetwork().handleBedrockPacket(packet, MessageDirection.SERVERBOUND)) {
+            return PacketSignal.HANDLED;
+        }
+
+        return BedrockPacketHandler.super.handlePacket(packet);
     }
 
     PacketSignal defaultHandler(BedrockPacket packet) {
