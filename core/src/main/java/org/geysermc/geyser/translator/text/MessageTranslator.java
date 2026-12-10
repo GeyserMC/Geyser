@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.text;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ObjectComponent;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.TranslationArgument;
 import net.kyori.adventure.text.flattener.ComponentFlattener;
@@ -142,6 +143,13 @@ public class MessageTranslator {
                 // append tail
                 if (lastIdx < translated.length()) {
                     consumer.accept(Component.text(translated.substring(lastIdx)));
+                }
+            })
+            .complexMapper(ObjectComponent.class, (object, consumer) -> {
+                // Bedrock text cannot render object contents such as atlas sprites. Keep the text they carry,
+                // instead of the "[sprite@atlas]" placeholder that ComponentFlattener#basic produces.
+                if (object.fallback() != null) {
+                    consumer.accept(object.fallback());
                 }
             })
             .build();
