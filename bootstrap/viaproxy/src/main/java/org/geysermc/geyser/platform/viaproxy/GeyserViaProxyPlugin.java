@@ -107,13 +107,13 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
 
     @EventHandler
     private void onShouldVerifyOnlineModeEvent(final ShouldVerifyOnlineModeEvent event) {
-        final UUID uuid = event.getProxyConnection().getGameProfile().getId();
+        final UUID uuid = event.getProxyConnection().getGameProfile().id();
         if (uuid == null) return;
 
         final GeyserSession connection = GeyserImpl.getInstance().onlineConnections().stream().filter(s -> s.javaUuid().equals(uuid)).findAny().orElse(null);
         if (connection == null) return;
 
-        if (connection.javaUsername().equals(event.getProxyConnection().getGameProfile().getName())) {
+        if (connection.javaUsername().equals(event.getProxyConnection().getGameProfile().name())) {
             event.setCancelled(true);
         }
     }
@@ -192,12 +192,12 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
             this.cloud.fireRegisterPermissionsEvent();
         }
 
-        if (ViaProxy.getConfig().getTargetVersion() != null && ViaProxy.getConfig().getTargetVersion().newerThanOrEqualTo(LegacyProtocolVersion.b1_8tob1_8_1)) {
+        if (ViaProxy.getConfig().getBackend().getVersion() != null && ViaProxy.getConfig().getBackend().getVersion().newerThanOrEqualTo(LegacyProtocolVersion.b1_8tob1_8_1)) {
             // Only initialize the ping passthrough if the protocol version is above beta 1.7.3, as that's when the status protocol was added
             this.pingPassthrough = GeyserLegacyPingPassthrough.init(this.geyser);
         }
         if (this.geyserConfig.java().authType() == AuthType.FLOODGATE) {
-            ViaProxy.getConfig().setPassthroughBungeecordPlayerInfo(true);
+            ViaProxy.getConfig().getProxy().setPassthroughBungeeCordPlayerInfo(true);
         }
     }
 
@@ -254,19 +254,19 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
     @NonNull
     @Override
     public String getServerBindAddress() {
-        if (ViaProxy.getConfig().getBindAddress() instanceof InetSocketAddress socketAddress) {
+        if (ViaProxy.getConfig().getFrontend().getBindAddress() instanceof InetSocketAddress socketAddress) {
             return socketAddress.getHostString();
         } else {
-            throw new IllegalStateException("Unsupported bind address type: " + ViaProxy.getConfig().getBindAddress().getClass().getName());
+            throw new IllegalStateException("Unsupported bind address type: " + ViaProxy.getConfig().getFrontend().getBindAddress().getClass().getName());
         }
     }
 
     @Override
     public int getServerPort() {
-        if (ViaProxy.getConfig().getBindAddress() instanceof InetSocketAddress socketAddress) {
+        if (ViaProxy.getConfig().getFrontend().getBindAddress() instanceof InetSocketAddress socketAddress) {
             return socketAddress.getPort();
         } else {
-            throw new IllegalStateException("Unsupported bind address type: " + ViaProxy.getConfig().getBindAddress().getClass().getName());
+            throw new IllegalStateException("Unsupported bind address type: " + ViaProxy.getConfig().getFrontend().getBindAddress().getClass().getName());
         }
     }
 
@@ -285,13 +285,13 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
         T config = new ConfigLoader(this)
             .transformer(node -> {
                 try {
-                    if (!ViaProxy.getConfig().getWildcardDomainHandling().equals(ViaProxyConfig.WildcardDomainHandling.NONE)) {
+                    if (!ViaProxy.getConfig().getFrontend().getWildcardDomainHandling().equals(ViaProxyConfig.WildcardDomainHandling.NONE)) {
                         node.node("java", "forward-host").set(true);
                     }
 
                     var pingPassthroughInterval = node.node("ping-passthrough-interval");
                     int interval = pingPassthroughInterval.getInt();
-                    if (interval < 15 && ViaProxy.getConfig().getTargetVersion() != null && ViaProxy.getConfig().getTargetVersion().olderThanOrEqualTo(LegacyProtocolVersion.r1_6_4)) {
+                    if (interval < 15 && ViaProxy.getConfig().getBackend().getVersion() != null && ViaProxy.getConfig().getBackend().getVersion().olderThanOrEqualTo(LegacyProtocolVersion.r1_6_4)) {
                         // <= 1.6.4 servers sometimes block incoming connections from an IP address if too many connections are made
                         pingPassthroughInterval.set(15);
                     }
