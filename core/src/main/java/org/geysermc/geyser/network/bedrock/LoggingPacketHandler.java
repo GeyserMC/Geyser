@@ -134,6 +134,11 @@ public class LoggingPacketHandler implements BedrockPacketHandler {
     }
 
     @Override
+    public PacketSignal handle(VirtualContainerClosePacket packet) {
+        return defaultHandler(packet);
+    }
+
+    @Override
     public PacketSignal handle(ContainerClosePacket packet) {
         return defaultHandler(packet);
     }
