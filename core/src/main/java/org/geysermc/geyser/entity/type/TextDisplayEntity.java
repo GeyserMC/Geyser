@@ -435,10 +435,10 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         Vector4f anchor = matrix.transform(0, JAVA_LINE_HEIGHT * lines - BEDROCK_ANCHOR_OFFSET, 0, 1);
         Vector3f translation = Vector3f.from(anchor.getX(), anchor.getY(), anchor.getZ());
 
-        // Bedrock moves the text up by half of an unscaled line for every extra line, so undo that along the text's up axis
-        if (lines > 1 && sy != 0) {
-            Vector4f up = matrix.transform(0, 1, 0, 0).normalize().mul(BEDROCK_LINE_HEIGHT * (lines - 1) / 2);
-            translation = translation.sub(up.getX(), up.getY(), up.getZ());
+        // Bedrock moves the text up by half of an unscaled line for every extra line, so undo that
+        // It moves it straight up in the world whatever the text's rotation, so a text lying flat ends up above the floor
+        if (lines > 1) {
+            translation = translation.down(BEDROCK_LINE_HEIGHT * (lines - 1) / 2);
         }
 
         text.setPosition(translation.add(getBaseTranslation()));
