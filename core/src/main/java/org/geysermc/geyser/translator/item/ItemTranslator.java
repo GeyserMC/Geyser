@@ -138,7 +138,8 @@ public final class ItemTranslator {
         Effect.WIND_CHARGED,
         Effect.WEAVING,
         Effect.OOZING,
-        Effect.INFESTED
+        Effect.INFESTED,
+        Effect.FREEZING
     );
 
     private ItemTranslator() {

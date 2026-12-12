@@ -107,11 +107,10 @@ public class BiomeTranslator {
                 BitStorage bitStorage = biomeData.getStorage();
                 int size = palette.size();
 
-                // Fast-path: if all 64 biome cells use the same palette index,
-                // use a singleton instead of computing the full 4096-entry BitArray
+                // Fast-path: if all 4096 biome cells use the same palette index, use a singleton
                 int firstIdx = bitStorage.get(0);
                 boolean allSame = true;
-                for (int i = 1; i < 64; i++) {
+                for (int i = 1; i < JAVA_BIOME_CELLS; i++) {
                     if (bitStorage.get(i) != firstIdx) {
                         allSame = false;
                         break;
@@ -133,15 +132,9 @@ public class BiomeTranslator {
                         bedrockPalette.add(bedrockBiomeId(session, biomeTranslations, javaId));
                     }
 
-                    // Each section of biome corresponding to a chunk section contains 4 * 4 * 4 entries
-                    for (int i = 0; i < 64; i++) {
-                        int idx = bitStorage.get(i);
-                        int x = i & 3;
-                        int y = (i >> 4) & 3;
-                        int z = (i >> 2) & 3;
-                        // Convert biome coordinates into block coordinates
-                        // Bedrock expects a full 4096 blocks
-                        multiplyIdToStorage(bitArray, idx, x, y, z);
+                    // Since 26.4 Java sends one biome per block (16 * 16 * 16), like Bedrock
+                    for (int i = 0; i < JAVA_BIOME_CELLS; i++) {
+                        bitArray.set(bedrockIndex(i), bitStorage.get(i));
                     }
 
                     storage = new BlockStorage(bitArray, bedrockPalette);
@@ -149,33 +142,29 @@ public class BiomeTranslator {
             } else {
                 storage = new BlockStorage(0);
 
-                // Each section of biome corresponding to a chunk section contains 4 * 4 * 4 entries
-                for (int i = 0; i < 64; i++) {
+                for (int i = 0; i < JAVA_BIOME_CELLS; i++) {
                     int javaId = palette.idToState(biomeData.getStorage().get(i));
-                    int x = i & 3;
-                    int y = (i >> 4) & 3;
-                    int z = (i >> 2) & 3;
                     // Get the Bedrock biome ID override
                     int biomeId = bedrockBiomeId(session, biomeTranslations, javaId);
                     int idx = storage.idFor(biomeId);
-                    // Convert biome coordinates into block coordinates
-                    // Bedrock expects a full 4096 blocks
                     // Implementation note: storage.getBitArray() must be called and not stored - if the palette
                     // grows, then the instance can change
-                    multiplyIdToStorage(storage.getBitArray(), idx, x, y, z);
+                    storage.getBitArray().set(bedrockIndex(i), idx);
                 }
             }
             return storage;
         }
     }
 
-    private static void multiplyIdToStorage(final BitArray bitArray, final int idx, final int x, final int y, final int z) {
-        for (int blockX = x << 2; blockX < (x << 2) + 4; blockX++) {
-            for (int blockZ = z << 2; blockZ < (z << 2) + 4; blockZ++) {
-                for (int blockY = y << 2; blockY < (y << 2) + 4; blockY++) {
-                    bitArray.set((blockX << 8) | (blockZ << 4) | blockY, idx);
-                }
-            }
-        }
+    private static final int JAVA_BIOME_CELLS = 4096;
+
+    /**
+     * Converts a Java biome index (YZX order) into the Bedrock storage index (XZY order).
+     */
+    private static int bedrockIndex(int javaIndex) {
+        int x = javaIndex & 15;
+        int z = (javaIndex >> 4) & 15;
+        int y = (javaIndex >> 8) & 15;
+        return (x << 8) | (z << 4) | y;
     }
 }
