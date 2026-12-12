@@ -225,12 +225,14 @@ public final class VanillaEntities {
     public static final VanillaEntityType<FishingHookEntity> FISHING_BOBBER;
     public static final VanillaEntityType<FoxEntity> FOX;
     public static final VanillaEntityType<FrogEntity> FROG;
+    public static final VanillaEntityType<ZombieEntity> FROSTBITE;
     public static final VanillaEntityType<FurnaceMinecartEntity> FURNACE_MINECART; // Not present on Bedrock
     public static final VanillaEntityType<GhastEntity> GHAST;
     public static final VanillaEntityType<GiantEntity> GIANT;
     public static final VanillaEntityType<ItemFrameEntity> GLOW_ITEM_FRAME;
     public static final VanillaEntityType<GlowSquidEntity> GLOW_SQUID;
     public static final VanillaEntityType<GoatEntity> GOAT;
+    public static final VanillaEntityType<ThrowableItemEntity> ICE_BALL;
     public static final VanillaEntityType<GuardianEntity> GUARDIAN;
     public static final VanillaEntityType<HappyGhastEntity> HAPPY_GHAST;
     public static final VanillaEntityType<HoglinEntity> HOGLIN;
@@ -522,6 +524,10 @@ public final class VanillaEntities {
                 .build();
             SNOWBALL = VanillaEntityType.inherited(ThrowableItemEntity::new, throwableItemBase)
                     .type(EntityType.SNOWBALL)
+                    .heightAndWidth(0.25f)
+                    .build();
+            ICE_BALL = VanillaEntityType.inherited(ThrowableItemEntity::new, throwableItemBase)
+                    .type(EntityType.ICE_BALL)
                     .heightAndWidth(0.25f)
                     .build();
 
@@ -909,6 +915,10 @@ public final class VanillaEntities {
                     .build();
             HUSK = VanillaEntityType.inherited(ZOMBIE.factory(), ZOMBIE)
                     .type(EntityType.HUSK)
+                    .build();
+            FROSTBITE = VanillaEntityType.inherited(ZOMBIE.factory(), ZOMBIE)
+                    .type(EntityType.FROSTBITE)
+                    .height(1.95f).width(0.6f)
                     .build();
 
             GUARDIAN = VanillaEntityType.inherited(GuardianEntity::new, mobEntityBase)

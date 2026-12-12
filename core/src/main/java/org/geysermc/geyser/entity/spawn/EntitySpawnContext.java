@@ -41,8 +41,10 @@ import org.geysermc.geyser.api.event.java.ServerAttachParrotsEvent;
 import org.geysermc.geyser.api.event.java.ServerSpawnEntityEvent;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.EntityTypeDefinition;
+import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundAddEntityPacket;
 
@@ -84,8 +86,23 @@ public class EntitySpawnContext {
     public static EntitySpawnContext fromPacket(GeyserSession session, EntityTypeDefinition<?> definition, ClientboundAddEntityPacket packet) {
         Vector3f position = Vector3f.from(packet.getX(), packet.getY(), packet.getZ());
         Vector3f motion = packet.getMovement().toFloat();
-        return new EntitySpawnContext(session, definition, packet.getEntityId(), packet.getUuid(), definition.defaultBedrockDefinition(),
+        return new EntitySpawnContext(session, definition, packet.getEntityId(), packet.getUuid(), bedrockDefinitionFor(session, definition),
             position, motion, packet.getYaw(), packet.getPitch(), packet.getHeadYaw(), null);
+    }
+
+    /**
+     * Frostbites and ice balls only exist on Bedrock 26.60 and newer, so older clients get the closest vanilla entity.
+     */
+    private static BedrockEntityDefinition bedrockDefinitionFor(GeyserSession session, EntityTypeDefinition<?> definition) {
+        if (!GameProtocol.is26_60orHigher(session.protocolVersion())) {
+            if (definition == VanillaEntities.FROSTBITE) {
+                return VanillaEntities.ZOMBIE.defaultBedrockDefinition();
+            }
+            if (definition == VanillaEntities.ICE_BALL) {
+                return VanillaEntities.SNOWBALL.defaultBedrockDefinition();
+            }
+        }
+        return definition.defaultBedrockDefinition();
     }
 
     public static EntitySpawnContext inherited(GeyserSession session, EntityTypeDefinition<?> definition, Entity base, Vector3f position) {
