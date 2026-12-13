@@ -303,6 +303,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         IntSet affectedSlots = new IntOpenHashSet();
         int pendingOutput = 0;
         int savedTempSlot = -1;
+        int offhandBedrockSlot = -1;
 
         for (ItemStackRequestAction action : request.getActions()) {
             GeyserItemStack cursor = session.getPlayerInventory().getCursor();
@@ -481,6 +482,33 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     ItemStackRequestSlotData source = swapAction.getSource();
                     ItemStackRequestSlotData destination = swapAction.getDestination();
 
+                    boolean sourceOffhand = source.getContainerName().getContainer() == ContainerSlotType.OFFHAND;
+                    if (!(inventory instanceof PlayerInventory) && sourceOffhand != (destination.getContainerName().getContainer() == ContainerSlotType.OFFHAND)) {
+                        // Other Java menus have no offhand slot, but swapping a slot with the offhand is Java's offhand swap key
+                        // (https://mcsrc.dev/2/26.3/net/minecraft/world/inventory/AbstractContainerMenu#L475)
+                        ItemStackRequestSlotData offhand = sourceOffhand ? source : destination;
+                        ItemStackRequestSlotData slot = sourceOffhand ? destination : source;
+                        int offhandNetId = offhand.getStackNetworkId();
+                        if (!checkNetId(session, inventory, slot)
+                            || (offhandNetId > 1 && offhandNetId != session.getPlayerInventory().getOffhand().getNetId())) {
+                            return rejectRequest(request);
+                        }
+                        offhandBedrockSlot = offhand.getSlot();
+                        if (isCursor(slot)) {
+                            // The cursor can't swap with the offhand here, so it goes through an empty slot
+                            int tempSlot = findTempSlot(plan, cursor, true);
+                            if (tempSlot == -1) {
+                                return rejectRequest(request);
+                            }
+                            plan.add(Click.LEFT, tempSlot);
+                            plan.add(Click.SWAP_TO_OFFHAND, tempSlot);
+                            plan.add(Click.LEFT, tempSlot);
+                        } else {
+                            plan.add(Click.SWAP_TO_OFFHAND, bedrockSlotToJava(slot));
+                        }
+                        break;
+                    }
+
                     if (!(checkNetId(session, inventory, source) && checkNetId(session, inventory, destination))) {
                         if (session.getGeyser().config().debugMode()) {
                             session.getGeyser().getLogger().error("DEBUG: About to reject SWAP request made by " + session.bedrockUsername());
@@ -629,7 +657,13 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         plan.execute(false);
         affectedSlots.addAll(plan.getAffectedSlots());
-        return acceptRequest(request, makeContainerEntries(session, inventory, affectedSlots));
+        List<ItemStackResponseContainer> containerEntries = makeContainerEntries(session, inventory, affectedSlots);
+        if (plan.isOffhandChanged()) {
+            containerEntries.add(new ItemStackResponseContainer(ContainerSlotType.OFFHAND,
+                Collections.singletonList(makeItemEntry(offhandBedrockSlot, session.getPlayerInventory().getOffhand())),
+                new FullContainerName(ContainerSlotType.OFFHAND, null)));
+        }
+        return acceptRequest(request, containerEntries);
     }
     
     public ItemStackResponse translateCraftingRequest(GeyserSession session, Type inventory, ItemStackRequest request) {

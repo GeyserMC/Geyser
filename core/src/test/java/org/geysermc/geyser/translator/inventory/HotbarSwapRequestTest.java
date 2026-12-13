@@ -31,6 +31,8 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemSt
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.SwapAction;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponse;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponseStatus;
 import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.Container;
@@ -54,6 +56,7 @@ import java.util.List;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -62,14 +65,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Swap requests a Bedrock client sends with the pocket screen layout, whose inventory panel is one HOTBAR_AND_INVENTORY grid.
+ * Swap requests a Bedrock client sends with the pocket screen layout, whose inventory panel is one HOTBAR_AND_INVENTORY grid
+ * and whose armor tab has the offhand slot.
  */
 class HotbarSwapRequestTest {
     // Single chest menu: chest 0-26, inventory 27-53, hotbar 54-62
     private static final int CHEST_SLOT_0 = 0;
     private static final int HOTBAR_SLOT_3 = 57;
+    private static final int LAST_INVENTORY_SLOT = 53;
 
     private static boolean bootstrapped;
+
+    private PlayerInventory playerInventory;
+    private Container chest;
+    private ItemStackResponse response;
 
     // Needs the API that mockContext registers
     @SuppressWarnings("unchecked")
@@ -117,11 +126,42 @@ class HotbarSwapRequestTest {
         assertEquals(MoveToHotbarAction.SLOT_4, clicks.get(0).getParam());
     }
 
+    @Test
+    void slotToOffhandUsesTheOffhandKey() {
+        List<ServerboundContainerClickPacket> clicks = run(slot(ContainerSlotType.LEVEL_ENTITY, 0), slot(ContainerSlotType.OFFHAND, 1));
+        assertEquals(1, clicks.size());
+        assertEquals(CHEST_SLOT_0, clicks.get(0).getSlot());
+        assertEquals(ContainerActionType.MOVE_TO_HOTBAR_SLOT, clicks.get(0).getAction());
+        assertEquals(MoveToHotbarAction.OFF_HAND, clicks.get(0).getParam());
+        assertTrue(chest.getItem(CHEST_SLOT_0).is(Items.SHIELD));
+        assertTrue(playerInventory.getOffhand().is(Items.DIRT));
+        assertEquals(ItemStackResponseStatus.OK, response.getResult());
+        assertTrue(response.getContainers().stream().anyMatch(container -> container.getContainer() == ContainerSlotType.OFFHAND
+            && container.getItems().get(0).getSlot() == 1 && container.getItems().get(0).getStackNetworkId() == playerInventory.getOffhand().getNetId()));
+    }
+
+    @Test
+    void cursorToOffhandGoesThroughAnEmptySlot() {
+        // Java can't swap the cursor with the offhand outside the player's own inventory
+        List<ServerboundContainerClickPacket> clicks = run(slot(ContainerSlotType.CURSOR, 0), slot(ContainerSlotType.OFFHAND, 1));
+        assertEquals(3, clicks.size());
+        for (ServerboundContainerClickPacket click : clicks) {
+            assertEquals(LAST_INVENTORY_SLOT, click.getSlot());
+        }
+        assertEquals(ContainerActionType.CLICK_ITEM, clicks.get(0).getAction());
+        assertEquals(MoveToHotbarAction.OFF_HAND, clicks.get(1).getParam());
+        assertEquals(ContainerActionType.CLICK_ITEM, clicks.get(2).getAction());
+        assertTrue(playerInventory.getCursor().is(Items.SHIELD));
+        assertTrue(playerInventory.getOffhand().is(Items.OAK_PLANKS));
+        assertTrue(chest.getItem(LAST_INVENTORY_SLOT).isEmpty());
+        assertEquals(ItemStackResponseStatus.OK, response.getResult());
+    }
+
     private static ItemStackRequestSlotData slot(ContainerSlotType type, int slot) {
         return new ItemStackRequestSlotData(type, slot, -1, new FullContainerName(type, null));
     }
 
-    private static List<ServerboundContainerClickPacket> run(ItemStackRequestSlotData source, ItemStackRequestSlotData destination) {
+    private List<ServerboundContainerClickPacket> run(ItemStackRequestSlotData source, ItemStackRequestSlotData destination) {
         List<ServerboundContainerClickPacket> clicks = new ArrayList<>();
         mockContext(context -> {
             // The block entity registry finds its classes through a generated resource list
@@ -130,7 +170,7 @@ class HotbarSwapRequestTest {
             bootstrapJavaRegistries();
 
             GeyserSession session = mock(GeyserSession.class, RETURNS_DEEP_STUBS);
-            PlayerInventory playerInventory = new PlayerInventory(session);
+            playerInventory = new PlayerInventory(session);
             when(session.getPlayerInventory()).thenReturn(playerInventory);
             when(session.locale()).thenReturn("en_us");
             when(session.takeInventoryClick()).thenReturn(true);
@@ -142,9 +182,10 @@ class HotbarSwapRequestTest {
                 return null;
             }).when(session).sendDownstreamGamePacket(any());
 
-            Container chest = new Generic9X3Container(session, "Chest", 1, 27, ContainerType.GENERIC_9X3);
+            chest = new Generic9X3Container(session, "Chest", 1, 27, ContainerType.GENERIC_9X3);
             chest.setItem(CHEST_SLOT_0, GeyserItemStack.of(session, Items.DIRT.javaId(), 5), session);
             chest.setItem(HOTBAR_SLOT_3, GeyserItemStack.of(session, Items.STONE.javaId(), 10), session);
+            playerInventory.setItem(PlayerInventory.OFFHAND_SLOT, GeyserItemStack.of(session, Items.SHIELD.javaId(), 1), session);
             if (source.getContainerName().getContainer() == ContainerSlotType.CURSOR) {
                 playerInventory.setCursor(GeyserItemStack.of(session, Items.OAK_PLANKS.javaId(), 4), session);
             }
@@ -152,7 +193,7 @@ class HotbarSwapRequestTest {
             ItemStackRequest request = new ItemStackRequest(1, new ItemStackRequestAction[]{new SwapAction(source, destination)}, new String[0]);
             @SuppressWarnings("unchecked")
             InventoryTranslator<Container> translator = (InventoryTranslator<Container>) InventoryTranslator.inventoryTranslator(ContainerType.GENERIC_9X3);
-            translator.translateRequest(session, chest, request);
+            response = translator.translateRequest(session, chest, request);
         });
         return clicks;
     }

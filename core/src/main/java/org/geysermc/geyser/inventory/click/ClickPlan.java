@@ -29,8 +29,10 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
+import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.inventory.SlotType;
 import org.geysermc.geyser.item.hashing.DataComponentHashers;
 import org.geysermc.geyser.session.GeyserSession;
@@ -67,6 +69,10 @@ public final class ClickPlan {
     private Int2ObjectMap<ItemStack> changedItems;
     private Int2ObjectMap<HashedStack> changedHashedItems;
     private GeyserItemStack simulatedCursor;
+    /**
+     * The player's offhand, once a click swaps with it. Only menus without an offhand slot do.
+     */
+    private @Nullable GeyserItemStack simulatedOffhand;
     private int desiredBundleSlot;
     private boolean executionBegan;
 
@@ -92,6 +98,7 @@ public final class ClickPlan {
     private void resetSimulation() {
         this.simulatedItems.clear();
         this.simulatedCursor = session.getPlayerInventory().getCursor().copy();
+        this.simulatedOffhand = null;
     }
 
     public void add(Click click, int slot) {
@@ -180,6 +187,9 @@ public final class ClickPlan {
         for (Int2ObjectMap.Entry<GeyserItemStack> simulatedSlot : simulatedItems.int2ObjectEntrySet()) {
             inventory.setItem(simulatedSlot.getIntKey(), simulatedSlot.getValue(), session);
         }
+        if (simulatedOffhand != null) {
+            session.getPlayerInventory().setItem(PlayerInventory.OFFHAND_SLOT, simulatedOffhand, session);
+        }
     }
 
     public void executeForCreativeMode() {
@@ -235,6 +245,13 @@ public final class ClickPlan {
 
     public GeyserItemStack getCursor() {
         return simulatedCursor;
+    }
+
+    /**
+     * @return whether a click swapped with the player's offhand, which isn't a slot of this menu
+     */
+    public boolean isOffhandChanged() {
+        return simulatedOffhand != null;
     }
 
     private void setItem(int slot, GeyserItemStack item) {
@@ -403,6 +420,12 @@ public final class ClickPlan {
                 case SWAP_TO_HOTBAR_9:
                     swap(action.slot, inventory.getOffsetForHotbar(8), clicked);
                     break;
+                case SWAP_TO_OFFHAND: {
+                    GeyserItemStack offhand = simulatedOffhand != null ? simulatedOffhand : session.getPlayerInventory().getOffhand().copy();
+                    simulatedOffhand = clicked;
+                    setItem(action.slot, offhand);
+                    break;
+                }
                 case LEFT_SHIFT:
                     if (clicked.isEmpty()) {
                         break;
@@ -591,8 +614,7 @@ public final class ClickPlan {
         for (ClickAction action : plan) {
             if (translator.getSlotType(action.slot) != SlotType.OUTPUT && action.slot != Click.OUTSIDE_SLOT) {
                 affectedSlots.add(action.slot);
-                if (action.click.actionType == ContainerActionType.MOVE_TO_HOTBAR_SLOT) {
-                    //TODO won't work if offhand is added
+                if (action.click.actionType == ContainerActionType.MOVE_TO_HOTBAR_SLOT && action.click != Click.SWAP_TO_OFFHAND) {
                     affectedSlots.add(inventory.getOffsetForHotbar(((MoveToHotbarAction) action.click.action).ordinal()));
                 }
             }

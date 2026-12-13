@@ -44,6 +44,16 @@ public abstract class BaseInventoryTranslator<Type extends Container> extends In
     }
 
     @Override
+    public boolean checkNetId(GeyserSession session, Type inventory, ItemStackRequestSlotData slotInfoData) {
+        // Java menus other than the player's own have no armor or offhand slots, but the pocket crafting table does
+        ContainerSlotType container = slotInfoData.getContainerName().getContainer();
+        if (container == ContainerSlotType.ARMOR || container == ContainerSlotType.OFFHAND) {
+            return false;
+        }
+        return super.checkNetId(session, inventory, slotInfoData);
+    }
+
+    @Override
     public int bedrockSlotToJava(ItemStackRequestSlotData slotInfoData) {
         int slotnum = slotInfoData.getSlot();
         switch (slotInfoData.getContainerName().getContainer()) {
