@@ -29,6 +29,8 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.util.Identifier;
 
+import java.util.Objects;
+
 public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel {
     private final boolean java;
 
@@ -48,13 +50,15 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
         return true;
     }
 
+    // Typed packet channels share one pipeline per edition and packet class, whichever extension defined them
     @Override
     public boolean equals(Object o) {
-        return super.equals(o) && this.java == ((PacketChannelImpl) o).java;
+        return o != null && o.getClass() == this.getClass() && this.java == ((PacketChannelImpl) o).java
+                && this.messageType() == ((PacketChannelImpl) o).messageType();
     }
 
     @Override
     public int hashCode() {
-        return 31 * super.hashCode() + Boolean.hashCode(this.java);
+        return Objects.hash(this.java, this.messageType());
     }
 }

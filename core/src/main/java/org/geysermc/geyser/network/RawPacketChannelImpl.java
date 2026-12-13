@@ -57,11 +57,13 @@ public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacket
 
     @Override
     public boolean equals(Object o) {
-        return super.equals(o) && this.packetId == ((RawPacketChannelImpl) o).packetId && this.protocolState == ((RawPacketChannelImpl) o).protocolState;
+        // Raw packet channels share one pipeline per edition, state and packet ID, whatever message type each extension decodes into
+        return o instanceof RawPacketChannelImpl that && that.getClass() == this.getClass() && this.isJava() == that.isJava()
+                && this.packetId == that.packetId && this.protocolState == that.protocolState;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), this.packetId, this.protocolState);
+        return Objects.hash(this.isJava(), this.packetId, this.protocolState);
     }
 }

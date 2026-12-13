@@ -41,11 +41,6 @@ import org.geysermc.floodgate.pluginmessage.PluginMessageChannels;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.api.network.AuthType;
-import org.geysermc.geyser.api.network.MessageDirection;
-import org.geysermc.geyser.api.network.NetworkChannel;
-import org.geysermc.geyser.api.network.message.Message;
-import org.geysermc.geyser.api.network.message.MessageBuffer;
-import org.geysermc.geyser.network.GeyserNetwork;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -53,7 +48,6 @@ import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 @Translator(packet = ClientboundCustomPayloadPacket.class)
 public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCustomPayloadPacket> {
@@ -158,24 +152,6 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
     }
 
     private void handleNetworkChannels(GeyserSession session, ClientboundCustomPayloadPacket packet, String channel) {
-        session.ensureInEventLoop(() -> {
-            GeyserNetwork network = session.getNetwork();
-            boolean registered = false;
-            for (NetworkChannel networkChannel : network.registeredChannels()) {
-                if (networkChannel.isPacket() || !networkChannel.identifier().toString().equals(channel)) {
-                    continue;
-                }
-
-                registered = true;
-                Message<MessageBuffer> message = network.createMessage(networkChannel, packet.getData(), MessageDirection.CLIENTBOUND);
-                if (message != null) {
-                    network.handleMessages(networkChannel, List.of(message), MessageDirection.CLIENTBOUND);
-                }
-            }
-
-            if (!registered) {
-                this.logger.debug("Received a custom payload for an unregistered channel: " + channel);
-            }
-        });
+        session.ensureInEventLoop(() -> session.getNetwork().handleCustomPayload(channel, packet.getData()));
     }
 }

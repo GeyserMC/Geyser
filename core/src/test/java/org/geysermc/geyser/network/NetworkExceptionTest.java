@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -150,21 +151,44 @@ public class NetworkExceptionTest {
     }
 
     @Test
-    void missingPipelineAnchorThrowsAndNamesTheAnchor() {
+    void missingPipelineAnchorFallsBackToPriority() {
         mockContext(context -> {
             GeyserSession session = context.mock(GeyserSession.class);
             GeyserNetwork network = new GeyserNetwork(session);
 
+            AtomicInteger calls = new AtomicInteger();
+            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                    .clientbound(message -> {
+                        calls.incrementAndGet();
+                        return MessageHandler.State.UNHANDLED;
+                    })
+                    .pipeline(pipeline -> pipeline.before("other_extension:does-not-exist"))
+                    .register();
+
+            network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
+            assertEquals(1, calls.get(), "a handler anchored to a missing handler should still run, placed by priority");
+        });
+    }
+
+    @Test
+    void duplicateTagThrows() {
+        mockContext(context -> {
+            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                    .clientbound(message -> MessageHandler.State.UNHANDLED)
+                    .pipeline(pipeline -> pipeline.tag("filter"))
+                    .register();
+
             NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
                     new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
                             .clientbound(message -> MessageHandler.State.UNHANDLED)
-                            .pipeline(pipeline -> pipeline.before("does-not-exist"))
-                            .register()
-            );
+                            .pipeline(pipeline -> pipeline.tag("filter"))
+                            .register());
 
             assertEquals("my_extension", ex.source());
-            assertTrue(ex.getMessage().contains("does-not-exist"), "message should name the missing anchor tag, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("before"), "message should name whether before or after was used, but was: " + ex.getMessage());
+            assertTrue(ex.getMessage().contains("my_extension:filter"), "message should name the duplicate handler, but was: " + ex.getMessage());
         });
     }
 

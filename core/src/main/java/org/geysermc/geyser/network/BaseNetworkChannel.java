@@ -44,4 +44,16 @@ public abstract class BaseNetworkChannel implements NetworkChannel {
     public Class<?> messageType() {
         return messageType;
     }
+
+    // Plugin channels share one pipeline per identifier, whichever extension or message type defined them
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof BaseNetworkChannel that && !this.isPacket() && !that.isPacket()
+                && this.identifier().toString().equals(that.identifier().toString());
+    }
+
+    @Override
+    public int hashCode() {
+        return this.identifier().toString().hashCode();
+    }
 }

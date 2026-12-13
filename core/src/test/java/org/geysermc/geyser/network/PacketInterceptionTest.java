@@ -38,6 +38,8 @@ import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.Serverbound
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
@@ -108,11 +110,45 @@ public class PacketInterceptionTest {
     }
 
     @Test
+    void extensionsShareOnePipelineAndAnchorAcrossIt() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            List<String> order = new ArrayList<>();
+
+            // y registers first, anchored after x's handler, which isn't registered yet
+            String yName = new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(extensionChannel("y"), buffer -> null, registration))
+                    .serverbound(message -> {
+                        order.add("y");
+                        return MessageHandler.State.UNHANDLED;
+                    })
+                    .pipeline(pipeline -> pipeline.after("x:audit"))
+                    .register().name();
+            String xName = new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(extensionChannel("x"), buffer -> null, registration))
+                    .serverbound(message -> {
+                        order.add("x");
+                        return MessageHandler.State.UNHANDLED;
+                    })
+                    .pipeline(pipeline -> pipeline.tag("audit"))
+                    .register().name();
+
+            assertTrue(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertEquals(List.of("x", "y"), order);
+            assertEquals("x:audit", xName);
+            assertEquals("y:AnimatePacket#0", yName);
+        });
+    }
+
+    @Test
     void packetChannelEqualityAccountsForEditionAndPacketId() {
         assertNotEquals(new PacketChannelImpl(id("a"), true, AnimatePacket.class), new PacketChannelImpl(id("a"), false, AnimatePacket.class));
         assertNotEquals(new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), false, null, 2, Message.Packet.class));
         assertNotEquals(new RawPacketChannelImpl(id("a"), true, ProtocolState.GAME, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), true, ProtocolState.CONFIGURATION, 1, Message.Packet.class));
         assertEquals(new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class));
+    }
+
+    // What PacketChannel.bedrock(extension, AnimatePacket.class) builds; the namespace stands in for the extension
+    private static PacketChannelImpl extensionChannel(String extensionId) {
+        return new PacketChannelImpl(new IdentifierImpl(Key.key(extensionId, "bedrock_packet")), false, AnimatePacket.class);
     }
 
     private static PacketChannelImpl bedrockChannel(String name) {

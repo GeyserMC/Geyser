@@ -35,6 +35,7 @@ import org.geysermc.geyser.api.network.message.MessagePriority;
 
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>> implements SessionDefineNetworkChannelsEvent.Builder.Initial<M> {
     private HandlerEntry<M> handler;
@@ -45,10 +46,10 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     private String beforeTag;
     private String afterTag;
 
-    private final Consumer<RegistrationImpl<M>> registrationCallback;
+    private final Function<RegistrationImpl<M>, String> registrationCallback;
     private boolean registered;
 
-    public NetworkDefinitionBuilder(@NonNull Consumer<RegistrationImpl<M>> registrationCallback) {
+    public NetworkDefinitionBuilder(@NonNull Function<RegistrationImpl<M>, String> registrationCallback) {
         this.registrationCallback = registrationCallback;
     }
 
@@ -127,8 +128,8 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
         );
 
         this.registered = true;
-        this.registrationCallback.accept(registration);
-        return registration;
+        String name = this.registrationCallback.apply(registration);
+        return () -> name;
     }
 
     private static final class PipelineImpl implements SessionDefineNetworkChannelsEvent.Builder.Pipeline {
@@ -142,6 +143,10 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             if (tag.isBlank()) {
                 throw new NetworkRegistrationException(null,
                         "Pipeline tags cannot be blank. Provide a non-empty identifier so other handlers can target it with before(...) / after(...).");
+            }
+            if (tag.contains(":") || tag.contains("#")) {
+                throw new NetworkRegistrationException(null,
+                        "Pipeline tag '" + tag + "' cannot contain ':' or '#'. Tags are namespaced with your extension id automatically, and '#' is reserved for generated names.");
             }
 
             this.tag = tag;
@@ -168,7 +173,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             String tag,
             String beforeTag,
             String afterTag
-    ) implements SessionDefineNetworkChannelsEvent.Registration<M> {
+    ) {
     }
 
     public record SidedHandlerEntry<T extends Message<? extends MessageBuffer>>(

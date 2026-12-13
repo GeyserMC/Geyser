@@ -42,4 +42,9 @@ public record ExtensionIdentifierImpl(Extension extension, String path) implemen
     public String namespace() {
         return this.extension.description().id();
     }
+
+    @Override
+    public String toString() {
+        return this.namespace() + ":" + this.path;
+    }
 }

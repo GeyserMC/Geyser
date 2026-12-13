@@ -86,11 +86,9 @@ public class MessageDispatchTest {
 
             byte[] payload = encodePayload("test-xuid");
 
-            Message<MessageBuffer> message = network.createMessage(this.xuidChannel, payload, MessageDirection.CLIENTBOUND);
-            assertNotNull(message, "Channel should produce a decoded message");
-            network.handleMessages(this.xuidChannel, List.of(message), MessageDirection.CLIENTBOUND);
+            network.handleCustomPayload("geyser_test:xuid", payload);
 
-            assertEquals(1, decodeCount.get(), "Payload should be decoded exactly once per channel, not once per definition");
+            assertEquals(1, decodeCount.get(), "Payload should be decoded exactly once per message type, not once per definition");
             assertEquals(1, handlerOneCount.get(), "Handler one should be invoked exactly once per incoming payload");
             assertEquals(1, handlerTwoCount.get(), "Handler two should be invoked exactly once per incoming payload");
         });
@@ -126,12 +124,8 @@ public class MessageDispatchTest {
             new MutableXuidMessage("xuid-test").encode(encoded);
             byte[] payload = encoded.serialize();
 
-            Message<MessageBuffer> message = network.createMessage(mutableChannel, payload, MessageDirection.CLIENTBOUND);
-            assertNotNull(message, "Channel should produce a decoded message");
-            network.handleMessages(mutableChannel, List.of(message), MessageDirection.CLIENTBOUND);
-
-            MutableXuidMessage finalMessage = (MutableXuidMessage) message;
-            assertEquals("xuid-test-2", finalMessage.xuid(), "Handlers should observe modifications from earlier handlers");
+            // The second handler asserts it sees the first handler's change
+            network.handleCustomPayload("geyser_test:mutable_xuid", payload);
         });
     }
 

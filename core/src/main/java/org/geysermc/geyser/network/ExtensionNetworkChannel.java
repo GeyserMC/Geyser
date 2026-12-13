@@ -29,7 +29,6 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.Identifier;
 
-import java.util.Objects;
 
 /**
  * Represents a network channel associated with an extension.
@@ -62,17 +61,6 @@ public class ExtensionNetworkChannel extends BaseNetworkChannel {
         return false;
     }
 
-    @Override
-    public boolean equals(Object o) {
-        if (o == null || getClass() != o.getClass()) return false;
-        ExtensionNetworkChannel that = (ExtensionNetworkChannel) o;
-        return Objects.equals(this.extension, that.extension) && Objects.equals(this.channel, that.channel) && Objects.equals(this.messageType(), that.messageType());
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(this.identifier(), this.messageType());
-    }
 
     @Override
     public String toString() {
