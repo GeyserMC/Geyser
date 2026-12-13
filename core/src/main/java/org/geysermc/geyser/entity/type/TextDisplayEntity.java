@@ -280,7 +280,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
         }
 
-        if (getBillboard() != Billboard.CENTER && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (getBillboard() == Billboard.FIXED && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -293,7 +293,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveAbsoluteRaw(position.down(LINE_HEIGHT_OFFSET), yaw, pitch, headYaw, isOnGround, teleported);
         }
 
-        if (getBillboard() != Billboard.CENTER && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (getBillboard() == Billboard.FIXED && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -358,7 +358,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         } else {
             text.setAttachedToEntityId(geyserId);
         }
-        text.setUseRotation(!getBillboard().equals(Billboard.CENTER));
+        // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL and HORIZONTAL than a fixed rotation
+        text.setUseRotation(getBillboard() == Billboard.FIXED);
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
         text.setBackgroundColor(defaultBackground ? DEFAULT_BACKGROUND : backgroundColor);
