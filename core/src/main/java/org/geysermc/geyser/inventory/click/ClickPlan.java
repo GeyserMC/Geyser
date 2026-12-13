@@ -250,6 +250,10 @@ public final class ClickPlan {
     /**
      * @return whether a click swapped with the player's offhand, which isn't a slot of this menu
      */
+    public GeyserItemStack getOffhand() {
+        return simulatedOffhand != null ? simulatedOffhand : session.getPlayerInventory().getOffhand();
+    }
+
     public boolean isOffhandChanged() {
         return simulatedOffhand != null;
     }

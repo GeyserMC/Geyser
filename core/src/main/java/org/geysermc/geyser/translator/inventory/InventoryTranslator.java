@@ -311,6 +311,19 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                 case TAKE:
                 case PLACE: {
                     TransferItemStackRequestAction transferAction = (TransferItemStackRequestAction) action;
+                    ItemStackRequestSlotData transferSource = transferAction.getSource();
+                    ItemStackRequestSlotData transferDestination = transferAction.getDestination();
+                    if (!(inventory instanceof PlayerInventory) && isOffhand(transferSource) != isOffhand(transferDestination)) {
+                        // Moving a whole stack to an empty spot is the same as swapping the two
+                        GeyserItemStack moved = simulatedItem(plan, transferSource);
+                        if (moved.isEmpty() || transferAction.getCount() != moved.getAmount()
+                            || !simulatedItem(plan, transferDestination).isEmpty()
+                            || !planOffhandSwap(session, inventory, plan, transferSource, transferDestination)) {
+                            return rejectRequest(request);
+                        }
+                        offhandBedrockSlot = (isOffhand(transferSource) ? transferSource : transferDestination).getSlot();
+                        break;
+                    }
                     if (!(checkNetId(session, inventory, transferAction.getSource()) && checkNetId(session, inventory, transferAction.getDestination()))) {
                         if (session.getGeyser().config().debugMode()) {
                             session.getGeyser().getLogger().error("DEBUG: About to reject TAKE/PLACE request made by " + session.bedrockUsername());
@@ -482,30 +495,11 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     ItemStackRequestSlotData source = swapAction.getSource();
                     ItemStackRequestSlotData destination = swapAction.getDestination();
 
-                    boolean sourceOffhand = source.getContainerName().getContainer() == ContainerSlotType.OFFHAND;
-                    if (!(inventory instanceof PlayerInventory) && sourceOffhand != (destination.getContainerName().getContainer() == ContainerSlotType.OFFHAND)) {
-                        // Other Java menus have no offhand slot, but swapping a slot with the offhand is Java's offhand swap key
-                        // (https://mcsrc.dev/2/26.3/net/minecraft/world/inventory/AbstractContainerMenu#L475)
-                        ItemStackRequestSlotData offhand = sourceOffhand ? source : destination;
-                        ItemStackRequestSlotData slot = sourceOffhand ? destination : source;
-                        int offhandNetId = offhand.getStackNetworkId();
-                        if (!checkNetId(session, inventory, slot)
-                            || (offhandNetId > 1 && offhandNetId != session.getPlayerInventory().getOffhand().getNetId())) {
+                    if (!(inventory instanceof PlayerInventory) && isOffhand(source) != isOffhand(destination)) {
+                        if (!planOffhandSwap(session, inventory, plan, source, destination)) {
                             return rejectRequest(request);
                         }
-                        offhandBedrockSlot = offhand.getSlot();
-                        if (isCursor(slot)) {
-                            // The cursor can't swap with the offhand here, so it goes through an empty slot
-                            int tempSlot = findTempSlot(plan, cursor, true);
-                            if (tempSlot == -1) {
-                                return rejectRequest(request);
-                            }
-                            plan.add(Click.LEFT, tempSlot);
-                            plan.add(Click.SWAP_TO_OFFHAND, tempSlot);
-                            plan.add(Click.LEFT, tempSlot);
-                        } else {
-                            plan.add(Click.SWAP_TO_OFFHAND, bedrockSlotToJava(slot));
-                        }
+                        offhandBedrockSlot = (isOffhand(source) ? source : destination).getSlot();
                         break;
                     }
 
@@ -1059,6 +1053,45 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         GeyserItemStack currentItem = isCursor(slotInfoData) ? session.getPlayerInventory().getCursor() : inventory.getItem(bedrockSlotToJava(slotInfoData));
         return currentItem.getNetId() == netId;
+    }
+
+    private static boolean isOffhand(ItemStackRequestSlotData slotData) {
+        return slotData.getContainerName().getContainer() == ContainerSlotType.OFFHAND;
+    }
+
+    private GeyserItemStack simulatedItem(ClickPlan plan, ItemStackRequestSlotData slotData) {
+        if (isOffhand(slotData)) {
+            return plan.getOffhand();
+        }
+        return isCursor(slotData) ? plan.getCursor() : plan.getItem(bedrockSlotToJava(slotData));
+    }
+
+    /**
+     * Swaps a slot or the cursor with the offhand. Menus other than the player's own have no offhand slot, but Java's
+     * offhand swap key works in all of them (https://mcsrc.dev/2/26.3/net/minecraft/world/inventory/AbstractContainerMenu#L475).
+     *
+     * @return false if the request doesn't match Geyser's inventory, or no empty slot is left for the cursor to go through
+     */
+    private boolean planOffhandSwap(GeyserSession session, Type inventory, ClickPlan plan, ItemStackRequestSlotData source, ItemStackRequestSlotData destination) {
+        ItemStackRequestSlotData offhand = isOffhand(source) ? source : destination;
+        ItemStackRequestSlotData slot = isOffhand(source) ? destination : source;
+        int offhandNetId = offhand.getStackNetworkId();
+        if (!checkNetId(session, inventory, slot) || (offhandNetId > 1 && offhandNetId != session.getPlayerInventory().getOffhand().getNetId())) {
+            return false;
+        }
+        if (!isCursor(slot)) {
+            plan.add(Click.SWAP_TO_OFFHAND, bedrockSlotToJava(slot));
+            return true;
+        }
+        // The cursor can't swap with the offhand, so it goes through an empty slot
+        int tempSlot = findTempSlot(plan, plan.getCursor(), true);
+        if (tempSlot == -1) {
+            return false;
+        }
+        plan.add(Click.LEFT, tempSlot);
+        plan.add(Click.SWAP_TO_OFFHAND, tempSlot);
+        plan.add(Click.LEFT, tempSlot);
+        return true;
     }
 
     /**

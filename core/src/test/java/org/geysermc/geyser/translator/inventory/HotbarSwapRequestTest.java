@@ -30,6 +30,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestAction;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.PlaceAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.SwapAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponse;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponseStatus;
@@ -157,11 +158,34 @@ class HotbarSwapRequestTest {
         assertEquals(ItemStackResponseStatus.OK, response.getResult());
     }
 
+    @Test
+    void wholeOffhandStackToAnEmptySlotUsesTheOffhandKey() {
+        List<ServerboundContainerClickPacket> clicks = run(new PlaceAction(1, slot(ContainerSlotType.OFFHAND, 1), slot(ContainerSlotType.LEVEL_ENTITY, 1)));
+        assertEquals(1, clicks.size());
+        assertEquals(1, clicks.get(0).getSlot());
+        assertEquals(MoveToHotbarAction.OFF_HAND, clicks.get(0).getParam());
+        assertTrue(chest.getItem(1).is(Items.SHIELD));
+        assertTrue(playerInventory.getOffhand().isEmpty());
+        assertEquals(ItemStackResponseStatus.OK, response.getResult());
+    }
+
+    @Test
+    void partStackToTheOffhandIsRejected() {
+        // Java's offhand swap key always moves whole stacks
+        List<ServerboundContainerClickPacket> clicks = run(new PlaceAction(2, slot(ContainerSlotType.LEVEL_ENTITY, 0), slot(ContainerSlotType.OFFHAND, 1)));
+        assertTrue(clicks.isEmpty());
+        assertEquals(ItemStackResponseStatus.ERROR, response.getResult());
+    }
+
     private static ItemStackRequestSlotData slot(ContainerSlotType type, int slot) {
         return new ItemStackRequestSlotData(type, slot, -1, new FullContainerName(type, null));
     }
 
     private List<ServerboundContainerClickPacket> run(ItemStackRequestSlotData source, ItemStackRequestSlotData destination) {
+        return run(new SwapAction(source, destination));
+    }
+
+    private List<ServerboundContainerClickPacket> run(ItemStackRequestAction action) {
         List<ServerboundContainerClickPacket> clicks = new ArrayList<>();
         mockContext(context -> {
             // The block entity registry finds its classes through a generated resource list
@@ -186,11 +210,11 @@ class HotbarSwapRequestTest {
             chest.setItem(CHEST_SLOT_0, GeyserItemStack.of(session, Items.DIRT.javaId(), 5), session);
             chest.setItem(HOTBAR_SLOT_3, GeyserItemStack.of(session, Items.STONE.javaId(), 10), session);
             playerInventory.setItem(PlayerInventory.OFFHAND_SLOT, GeyserItemStack.of(session, Items.SHIELD.javaId(), 1), session);
-            if (source.getContainerName().getContainer() == ContainerSlotType.CURSOR) {
+            if (action instanceof SwapAction swap && swap.getSource().getContainerName().getContainer() == ContainerSlotType.CURSOR) {
                 playerInventory.setCursor(GeyserItemStack.of(session, Items.OAK_PLANKS.javaId(), 4), session);
             }
 
-            ItemStackRequest request = new ItemStackRequest(1, new ItemStackRequestAction[]{new SwapAction(source, destination)}, new String[0]);
+            ItemStackRequest request = new ItemStackRequest(1, new ItemStackRequestAction[]{action}, new String[0]);
             @SuppressWarnings("unchecked")
             InventoryTranslator<Container> translator = (InventoryTranslator<Container>) InventoryTranslator.inventoryTranslator(ContainerType.GENERIC_9X3);
             response = translator.translateRequest(session, chest, request);
