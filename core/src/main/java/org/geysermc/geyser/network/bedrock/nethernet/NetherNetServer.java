@@ -28,10 +28,12 @@ package org.geysermc.geyser.network.bedrock.nethernet;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoopGroup;
+import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.util.NetUtil;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChildChannel;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetHTTPServerSignaling;
 import org.cloudburstmc.netty.channel.nethernet.signaling.PongData;
@@ -45,6 +47,7 @@ import org.cloudburstmc.netty.signaling.provider.ProviderRuntimeConfiguration;
 import org.cloudburstmc.netty.signaling.provider.ProviderShutdown;
 import org.cloudburstmc.netty.util.nethernet.NetherNetLogging;
 import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
+import org.cloudburstmc.netty.util.nethernet.PlayerInfo;
 import org.cloudburstmc.netty.util.nethernet.SecretValue;
 import org.cloudburstmc.netty.util.nethernet.TokenTrust;
 import org.cloudburstmc.netty.util.nethernet.TrustedProxies;
@@ -59,6 +62,7 @@ import org.geysermc.geyser.configuration.GeyserPluginConfig;
 import org.geysermc.geyser.event.type.SessionDisconnectEventImpl;
 import org.geysermc.geyser.network.BedrockPingHandler;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
+import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GameOutcomeReporter;
 import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GeyserStatusCollector;
 import org.geysermc.geyser.session.GeyserSession;
@@ -81,9 +85,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -124,6 +130,10 @@ public final class NetherNetServer implements EventRegistrar {
      * Whether "nethernet-debug" raised NetherNet's own logs, so a reload with it off lowers them again.
      */
     private static boolean debugLogging;
+    /**
+     * The path built-in signaling serves packs at
+     */
+    private static final String PACK_ROUTE = "/v1/pack/";
 
     private final GeyserImpl geyser;
     private final GeyserConfig.SignalingConfig config;
@@ -162,6 +172,8 @@ public final class NetherNetServer implements EventRegistrar {
     private volatile boolean builtinStun;
     private EventLoopGroup inbuiltEventLoopGroup;
     private volatile Channel inbuiltChannel;
+    /** Packs built-in signaling serves, by the path they are served at. */
+    private final Map<String, Path> servedPacks = new ConcurrentHashMap<>();
     private NetherNetChannelInitialiser inbuiltInitialiser;
 
     public NetherNetServer(GeyserImpl geyser) {
@@ -359,6 +371,15 @@ public final class NetherNetServer implements EventRegistrar {
             // The channel binds HTTP signaling over TCP to the signaling port, and by default pins ICE to its UDP side.
             // When the WebRTC port is another port, ICE goes there instead.
             boolean separateIcePort = webrtcPort != signalingPort;
+            // Register a route to serve packs from
+            signalingBuilder.addRoute(PACK_ROUTE, exchange -> {
+                Path pack = servedPacks.get(exchange.path());
+                if (pack == null) {
+                    exchange.respond(HttpResponseStatus.NOT_FOUND);
+                } else {
+                    exchange.respondFile(pack, "application/zip");
+                }
+            });
             this.signaling = signalingBuilder.setIceOnLocalPort(!separateIcePort).build();
 
             this.inbuiltEventLoopGroup = TransportHelper.TRANSPORT_TYPE.eventLoopGroupFactory()
@@ -783,6 +804,26 @@ public final class NetherNetServer implements EventRegistrar {
     private void refreshProviderStatus() {
         ProviderClient client = providerClient;
         if (client != null) client.requestStatusRefresh();
+    }
+
+    /**
+     * Where a player who joined through built-in signaling downloads a pack, from where they reached it.
+     *
+     * @return The pack's URL, or null if the player joined another way
+     */
+    public @Nullable String packUrl(GeyserSession session, UUID uuid, String version, Path file) {
+        Channel inbuilt = inbuiltChannel;
+        Channel channel = session.getUpstream().getSession().getPeer().getChannel();
+        if (inbuilt == null || channel.parent() != inbuilt) {
+            return null;
+        }
+        PlayerInfo player = channel.attr(NetherNetChildChannel.PLAYER_INFO).get();
+        if (player == null || player.origin() == null) {
+            return null;
+        }
+        String path = PACK_ROUTE + uuid + "_" + version + ".zip";
+        servedPacks.put(path, file);
+        return player.origin() + path;
     }
 
     private void onSessionJoin(SessionJoinEvent event) {
