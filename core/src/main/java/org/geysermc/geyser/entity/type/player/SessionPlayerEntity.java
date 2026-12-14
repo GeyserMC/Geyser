@@ -28,7 +28,6 @@ package org.geysermc.geyser.entity.type.player;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2f;
@@ -83,7 +82,6 @@ import java.util.UUID;
 /**
  * The entity class specifically for a {@link GeyserSession}'s player.
  */
-@Slf4j
 public class SessionPlayerEntity extends PlayerEntity {
     /**
      * Used to fix some inconsistencies, especially in respawning.
@@ -487,9 +485,7 @@ public class SessionPlayerEntity extends PlayerEntity {
     public void syncDeathWorld() {
         if (deathWorld == null || session.getWorldName() == null) return;
         int dimension = session.getBedrockDimension().bedrockId();
-        log.warn("current world is {}, death world is {}", session.getWorldName(), deathWorld);
         if (session.getWorldName().equals(deathWorld)) {
-            log.warn("Setting current death dimension {}", dimension);
             metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, dimension);
         } else {
             // A different dimension, doesn't matter which
