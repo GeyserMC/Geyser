@@ -279,6 +279,8 @@ public class ConfigMigrations {
                     return null;
                 })
                 .build()))
+            // Addition of signaling-resource-packs option
+            .addVersion(13, ConfigurationTransformation.empty())
         .build();
 
     /**

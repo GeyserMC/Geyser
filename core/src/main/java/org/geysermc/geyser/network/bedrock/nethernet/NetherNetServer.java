@@ -372,14 +372,16 @@ public final class NetherNetServer implements EventRegistrar {
             // When the WebRTC port is another port, ICE goes there instead.
             boolean separateIcePort = webrtcPort != signalingPort;
             // Register a route to serve packs from
-            signalingBuilder.addRoute(PACK_ROUTE, exchange -> {
-                Path pack = servedPacks.get(exchange.path());
-                if (pack == null) {
-                    exchange.respond(HttpResponseStatus.NOT_FOUND);
-                } else {
-                    exchange.respondFile(pack, "application/zip");
-                }
-            });
+            if (advanced.signalingResourcePacks()) {
+                signalingBuilder.addRoute(PACK_ROUTE, exchange -> {
+                    Path pack = servedPacks.get(exchange.path());
+                    if (pack == null) {
+                        exchange.respond(HttpResponseStatus.NOT_FOUND);
+                    } else {
+                        exchange.respondFile(pack, "application/zip");
+                    }
+                });
+            }
             this.signaling = signalingBuilder.setIceOnLocalPort(!separateIcePort).build();
 
             this.inbuiltEventLoopGroup = TransportHelper.TRANSPORT_TYPE.eventLoopGroupFactory()
@@ -813,6 +815,9 @@ public final class NetherNetServer implements EventRegistrar {
      */
     public @Nullable String packUrl(GeyserSession session, UUID uuid, String version, Path file) {
         Channel inbuilt = inbuiltChannel;
+        if (!geyser.config().advanced().bedrock().signalingResourcePacks()) {
+            return null;
+        }
         Channel channel = session.getUpstream().getSession().getPeer().getChannel();
         if (inbuilt == null || channel.parent() != inbuilt) {
             return null;
