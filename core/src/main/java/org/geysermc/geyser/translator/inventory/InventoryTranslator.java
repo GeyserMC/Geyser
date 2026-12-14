@@ -224,6 +224,16 @@ public abstract class InventoryTranslator<Type extends Inventory> {
     }
 
     /**
+     * @return the item a {@link #shouldRejectItemPlace} call moves: the cursor for slot -1, or the offhand for an offhand swap
+     */
+    protected static GeyserItemStack placedItem(GeyserSession session, Inventory container, ContainerSlotType sourceContainer, int javaSourceSlot) {
+        if (sourceContainer == ContainerSlotType.OFFHAND) {
+            return session.getPlayerInventory().getOffhand();
+        }
+        return javaSourceSlot == -1 ? session.getPlayerInventory().getCursor() : container.getItem(javaSourceSlot);
+    }
+
+    /**
      * Should be overwritten in cases where specific inventories should reject an item being in a specific spot.
      * For examples, looms use this to reject items that are dyes in Bedrock but not in Java.
      * <p>
@@ -1080,7 +1090,12 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             return false;
         }
         if (!isCursor(slot)) {
-            plan.add(Click.SWAP_TO_OFFHAND, bedrockSlotToJava(slot));
+            int javaSlot = bedrockSlotToJava(slot);
+            // The offhand item lands in this slot, so the menu's own place checks (looms, chest padding) apply
+            if (shouldRejectItemPlace(session, inventory, offhand.getContainerName().getContainer(), -1, slot.getContainerName().getContainer(), javaSlot)) {
+                return false;
+            }
+            plan.add(Click.SWAP_TO_OFFHAND, javaSlot);
             return true;
         }
         // The cursor can't swap with the offhand, so it goes through an empty slot

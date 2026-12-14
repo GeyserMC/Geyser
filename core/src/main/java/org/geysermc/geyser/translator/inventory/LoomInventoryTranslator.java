@@ -68,7 +68,7 @@ public class LoomInventoryTranslator extends AbstractBlockInventoryTranslator<Co
         if (javaDestinationSlot != 1) {
             return false;
         }
-        GeyserItemStack itemStack = javaSourceSlot == -1 ? session.getPlayerInventory().getCursor() : container.getItem(javaSourceSlot);
+        GeyserItemStack itemStack = placedItem(session, container, bedrockSourceContainer, javaSourceSlot);
         if (itemStack.isEmpty()) {
             return false;
         }

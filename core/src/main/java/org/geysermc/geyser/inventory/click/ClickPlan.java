@@ -247,13 +247,13 @@ public final class ClickPlan {
         return simulatedCursor;
     }
 
-    /**
-     * @return whether a click swapped with the player's offhand, which isn't a slot of this menu
-     */
     public GeyserItemStack getOffhand() {
         return simulatedOffhand != null ? simulatedOffhand : session.getPlayerInventory().getOffhand();
     }
 
+    /**
+     * @return whether a click swapped with the player's offhand, which isn't a slot of this menu
+     */
     public boolean isOffhandChanged() {
         return simulatedOffhand != null;
     }
