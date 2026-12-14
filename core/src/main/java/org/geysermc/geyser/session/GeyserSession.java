@@ -2247,7 +2247,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         startGamePacket.getExperiments().add(new ExperimentData("upcoming_creator_features", true));
         // Needed for certain molang queries used in blocks and items
         startGamePacket.getExperiments().add(new ExperimentData("experimental_molang_features", true));
-        if (this.protocolVersion() >= 2259) {
+        if (GameProtocol.is26_70orHigher(this.protocolVersion())) {
             // Offhand.
             startGamePacket.getExperiments().add(new ExperimentData("offhand_parity", true));
             startGamePacket.getExperiments().add(new ExperimentData("data_driven_vanilla_blocks_and_items", true));

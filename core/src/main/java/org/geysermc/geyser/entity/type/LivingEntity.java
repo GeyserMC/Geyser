@@ -254,7 +254,7 @@ public class LivingEntity extends Entity implements Tickable {
 
         boolean blockingFlag = isUsingItem && isUsingShield;
 
-        if (getFlag(EntityFlag.BLOCKING) != blockingFlag) {
+        if (getFlag(EntityFlag.BLOCKING) != blockingFlag && GameProtocol.is26_70orHigher(session.protocolVersion())) {
             setFlag(EntityFlag.TRANSITION_BLOCKING, true);
             setFlag(EntityFlag.BLOCKING, blockingFlag);
             session.scheduleInEventLoop(() -> {

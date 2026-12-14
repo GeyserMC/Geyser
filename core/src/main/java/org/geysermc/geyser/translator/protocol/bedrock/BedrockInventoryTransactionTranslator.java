@@ -132,7 +132,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
         // But **only** switch the slot if we're even going to process this
         // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        if (!(packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) && packet.getHand() == HandSlot.MAINHAND) {
+        boolean offhandClient = GameProtocol.is26_70orHigher(session.protocolVersion());
+        if (!(offhandClient && packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) && packet.getHand() == HandSlot.MAINHAND) {
             switch (packet.getTransactionType()) {
                 case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
             }
@@ -203,7 +204,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 switch (packet.getActionType()) {
                     case 0 -> {
                         // TODO we might need to check this, but it allows offhand interactions to work
-                        if (packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) return;
+                        if (GameProtocol.is26_70orHigher(session.protocolVersion()) && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) return;
 
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
                         Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace));
