@@ -88,12 +88,8 @@ public class PigEntity extends TemperatureVariantAnimal implements Tickable, Cli
             // Mount
             return InteractionResult.SUCCESS;
         } else {
-            InteractionResult superResult = super.mobInteract(hand, itemInHand);
-            if (superResult.consumesAction()) {
-                return superResult;
-            } else {
-                return EntityUtils.attemptToSaddle(this, itemInHand);
-            }
+            // Saddling is the saddle's own interaction (LivingEntity#interactWithItem)
+            return super.mobInteract(hand, itemInHand);
         }
     }
 
