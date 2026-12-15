@@ -28,6 +28,7 @@ package org.geysermc.geyser.entity.type.player;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
+import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3d;
@@ -168,6 +169,9 @@ public class SessionPlayerEntity extends PlayerEntity {
      */
     @Getter @Setter
     private @Nullable PendingBedInteraction pendingBedInteraction = null;
+
+    @Getter
+    private @Nullable Key deathWorld = null;
 
     public SessionPlayerEntity(GeyserSession session) {
         super(new EntitySpawnContext(session, VanillaEntities.PLAYER, -1, null), null, null);
@@ -470,10 +474,22 @@ public class SessionPlayerEntity extends PlayerEntity {
     public void setLastDeathPosition(@Nullable GlobalPos pos) {
         if (pos != null) {
             metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_POS, pos.getPosition());
-            metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, DimensionUtils.javaToBedrock(pos.getDimension().asString()));
+            deathWorld = pos.getDimension();
             metadata.put(EntityDataTypes.PLAYER_HAS_DIED, true);
+            syncDeathWorld();
         } else {
             metadata.put(EntityDataTypes.PLAYER_HAS_DIED, false);
+        }
+    }
+
+    public void syncDeathWorld() {
+        if (deathWorld == null || session.getWorldName() == null) return;
+        int dimension = session.getBedrockDimension().bedrockId();
+        if (session.getWorldName().equals(deathWorld)) {
+            metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, dimension);
+        } else {
+            // A different dimension, doesn't matter which
+            metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, (dimension + 1) % 3);
         }
     }
 

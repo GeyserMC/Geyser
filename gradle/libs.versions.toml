@@ -17,10 +17,10 @@ websocket = "1.5.1"
 protocol-connection = "3.0.0.Beta15-20261129.211426-8"
 protocol-common = "3.0.0.Beta15-20261129.211426-8"
 protocol-codec = "3.0.0.Beta15-20261129.211426-8"
-# CloudburstMC/Network, "nethernet" branch; RakNet and NetherNet come from the same build
-network = "2.0.0.CR6-20261203.181844-28"
+# CloudburstMC/Network, "develop" branch; RakNet and NetherNet come from the same build
+network = "2.0.0.CR6-20261211.185005-30"
 # opencollab-incubator/libdatachannel-java, which builds opencollab-incubator/libdatachannel and libjuice into its natives
-libdatachannel = "0.24.6.0-20261201.112142-16"
+libdatachannel = "0.24.6.0-20261211.180842-17"
 bouncycastle-pkix = "1.85"
 bouncycastle-prov = "1.85.2"
 minecraftauth = "5.0.0"
