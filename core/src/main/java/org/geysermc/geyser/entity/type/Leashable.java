@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,7 +28,6 @@ package org.geysermc.geyser.entity.type;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
-import org.cloudburstmc.protocol.bedrock.packet.EntityEventPacket;
 
 /**
  * I can haz lead
@@ -60,11 +59,7 @@ public interface Leashable {
             self.setFlag(EntityFlag.LEASHED, false);
             setLeashHolderBedrockId(-1L);
             self.updateBedrockMetadata();
-            EntityEventPacket eventPacket = new EntityEventPacket();
-            eventPacket.setRuntimeEntityId(self.geyserId());
-            eventPacket.setType(EntityEventType.REMOVE_LEASH);
-            eventPacket.setData(0);
-            self.getSession().sendUpstreamPacket(eventPacket);
+            self.playEntityEvent(EntityEventType.REMOVE_LEASH);
         } else {
             self.setFlag(EntityFlag.LEASHED, true);
             setLeashHolderBedrockId(holder.geyserId());
