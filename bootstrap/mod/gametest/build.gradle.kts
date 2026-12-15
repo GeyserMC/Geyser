@@ -4,6 +4,8 @@ plugins {
 
 architectury {
     platformSetupLoomIde()
+    // Its runtime leaves threads running, so the client gametests' Minecraft wouldn't exit
+    compileOnly()
     fabric()
 }
 
@@ -32,7 +34,7 @@ relocate("org.spongepowered.configurate")
 fabricApi {
     configureTests {
         modId = "geyser-gametest"
-        enableClientGameTests = false
+        enableClientGameTests = true
         eula = true
     }
 

@@ -1,0 +1,35 @@
+name: Client Gametests
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - 'gh-readonly-queue/**'
+
+permissions:
+  contents: read
+
+jobs:
+  client-gametest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Setup Gradle
+        uses: GeyserMC/actions/setup-gradle-composite@master
+        with:
+          setup-java_java-version: 25
+
+      - name: Install a virtual display and software rendering
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 mesa-vulkan-drivers
+
+      - name: Run client gametests
+        run: ./gradlew :gametest:runClientGameTest
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-gametest-logs
+          path: |
+            bootstrap/mod/gametest/build/run/clientGameTest/logs
+            bootstrap/mod/gametest/build/run/clientGameTest/crash-reports

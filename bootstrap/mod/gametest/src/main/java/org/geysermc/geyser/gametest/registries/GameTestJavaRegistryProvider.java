@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -48,7 +48,14 @@ public final class GameTestJavaRegistryProvider {
 
     public static JavaRegistryProvider create(LayeredRegistryAccess<RegistryLayer> registries) {
         JavaRegistryTagCache provider = new JavaRegistryTagCache();
+        load(provider, registries);
+        return provider;
+    }
 
+    /**
+     * Loads the registries and tags the server would send a client.
+     */
+    public static void load(JavaRegistryTagCache provider, LayeredRegistryAccess<RegistryLayer> registries) {
         // List.of() is known packs and doesn't matter in this context
         ConfigurationTask synchronizeRegistriesTask = new SynchronizeRegistriesTask(List.of(), registries);
 
@@ -67,7 +74,5 @@ public final class GameTestJavaRegistryProvider {
         );
 
         provider.freeze();
-
-        return provider;
     }
 }

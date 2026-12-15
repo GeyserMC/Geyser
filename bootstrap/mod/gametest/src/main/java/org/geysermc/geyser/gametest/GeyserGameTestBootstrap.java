@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -55,8 +55,8 @@ public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModIn
     @Override
     public void onInitialize() {
         GeyserGameTestTypes.bootstrap();
-        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
-            // client == datagen, don't run Geyser
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT && System.getProperty("fabric.client.gametest") == null) {
+            // client without client gametests == datagen, don't run Geyser
             return;
         }
 

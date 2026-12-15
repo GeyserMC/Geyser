@@ -18,6 +18,9 @@
     "main": [
       "org.geysermc.geyser.gametest.GeyserGameTestBootstrap"
     ],
+    "fabric-client-gametest": [
+      "org.geysermc.geyser.gametest.client.EntityInteractionClientTest"
+    ],
     "fabric-datagen": [
       "org.geysermc.geyser.gametest.datagen.GeyserGameTestGenerator"
     ]
