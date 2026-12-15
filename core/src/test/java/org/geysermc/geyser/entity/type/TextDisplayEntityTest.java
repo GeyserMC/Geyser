@@ -48,8 +48,8 @@ import static org.mockito.Mockito.when;
 
 public class TextDisplayEntityTest {
     private static final String THIRTEEN_LINES = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13";
-    // Bedrock moves 13 lines of text up by half of an unscaled line (0.266071429) for each of its 12 extra lines
-    private static final float BEDROCK_LIFT = 0.266071429f * 12 / 2;
+    // Bedrock moves 13 lines of text up by 0.125 blocks for each of its 12 extra lines
+    private static final float BEDROCK_LIFT = 0.125f * 12;
     // Where the first line goes in the text's own space, as a multiple of the scale: 13 Java lines minus Bedrock's anchor offset
     private static final float FIRST_LINE = 0.25f * 13 - 0.025f;
 
