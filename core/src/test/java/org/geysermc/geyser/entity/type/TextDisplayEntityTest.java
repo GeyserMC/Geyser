@@ -32,12 +32,15 @@ import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.DebugDrawerPacket;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.DisplayBaseEntity.Billboard;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.UUID;
 
@@ -68,7 +71,7 @@ public class TextDisplayEntityTest {
         mockContextScoreboard(context -> {
             when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
 
-            Vector3f shown = spawnText(context, pitch, scale).getPosition().up(BEDROCK_LIFT);
+            Vector3f shown = spawnText(context, pitch, scale, Billboard.FIXED).getPosition().up(BEDROCK_LIFT);
             Vector3f javaFirstLine = Vector3f.from(upX, upY, upZ).mul(FIRST_LINE * scale);
 
             assertEquals(javaFirstLine.getX(), shown.getX(), 1e-4);
@@ -77,12 +80,28 @@ public class TextDisplayEntityTest {
         });
     }
 
-    private static DebugText spawnText(GeyserMockContext context, float pitch, float scale) {
+    /**
+     * Billboarded text faces the camera, so the pitch of the entity must not move it.
+     */
+    @ParameterizedTest
+    @EnumSource(value = Billboard.class, names = "FIXED", mode = EnumSource.Mode.EXCLUDE)
+    void pitchDoesNotMoveBillboardedText(Billboard billboard) {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            DebugText upright = spawnText(context, 0, 1, billboard);
+            DebugText pitched = spawnText(context, -90, 1, billboard);
+            assertEquals(upright.getPosition(), pitched.getPosition());
+        });
+    }
+
+    private static DebugText spawnText(GeyserMockContext context, float pitch, float scale, Billboard billboard) {
         EntitySpawnContext spawnContext = EntitySpawnContext.DUMMY_CONTEXT.apply(context.session(), UUID.randomUUID(), VanillaEntities.TEXT_DISPLAY);
         spawnContext.pitch(pitch);
         TextDisplayEntity entity = new TextDisplayEntity(spawnContext);
         entity.setTextMetadata(new ObjectEntityMetadata<>(23, MetadataTypes.COMPONENT, Component.text(THIRTEEN_LINES)));
         entity.setScale(new ObjectEntityMetadata<>(12, MetadataTypes.VECTOR3, Vector3f.from(scale, scale, scale)));
+        entity.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) billboard.ordinal()));
         entity.spawnEntity();
 
         // The add entity packet, then the text itself
