@@ -130,6 +130,9 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             // accidentally get refactored out during Java 1.21.3. :)
             session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
+        } else if (!craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
+            // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a packet of its own
+            session.sendUpstreamPacket(craftingDataPacket);
         }
         session.getLastRecipeNetId().set(netId);
     }
