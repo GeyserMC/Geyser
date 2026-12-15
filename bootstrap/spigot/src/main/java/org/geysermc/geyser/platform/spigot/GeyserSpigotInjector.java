@@ -128,7 +128,8 @@ public class GeyserSpigotInjector extends GeyserInjector {
                         String baseName = index != -1 ? "encoder" : "outbound_config";
 
                         if (bootstrap.config().advanced().java().disableCompression() && GeyserSpigotCompressionDisabler.ENABLED) {
-                            ch.pipeline().addAfter(baseName, "geyser-compression-disabler", new GeyserSpigotCompressionDisabler());
+                            // ch.pipeline().addAfter(baseName, "geyser-compression-disabler", new GeyserSpigotCompressionDisabler());
+                            // FIXME 26.4
                         }
                     }
                 })
