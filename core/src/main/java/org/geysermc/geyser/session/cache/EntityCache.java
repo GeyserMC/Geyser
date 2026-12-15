@@ -217,6 +217,11 @@ public class EntityCache {
             EntitySpectateHelper.stop(session);
         }
 
+        if (entity == session.getMouseoverEntity()) {
+            // Otherwise held item and sneak changes would keep sending its interactive tag and hand
+            session.setMouseoverEntity(null);
+        }
+
         if (entity instanceof PlayerEntity player) {
             session.getPlayerWithCustomHeads().remove(player.uuid());
         }

@@ -43,11 +43,13 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryAct
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventorySource;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetItemSlotData;
+import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
+import org.geysermc.geyser.entity.type.InteractionEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -74,6 +76,7 @@ import org.geysermc.geyser.level.physics.Direction;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.ItemUseHandLoop;
 import org.geysermc.geyser.skin.FakeHeadProvider;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
@@ -200,7 +203,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 switch (packet.getActionType()) {
                     case 0 -> {
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
-                        Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace));
+                        Direction face = Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace);
+                        Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, face);
+                        ItemUseHandLoop handLoop = session.getItemUseHandLoop();
 
                         if (session.getGeyser().config().gameplay().disableBedrockScaffolding()) {
                             float yaw = session.getPlayerEntity().getYaw();
@@ -300,7 +305,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.getPlayerEntity().setPendingBedInteraction(null);
 
                         // Buttons on Java Edition cannot be interacted with when they are powered
-                        if (blockState.block() instanceof ButtonBlock && blockState.getValue(Properties.POWERED)) {
+                        if (blockState.block() instanceof ButtonBlock && blockState.getValue(Properties.POWERED)
+                            && !sneakSkipsBlock(session)) {
                             return;
                         } else if (blockState.block() instanceof DoorBlock) {
                             // See DoorBlock#updateBlock: ensure server-side lower-half door updates are translated
@@ -337,9 +343,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         // Storing the block position allows inconsistencies in block place checking from post-1.19 - pre-1.20.5 to be resolved.
                         int sequence = session.getWorldCache().nextPredictionSequence();
                         session.getWorldCache().markPositionInSequence(blockPos);
+                        if (sneakSkipsBlock(session) && BlockRegistries.INTERACTIVE.get().get(blockState.javaId())) {
+                            // The client may use the block itself, such as a door, where Java uses the held item
+                            session.getWorldCache().markPositionInSequence(packet.getBlockPosition());
+                        }
                         ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
                             packet.getBlockPosition(),
-                            Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace).mcpl(),
+                            face.mcpl(),
                             hand,
                             cursorX, cursorY, cursorZ,
                             false,
@@ -353,14 +363,19 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             ItemDefinition definition = packet.getItemInHand().getDefinition();
                             // Otherwise boats will not be able to be placed in survival and buckets, lily pads, frogspawn, and glass bottles won't work on mobile
                             if (item instanceof BoatItem || item == Items.LILY_PAD || item == Items.FROGSPAWN) {
-                                useItem(session, packet, blockState.javaId(), aim);
+                                // The item use transaction the client sends next for this hand would repeat this use
+                                if (session.getGameMode() != GameMode.SPECTATOR && useItem(session, packet, blockState.javaId(), aim)) {
+                                    handLoop.itemUsedByBlockClick(packet.getHand());
+                                }
                             } else if (item == Items.GLASS_BOTTLE) {
                                 Block block = blockState.block();
                                 if (!session.isSneaking() && block instanceof CauldronBlock && block != Blocks.WATER_CAULDRON) {
                                     // ServerboundUseItemPacket is not sent for water cauldrons and glass bottles
                                     return;
                                 }
-                                useItem(session, packet, blockState.javaId(), aim);
+                                if (useItem(session, packet, blockState.javaId(), aim)) {
+                                    handLoop.itemUsedByBlockClick(packet.getHand());
+                                }
                             } else if (session.getItemMappings().getBuckets().contains(definition)) {
                                 // Don't send ServerboundUseItemPacket for powder snow buckets
                                 if (definition != session.getItemMappings().getStoredItems().powderSnowBucket().getBedrockDefinition()) {
@@ -368,7 +383,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                         // ServerboundUseItemPacket is not sent for cauldrons and buckets
                                         return;
                                     }
-                                    session.setPlacedBucket(useItem(session, packet, blockState.javaId(), aim));
+                                    boolean used = useItem(session, packet, blockState.javaId(), aim);
+                                    session.setPlacedBucket(used);
+                                    if (used) {
+                                        handLoop.itemUsedByBlockClick(packet.getHand());
+                                    }
                                 } else {
                                     session.setPlacedBucket(true);
                                 }
@@ -427,6 +446,15 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         boolean offhand = packet.getHand() == HandSlot.OFFHAND;
                         GeyserItemStack usedItem = offhand ? inventory.getOffhand() : inventory.getItemInHand();
 
+                        if (!session.getItemUseHandLoop().itemUseStep(packet.getHand())) {
+                            session.getPlayerInventoryHolder().updateSlot(offhand ? PlayerInventory.OFFHAND_SLOT : inventory.getOffsetForHotbar(packet.getHotbarSlot()));
+                            break;
+                        }
+                        if (session.getGameMode() == GameMode.SPECTATOR) {
+                            // Java sends no item use for spectators
+                            break;
+                        }
+
                         // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
                         // A `ServerboundUseItemPacket` would fire MCJE's loaded crossbow, so Geyser resends the held slot with an `InventorySlotPacket`.
                         if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(usedItem, packet.getItemInHand())) {
@@ -450,8 +478,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             } else if (session.getItemMappings().getMapping(packet.getItemInHand()).getJavaItem() instanceof SpawnEggItem) {
                                 // Handled in case 0
                                 break;
-                            } else if (packet.getItemInHand().getDefinition() == session.getItemMappings().getStoredItems().glassBottle().getBedrockDefinition()) {
-                                // Handled in case 0
+                            } else if (!GameProtocol.is26_70orHigher(session.protocolVersion()) && packet.getItemInHand().getDefinition() == session.getItemMappings().getStoredItems().glassBottle().getBedrockDefinition()) {
+                                // Handled in case 0. A Java client also uses a glass bottle on air, which fills it from
+                                // dragon's breath, so 26.70+ clients only skip the use the block click already sent.
                                 break;
                             } else if (packet.getItemInHand().getDefinition() == session.getItemMappings().getStoredItems().writtenBook().getBedrockDefinition()) {
                                 session.setCurrentBook(packet.getItemInHand());
@@ -543,21 +572,30 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 }
 
                 Entity entity = session.getEntityCache().getEntityByGeyserId(packet.getRuntimeEntityId());
+                // Spectators attack by spectating; they interact as other players do
+                boolean spectatorAttack = packet.getActionType() == 1 && session.getGameMode() == GameMode.SPECTATOR;
                 if (entity == null) {
-                    if (session.getGameMode() == GameMode.SPECTATOR) {
+                    if (spectatorAttack) {
                         session.sendDownstreamGamePacket(new ServerboundSpectatorActionPacket(OptionalInt.empty()));
                     }
                     return;
                 }
 
-                if (session.getGameMode() == GameMode.SPECTATOR) {
+                if (spectatorAttack) {
                     session.sendDownstreamGamePacket(new ServerboundSpectatorActionPacket(OptionalInt.of(entity.getEntityId())));
                     return;
                 }
 
                 //https://wiki.vg/Protocol#Interact_Entity
                 switch (packet.getActionType()) {
-                    case 0 -> processEntityInteraction(session, packet, entity); // Interact
+                    case 0 -> { // Interact
+                        if (session.getItemUseHandLoop().entityClickStep()) {
+                            processEntityInteraction(session, packet, entity);
+                        } else {
+                            session.getPlayerInventoryHolder().updateSlot(packet.getHand() == HandSlot.OFFHAND
+                                ? PlayerInventory.OFFHAND_SLOT : session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                        }
+                    }
                     case 1 -> { // Attack
                         if (session.isHandsBusy()) {
                             // See Minecraft#startAttack and LocalPlayer#isHandsBusy
@@ -599,14 +637,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         boolean isSpectator = session.getGameMode() == GameMode.SPECTATOR;
         if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
             // The client sends one transaction per hand it tries, main hand first
-            Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
-            session.sendDownstreamGamePacket(new ServerboundInteractPacket(entity.getEntityId(),
-                hand, Vector3d.from(clickPosition.getX(), clickPosition.getY(), clickPosition.getZ()),
-                session.isSneaking()));
-
-            if (!isSpectator && !entity.interactAt(hand).consumesAction()) {
-                // Client-side effects of the interaction, such as sounds
-                entity.interact(hand);
+            if (interactWithEntity(session, entity, packet.getHand(), clickPosition).consumesAction()) {
+                session.getItemUseHandLoop().entityInteracted();
             }
             return;
         }
@@ -631,6 +663,39 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         }
     }
 
+    /**
+     * Interacts with an entity using one hand, as a 26.70+ client tries each hand separately.
+     *
+     * @param clickPosition the position clicked, relative to the entity
+     */
+    private static InteractionResult interactWithEntity(GeyserSession session, Entity entity, HandSlot handSlot, Vector3f clickPosition) {
+        Hand hand = handSlot == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
+        session.sendDownstreamGamePacket(new ServerboundInteractPacket(entity.getEntityId(),
+            hand, Vector3d.from(clickPosition.getX(), clickPosition.getY(), clickPosition.getZ()),
+            session.isSneaking()));
+
+        if (session.getGameMode() == GameMode.SPECTATOR) {
+            return InteractionResult.PASS;
+        }
+
+        // Client-side effects of the interaction, such as sounds
+        InteractionResult result = entity.interactAt(hand);
+        if (!result.consumesAction()) {
+            result = entity.interact(hand);
+        }
+
+        // Java leaves this swing to the client, which 26.70 clients don't play for entities.
+        // Interaction entities send their own.
+        if (result.shouldSwing() && !(entity instanceof InteractionEntity)) {
+            AnimatePacket animatePacket = new AnimatePacket();
+            animatePacket.setRuntimeEntityId(session.getPlayerEntity().geyserId());
+            animatePacket.setAction(AnimatePacket.Action.SWING_ARM);
+            animatePacket.setHand(handSlot);
+            session.sendUpstreamPacket(animatePacket);
+        }
+        return result;
+    }
+
     public static boolean canInteractWithBlock(GeyserSession session, Vector3f playerPosition, Vector3i packetBlockPosition) {
         // ViaVersion sends this 1.20.5+ attribute also, so older servers will have correct range checks.
         double blockInteractionRange = session.getPlayerEntity().getBlockInteractionRange();
@@ -651,6 +716,14 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         float diffY = Math.max(Math.max(minY - playerPosition.getY(), playerPosition.getY() - maxY), 0);
         float diffZ = Math.max(Math.max(minZ - playerPosition.getZ(), playerPosition.getZ() - maxZ), 0);
         return ((diffX * diffX) + (diffY * diffY) + (diffZ * diffZ)) < (additionalRangeCheck * additionalRangeCheck);
+    }
+
+    /**
+     * Java skips the block's own reaction to a click when the player sneaks with an item in either hand.
+     */
+    private static boolean sneakSkipsBlock(GeyserSession session) {
+        return session.isSneaking()
+            && (!session.getPlayerInventory().getItemInHand().isEmpty() || !session.getPlayerInventory().getOffhand().isEmpty());
     }
 
     private boolean isIncorrectHeldItem(GeyserSession session, InventoryTransactionPacket packet) {

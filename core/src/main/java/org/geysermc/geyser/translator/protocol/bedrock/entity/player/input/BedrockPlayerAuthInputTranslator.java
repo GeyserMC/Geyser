@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -202,7 +202,10 @@ public final class BedrockPlayerAuthInputTranslator extends PacketTranslator<Pla
                     CooldownUtils.setCooldownHitTime(session);
                 }
                 case SWAP_OFFHAND -> {
-                    session.requestOffhandSwap();
+                    // Java clients don't swap hands in spectator mode
+                    if (session.getGameMode() != GameMode.SPECTATOR) {
+                        session.requestOffhandSwap();
+                    }
                 }
             }
         }
