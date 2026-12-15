@@ -226,16 +226,23 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                 CraftingDataPacket craftPacket = new CraftingDataPacket();
                 newRecipe.addToPacket(session, craftPacket);
                 session.sendUpstreamPacket(craftPacket);
-
-                // Just set one of the slots to air, then right back to its proper item.
-                InventorySlotPacket slotPacket = new InventorySlotPacket();
-                slotPacket.setContainerId(ContainerId.UI);
-                slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));
-                slotPacket.setItem(ItemData.AIR);
-                session.sendUpstreamPacket(slotPacket);
-
-                holder.updateSlot(SmithingInventoryTranslator.MATERIAL);
+                refreshSmithingResult(holder);
             });
         }, 150, TimeUnit.MILLISECONDS));
+    }
+
+    /**
+     * The client only looks for a matching smithing recipe when a slot changes, so recipes it learns while
+     * the table is open need a slot change to show their result.
+     */
+    public static void refreshSmithingResult(InventoryHolder<?> holder) {
+        // Just set one of the slots to air, then right back to its proper item.
+        InventorySlotPacket slotPacket = new InventorySlotPacket();
+        slotPacket.setContainerId(ContainerId.UI);
+        slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));
+        slotPacket.setItem(ItemData.AIR);
+        holder.session().sendUpstreamPacket(slotPacket);
+
+        holder.updateSlot(SmithingInventoryTranslator.MATERIAL);
     }
 }
