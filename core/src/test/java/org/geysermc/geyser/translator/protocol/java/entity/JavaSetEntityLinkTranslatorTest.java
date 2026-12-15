@@ -39,13 +39,13 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 import java.util.function.Function;
 
-import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
+import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockSession;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class JavaSetEntityLinkTranslatorTest {
     @Test
     void holderSpawnedAfterLink() {
-        mockContextScoreboard(context -> {
+        mockSession(context -> {
             PigEntity pig = spawn(context, VanillaEntities.PIG, 2, PigEntity::new);
 
             context.translate(new JavaSetEntityLinkTranslator(), new ClientboundSetEntityLinkPacket(2, 3));
@@ -53,14 +53,12 @@ public class JavaSetEntityLinkTranslatorTest {
 
             LeashKnotEntity knot = spawn(context, VanillaEntities.LEASH_KNOT, 3, LeashKnotEntity::new);
             assertEquals(knot.geyserId(), pig.leashHolderBedrockId());
-
-            drain(context);
         });
     }
 
     @Test
     void unleashBeforeHolderSpawns() {
-        mockContextScoreboard(context -> {
+        mockSession(context -> {
             PigEntity pig = spawn(context, VanillaEntities.PIG, 2, PigEntity::new);
 
             context.translate(new JavaSetEntityLinkTranslator(), new ClientboundSetEntityLinkPacket(2, 3));
@@ -68,14 +66,12 @@ public class JavaSetEntityLinkTranslatorTest {
 
             spawn(context, VanillaEntities.LEASH_KNOT, 3, LeashKnotEntity::new);
             assertEquals(-1L, pig.leashHolderBedrockId());
-
-            drain(context);
         });
     }
 
     @Test
     void twoMobsWaitForOneHolder() {
-        mockContextScoreboard(context -> {
+        mockSession(context -> {
             PigEntity pig = spawn(context, VanillaEntities.PIG, 2, PigEntity::new);
             PigEntity otherPig = spawn(context, VanillaEntities.PIG, 4, PigEntity::new);
 
@@ -85,14 +81,12 @@ public class JavaSetEntityLinkTranslatorTest {
             LeashKnotEntity knot = spawn(context, VanillaEntities.LEASH_KNOT, 3, LeashKnotEntity::new);
             assertEquals(knot.geyserId(), pig.leashHolderBedrockId());
             assertEquals(knot.geyserId(), otherPig.leashHolderBedrockId());
-
-            drain(context);
         });
     }
 
     @Test
     void leashedMobRemovedBeforeHolderSpawns() {
-        mockContextScoreboard(context -> {
+        mockSession(context -> {
             PigEntity pig = spawn(context, VanillaEntities.PIG, 2, PigEntity::new);
             context.translate(new JavaSetEntityLinkTranslator(), new ClientboundSetEntityLinkPacket(2, 3));
             context.mockOrSpy(EntityCache.class).removeEntity(pig);
@@ -101,8 +95,6 @@ public class JavaSetEntityLinkTranslatorTest {
             PigEntity newPig = spawn(context, VanillaEntities.PIG, 2, PigEntity::new);
             spawn(context, VanillaEntities.LEASH_KNOT, 3, LeashKnotEntity::new);
             assertEquals(-1L, newPig.leashHolderBedrockId());
-
-            drain(context);
         });
     }
 
@@ -114,11 +106,5 @@ public class JavaSetEntityLinkTranslatorTest {
         T entity = constructor.apply(spawnContext);
         context.mockOrSpy(EntityCache.class).spawnEntity(entity);
         return entity;
-    }
-
-    private static void drain(GeyserMockContext context) {
-        while (context.nextPacket() != null) {
-            // Spawn and metadata packets aren't under test
-        }
     }
 }
