@@ -21,7 +21,8 @@ dependencies {
     implementation(libs.fabric.loader)
     api(libs.fabric.api)
     api(project(":mod"))
-    implementation(libs.cloud.fabric)
+    // implementation(libs.cloud.fabric) FIXME pending cloud update
+    implementation(libs.mini.cloud.modded)
 }
 
 relocate("org.cloudburstmc.netty")

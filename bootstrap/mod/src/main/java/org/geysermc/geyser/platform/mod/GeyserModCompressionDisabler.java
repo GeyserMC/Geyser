@@ -29,7 +29,7 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import net.minecraft.network.protocol.login.ClientboundLoginFinishedPacket;
-import org.geysermc.mcprotocollib.protocol.packet.login.clientbound.ClientboundLoginCompressionPacket;
+import net.minecraft.network.protocol.login.ClientboundSetupCompressionPacket;
 
 /**
  * Disables the compression packet (and the compression handlers from being added to the pipeline) for Geyser clients
@@ -44,7 +44,7 @@ public class GeyserModCompressionDisabler extends ChannelOutboundHandlerAdapter 
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         Class<?> msgClass = msg.getClass();
         // Don't let any compression packet get through
-        if (!ClientboundLoginCompressionPacket.class.isAssignableFrom(msgClass)) {
+        if (!ClientboundSetupCompressionPacket.class.isAssignableFrom(msgClass)) { // FIXME and the other one
             if (ClientboundLoginFinishedPacket.class.isAssignableFrom(msgClass)) {
 
                 // We're past the point that a compression packet can be sent, so we can safely yeet ourselves away

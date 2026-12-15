@@ -1,3 +1,6 @@
+import jdk.tools.jlink.resources.plugins
+import sun.tools.jar.resources.jar
+
 plugins {
     id("geyser.modded-conventions")
 }
@@ -50,8 +53,10 @@ dependencies {
     // Include all transitive deps of core via JiJ
     includeTransitive(projects.core)
 
-    implementation(libs.cloud.neoforge)
-    include(libs.cloud.neoforge)
+    // implementation(libs.cloud.neoforge) FIXME pending cloud update
+    // include(libs.cloud.neoforge) FIXME pending cloud update
+    implementation(libs.mini.cloud.modded)
+    include(libs.mini.cloud.modded)
 }
 
 relocate("org.spongepowered.configurate")

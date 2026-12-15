@@ -50,8 +50,10 @@ dependencies {
     shadowBundle(projects.api)
     shadowBundle(projects.common)
 
-    implementation(libs.cloud.fabric)
-    include(libs.cloud.fabric)
+    // implementation(libs.cloud.fabric) FIXME pending cloud update
+    // include(libs.cloud.fabric) FIXME pending cloud update
+    implementation(libs.mini.cloud.modded)
+    include(libs.mini.cloud.modded)
     include(libs.fabric.permissions.api)
 }
 

@@ -154,7 +154,7 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
         Int2ObjectMap<List<CommandNode>> commandArgs = new Int2ObjectOpenHashMap<>();
 
         // Get the first node, it should be a root node
-        CommandNode rootNode = nodes[packet.getFirstNodeIndex()];
+        CommandNode rootNode = nodes[packet.getRootIndex()];
 
         List<String> knownCommands = new ArrayList<>();
         List<String> restrictedCommands = new ArrayList<>();
