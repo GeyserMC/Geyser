@@ -167,6 +167,7 @@ public class DimensionUtils {
             case BedrockDimension.DEFAULT_NETHER_ID -> BedrockDimension.THE_NETHER; // JavaDimension *should* be set to BEDROCK_END_ID if the Nether workaround is enabled.
             default -> session.getBedrockOverworldDimension();
         });
+        session.getPlayerEntity().syncDeathWorld();
     }
 
     /**
