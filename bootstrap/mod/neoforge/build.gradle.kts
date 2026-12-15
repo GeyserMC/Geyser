@@ -1,6 +1,3 @@
-import jdk.tools.jlink.resources.plugins
-import sun.tools.jar.resources.jar
-
 plugins {
     id("geyser.modded-conventions")
 }
