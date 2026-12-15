@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -117,7 +117,7 @@ public final class TrimRecipes {
 
             GeyserSmithingRecipe.Trim trimRecipe = new GeyserSmithingRecipe.Trim(
                 ThreadLocalRandom.current().nextInt(),
-                session.getLastRecipeNetId().incrementAndGet(),
+                session.getLastRecipeNetId().getAndIncrement(),
                 template.asIngredient(),
                 input.asIngredient(),
                 material.asIngredient()
@@ -134,7 +134,7 @@ public final class TrimRecipes {
 
             GeyserSmithingRecipe.Transform transformRecipe = new GeyserSmithingRecipe.Transform(
                 ThreadLocalRandom.current().nextInt(),
-                session.getLastRecipeNetId().incrementAndGet(),
+                session.getLastRecipeNetId().getAndIncrement(),
                 template.asIngredient(),
                 input.asIngredient(),
                 material.asIngredient(),

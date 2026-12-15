@@ -26,10 +26,19 @@
 package org.geysermc.geyser.inventory.recipe;
 
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.MultiRecipeData;
+import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.InventoryUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class RecipeNetIdTest {
 
@@ -39,5 +48,23 @@ public class RecipeNetIdTest {
         int last = InventoryUtils.LAST_RECIPE_NET_ID;
         assertEquals(RecipeUtil.CARTOGRAPHY_RECIPES.size(), last);
         assertEquals(last, RecipeUtil.CARTOGRAPHY_RECIPES.stream().mapToInt(MultiRecipeData::getNetId).max().orElseThrow());
+    }
+
+    @Test
+    public void discoveredRecipeLeavesTheNextIdFree() {
+        mockContext(() -> {
+            AtomicInteger nextNetId = new AtomicInteger(5);
+            GeyserSession session = mock(GeyserSession.class);
+            when(session.getLastRecipeNetId()).thenReturn(nextNetId);
+            GeyserItemStack template = mock(GeyserItemStack.class, RETURNS_DEEP_STUBS);
+            when(template.asItem().javaKey().value()).thenReturn("coast_armor_trim_smithing_template");
+
+            GeyserSmithingRecipe<?> recipe = new TrimRecipes().addDiscoveredRecipe(session, template,
+                mock(GeyserItemStack.class), mock(GeyserItemStack.class), mock(ItemStack.class)).orElseThrow();
+
+            // Newly unlocked recipes start at the counter's current value
+            assertEquals(5, ((GeyserSmithingRecipe.Trim) recipe).netId());
+            assertEquals(6, nextNetId.get());
+        });
     }
 }
