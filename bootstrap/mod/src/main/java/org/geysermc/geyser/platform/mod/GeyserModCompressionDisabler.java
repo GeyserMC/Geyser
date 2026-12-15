@@ -28,8 +28,9 @@ package org.geysermc.geyser.platform.mod;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
+import net.minecraft.network.protocol.login.ClientboundApplyOptionsPacket;
 import net.minecraft.network.protocol.login.ClientboundLoginFinishedPacket;
-import net.minecraft.network.protocol.login.ClientboundSetupCompressionPacket;
+import net.minecraft.network.protocol.login.ConnectionOptionsPacket;
 
 /**
  * Disables the compression packet (and the compression handlers from being added to the pipeline) for Geyser clients
@@ -42,15 +43,19 @@ public class GeyserModCompressionDisabler extends ChannelOutboundHandlerAdapter 
 
     @Override
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
-        Class<?> msgClass = msg.getClass();
-        // Don't let any compression packet get through
-        if (!ClientboundSetupCompressionPacket.class.isAssignableFrom(msgClass)) { // FIXME and the other one
-            if (ClientboundLoginFinishedPacket.class.isAssignableFrom(msgClass)) {
-
-                // We're past the point that a compression packet can be sent, so we can safely yeet ourselves away
+        // As of 26.4, compression can be enabled by 2 different packets during login phase, both implementing ConnectionOptionsPacket
+        if (msg instanceof ConnectionOptionsPacket optionsPacket && ConnectionOptionsPacket.isCompression(optionsPacket.options())) {
+            byte options = (byte) (optionsPacket.options() & (~ConnectionOptionsPacket.FLAG_COMPRESSION));
+            if (msg instanceof ClientboundApplyOptionsPacket applyOptionsPacket) {
+                msg = new ClientboundApplyOptionsPacket(options);
+            } else if (msg instanceof ClientboundLoginFinishedPacket loginFinishedPacket) {
+                // After this packet compression can never be enabled, so we can safely yeet ourselves away
+                msg = new ClientboundLoginFinishedPacket(loginFinishedPacket.gameProfile(), loginFinishedPacket.sessionId(), options);
                 ctx.channel().pipeline().remove(this);
+            } else {
+                throw new UnsupportedOperationException("Don't know how to modify options of " + msg.getClass());
             }
-            super.write(ctx, msg, promise);
         }
+        super.write(ctx, msg, promise);
     }
 }
