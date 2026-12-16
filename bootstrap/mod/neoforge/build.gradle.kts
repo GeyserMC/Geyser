@@ -50,8 +50,8 @@ dependencies {
     // Include all transitive deps of core via JiJ
     includeTransitive(projects.core)
 
-    // implementation(libs.cloud.neoforge) FIXME pending cloud update
-    // include(libs.cloud.neoforge) FIXME pending cloud update
+    implementation(libs.cloud.neoforge)
+    include(libs.cloud.neoforge)
     implementation(libs.mini.cloud.modded)
     include(libs.mini.cloud.modded)
 }

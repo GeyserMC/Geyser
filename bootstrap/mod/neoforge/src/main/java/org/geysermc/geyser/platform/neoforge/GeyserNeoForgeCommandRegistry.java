@@ -33,6 +33,7 @@ import org.geysermc.geyser.command.CommandRegistry;
 import org.geysermc.geyser.command.GeyserCommand;
 import org.geysermc.geyser.command.GeyserCommandSource;
 import org.incendo.cloud.CommandManager;
+import org.incendo.cloud.neoforge.PermissionNotRegisteredException;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -91,10 +92,10 @@ public class GeyserNeoForgeCommandRegistry extends CommandRegistry {
         // NeoForgeServerCommandManager will throw this exception if the permission is not registered to the server.
         // We can't realistically ensure that every permission is registered (calls by API users), so we catch this.
         // This works for our calls, but not for cloud's internal usage. For that case, see above.
-        //try {
+        try {
             return super.hasPermission(source, permission);
-        //} catch (PermissionNotRegisteredException e) {
-        //    return false; // FIXME pending cloud for 26.4
-        //}
+        } catch (PermissionNotRegisteredException e) {
+            return false;
+        }
     }
 }
