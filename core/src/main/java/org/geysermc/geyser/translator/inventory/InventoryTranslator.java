@@ -114,8 +114,8 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             put(ContainerType.ANVIL, new AnvilInventoryTranslator());
             put(ContainerType.BEACON, new BeaconInventoryTranslator());
             put(ContainerType.BREWING_STAND, new BrewingInventoryTranslator());
-            put(ContainerType.CARTOGRAPHY, new CartographyInventoryTranslator());
-            put(ContainerType.CRAFTER_3x3, new CrafterInventoryTranslator());
+            put(ContainerType.CARTOGRAPHY_TABLE, new CartographyInventoryTranslator());
+            put(ContainerType.CRAFTER_3X3, new CrafterInventoryTranslator());
             put(ContainerType.CRAFTING, new CraftingInventoryTranslator());
             put(ContainerType.ENCHANTMENT, new EnchantingInventoryTranslator());
             put(ContainerType.HOPPER, new HopperInventoryTranslator());
@@ -501,7 +501,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                         return rejectRequest(request, false);
                     }
 
-                    if (!isSourceCursor && destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR || destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR_AND_INVENTORY) {
+                    if (!isSourceCursor && (destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR || destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR_AND_INVENTORY)) {
                         // Tell the server we're pressing one of the hotbar keys to save clicks
                         Click click = InventoryUtils.getClickForHotbarSwap(destination.getSlot());
                         if (click != null) {

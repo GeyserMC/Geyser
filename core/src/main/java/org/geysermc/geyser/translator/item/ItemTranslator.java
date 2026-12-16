@@ -30,6 +30,7 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -42,13 +43,10 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.inventory.GeyserItemStack;
-import org.geysermc.geyser.inventory.item.Potion;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.item.components.Rarity;
 import org.geysermc.geyser.item.type.Item;
-import org.geysermc.geyser.item.type.PotionItem;
-import org.geysermc.geyser.item.type.TippedArrowItem;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
@@ -57,7 +55,6 @@ import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.SkinManager;
 import org.geysermc.geyser.text.ChatColor;
-import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.MinecraftKey;
@@ -74,6 +71,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemAttributeModifiers;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectDetails;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.MobEffectInstance;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
@@ -89,6 +87,23 @@ import java.util.Map;
 import java.util.Objects;
 
 public final class ItemTranslator {
+    /**
+     * What the Bedrock client puts in front of the name of every named item stack: italic, plus the colour of its own
+     * item rarity, which Geyser doesn't know, so the colour is always sent.
+     */
+    private static final Style BEDROCK_NAME_STYLE = Style.style(TextDecoration.ITALIC);
+    /**
+     * What the Bedrock client puts in front of every lore line.
+     */
+    private static final Style BEDROCK_LORE_STYLE = Style.style(NamedTextColor.DARK_PURPLE, TextDecoration.ITALIC);
+    /**
+     * What the Bedrock client puts in front of every line of a shulker box's contents.
+     */
+    private static final Style BEDROCK_CONTENT_LINE_STYLE = Style.style(NamedTextColor.GRAY);
+    /**
+     * Java shows container content names unstyled; the Bedrock client appends the count right after the name.
+     */
+    private static final Style JAVA_CONTENT_LINE_STYLE = Style.style(NamedTextColor.WHITE);
 
     /**
      * The order of these slots is their display order on Java Edition clients
@@ -217,8 +232,7 @@ public final class ItemTranslator {
         // Translate item-specific components
         javaItem.translateComponentsToBedrock(session, components, tooltip, nbtBuilder);
 
-        Rarity rarity = Rarity.fromId(components.getOrDefault(DataComponentTypes.RARITY, 0));
-        String customName = getCustomName(session, customComponents, bedrockItem, rarity.getColor(), false, false);
+        String customName = getCustomName(session, customComponents, bedrockItem);
         if (customName != null) {
             PotionContents potionContents = components.get(DataComponentTypes.POTION_CONTENTS);
             // Make custom effect information visible when shown in tooltip
@@ -436,37 +450,6 @@ public final class ItemTranslator {
         return finalText.toString();
     }
 
-    private static String getPotionName(PotionContents contents, ItemMapping mapping, boolean includeDefault, String language) {
-        String customPotionName = contents.getCustomName();
-        if (customPotionName != null) {
-            // "custom_name" tag in "potion_contents" component
-            return MinecraftLocale.getLocaleString(mapping.getJavaItem().translationKey() + ".effect." + customPotionName, language);
-        }
-
-        if (includeDefault) {
-            // Make a name when has custom effects
-            // The custom effect information is displayed in the second line of the name.
-            // If a name is not set, the custom effect information will not be displayed.
-            String potionName;
-            Potion potion = Potion.getByJavaId(contents.getPotionId());
-            if (potion != null) {
-                potionName = potion.name().toLowerCase(Locale.ROOT);
-                // Remove the incorrect prefix
-                // for example, potion "long_leaping" should use "leaping" in translatable name
-                if (potionName.startsWith("strong_")) {
-                    potionName = potionName.substring(7);
-                } else if (potionName.startsWith("long_")) {
-                    potionName = potionName.substring(5);
-                }
-            } else {
-                potionName = "empty";
-            }
-            return MinecraftLocale.getLocaleString(mapping.getJavaItem().translationKey() + ".effect." + potionName, language);
-        }
-
-        return null;
-    }
-
     private static void addAdvancedTooltips(@Nullable DataComponents components, BedrockItemBuilder builder, Item item, String language) {
         int maxDurability = item.defaultMaxDamage();
 
@@ -581,63 +564,107 @@ public final class ItemTranslator {
     }
 
     /**
-     * @param translationColor if this item is not available on Java, the color that the new name should be.
-     *                         Normally, this should just be white, but for shulker boxes this should be gray.
+     * Java's {@code ItemStack#getRarity}: the rarity component, raised one step when the item is enchanted.
      */
-    public static String getCustomName(GeyserSession session, DataComponents components, ItemMapping mapping,
-                                       char translationColor, boolean customNameOnly, boolean includeAll) {
-        if (components != null) {
-            // If the tooltip is hidden entirely, return an empty custom name
-            if (TooltipOptions.hideTooltip(components)) {
-                return ""; // TODO test this
-            }
-
-            // ItemStack#getHoverName as of 1.20.5
-            Component customName = components.get(DataComponentTypes.CUSTOM_NAME);
-            if (customName != null) {
-                return MessageTranslator.convertMessageRaw(customName, session.locale());
-            }
-
-            if (!customNameOnly) {
-                if (mapping.getJavaItem() instanceof PotionItem || mapping.getJavaItem() instanceof TippedArrowItem) {
-                    PotionContents potionContents = components.get(DataComponentTypes.POTION_CONTENTS);
-                    if (potionContents != null) {
-                        String potionName = getPotionName(potionContents, mapping,
-                            !potionContents.getCustomEffects().isEmpty() &&
-                                TooltipOptions.fromComponents(components).showInTooltip(DataComponentTypes.POTION_CONTENTS) ||
-                                potionContents.getPotionId() == -1, // "Uncraftable ..."
-                            session.locale()); // TODO also test this
-                        if (potionName != null) {
-                            return ChatColor.RESET + ChatColor.ESCAPE + translationColor + potionName;
-                        }
-                    }
-                }
-
-                if (includeAll) {
-                    // Fix book title display in tooltips of shulker box
-                    WrittenBookContent bookContent = components.get(DataComponentTypes.WRITTEN_BOOK_CONTENT);
-                    if (bookContent != null) {
-                        return ChatColor.RESET + ChatColor.ESCAPE + translationColor + bookContent.getTitle().getRaw();
-                    }
-                }
-
-                customName = components.get(DataComponentTypes.ITEM_NAME);
-                if (customName != null) {
-                    // Get the translated name and prefix it with a reset char to prevent italics - matches Java Edition
-                    // behavior as of 1.21
-                    return ChatColor.RESET + ChatColor.ESCAPE + translationColor + MessageTranslator.convertMessageRaw(customName, session.locale());
-                }
-            }
+    private static Rarity javaRarity(GeyserSession session, @Nullable DataComponents components, Item javaItem) {
+        // A patch removes a base component with a null value
+        Integer rarityId = components != null && components.contains(DataComponentTypes.RARITY)
+            ? components.get(DataComponentTypes.RARITY)
+            : javaItem.getComponent(session.getComponentCache(), DataComponentTypes.RARITY);
+        Rarity rarity = rarityId == null ? Rarity.COMMON : Rarity.fromId(rarityId);
+        ItemEnchantments enchantments = components == null ? null : components.get(DataComponentTypes.ENCHANTMENTS);
+        if (enchantments != null && !enchantments.getEnchantments().isEmpty()) {
+            rarity = rarity.raised();
         }
+        return rarity;
+    }
 
-        if (mapping.hasTranslation()) {
-            // No custom name, but we need to localize the item's name
-            String translationKey = mapping.getTranslationString();
-            // Reset formatting since Bedrock defaults to italics
-            return ChatColor.RESET + ChatColor.ESCAPE + translationColor + MinecraftLocale.getLocaleString(translationKey, session.locale());
+    /**
+     * The item's name as Java shows it in its tooltip
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/ItemStack#L836">ItemStack#getStyledHoverName</a>),
+     * converted with only the codes the Bedrock client doesn't already apply. Null when the client's own name for the
+     * item is already right.
+     *
+     * @param components the components sent by the server, without the item's base components
+     */
+    public static @Nullable String getCustomName(GeyserSession session, @Nullable DataComponents components, ItemMapping mapping) {
+        if (components != null && TooltipOptions.hideTooltip(components)) {
+            // Java shows no tooltip at all, so no name either
+            return "";
         }
-        // No custom name
+        Component name = getHoverName(session, components, mapping);
+        if (name == null) {
+            return null;
+        }
+        if (components != null && components.get(DataComponentTypes.CUSTOM_NAME) != null) {
+            // Only custom_name is italic, not a written book's title
+            name = name.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.TRUE);
+        }
+        Component styledName = name.colorIfAbsent(javaRarity(session, components, mapping.getJavaItem()).getColor());
+        return MessageTranslator.convertMessageAfterClientStyle(styledName, session.locale(), BEDROCK_NAME_STYLE);
+    }
+
+    /**
+     * The item's line in a container's content tooltip (shulker boxes): Java shows the plain hover name
+     * (<a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/component/ItemContainerContents#L183">ItemContainerContents#addToTooltip</a>),
+     * whatever the item's own tooltip settings. The client appends " x" and the count right after the name.
+     */
+    public static @Nullable String getContainerLineName(GeyserSession session, DataComponents components, ItemMapping mapping) {
+        Component name = getHoverName(session, components, mapping);
+        if (name == null) {
+            return null;
+        }
+        return MessageTranslator.convertMessageAfterClientStyle(name.colorIfAbsent(NamedTextColor.WHITE), session.locale(),
+            BEDROCK_CONTENT_LINE_STYLE, JAVA_CONTENT_LINE_STYLE);
+    }
+
+    /**
+     * <a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/ItemStack#L815">ItemStack#getCustomName</a>: the
+     * custom_name, else a written book's title. Unlike the item's own name, Java shows it on item frames and keeps it
+     * in the anvil.
+     */
+    public static @Nullable Component getJavaCustomName(@Nullable DataComponents components) {
+        if (components == null) {
+            return null;
+        }
+        Component customName = components.get(DataComponentTypes.CUSTOM_NAME);
+        if (customName != null) {
+            return customName;
+        }
+        WrittenBookContent book = components.get(DataComponentTypes.WRITTEN_BOOK_CONTENT);
+        if (book != null && !MessageTranslator.isJavaBlank(book.getTitle().getRaw())) {
+            return Component.text(book.getTitle().getRaw());
+        }
         return null;
+    }
+
+    /**
+     * <a href="https://mcsrc.dev/2/26.3/net/minecraft/world/item/ItemStack#L810">ItemStack#getHoverName</a>: the custom
+     * name, else the item's own name. Null when the Bedrock client's own name for the item is right; the translated
+     * Java name when the client's name is for a different item.
+     */
+    public static @Nullable Component getHoverName(GeyserSession session, @Nullable DataComponents components, ItemMapping mapping) {
+        Component name = getJavaCustomName(components);
+        if (name == null && components != null) {
+            name = mapping.getJavaItem().javaName(session, components);
+        }
+        if (name == null && mapping.hasTranslation()) {
+            name = Component.translatable(mapping.getTranslationString());
+        }
+        return name;
+    }
+
+    /**
+     * Converts a lore line, with its Java style already applied, for the Bedrock client.
+     */
+    public static String convertLoreLine(GeyserSession session, Component line) {
+        String converted = MessageTranslator.convertMessageAfterClientStyle(line, session.locale(), BEDROCK_LORE_STYLE);
+        if (converted.startsWith("{")) {
+            // The client shows a lore line that parses as rawtext JSON as that rawtext. A leading code equal
+            // to the client's own colour stops that without changing the look.
+            return ChatColor.DARK_PURPLE + converted;
+        }
+        return converted;
     }
 
     /**

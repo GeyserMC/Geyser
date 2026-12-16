@@ -157,6 +157,7 @@ public final  class GeyserGameTests {
         HolderGetter<TestEnvironmentDefinition<?>> testEnvironments = registries.lookupOrThrow(Registries.TEST_ENVIRONMENT);
 
         registerEntityTypeTests(testEnvironments, entries);
+        registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.ENDER_DRAGON_PARTS);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.REQUIRED_COMPONENTS_FOR_HASHING);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.MINECRAFT_VERSION);
         registerResolvableComponentLoadingTests(testEnvironments, platform, entries);

@@ -51,6 +51,6 @@ public class ICanHasStates extends WildernessBoundConverter {
                 "minecraft:connection_east", "minecraft:connection_south",
                 "minecraft:connection_west");
         }
-        return tag;
+        return DeepFreezeConverter.INSTANCE.remapBlock(tag);
     }
 }
