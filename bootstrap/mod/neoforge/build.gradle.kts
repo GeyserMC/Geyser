@@ -50,10 +50,10 @@ dependencies {
     // Include all transitive deps of core via JiJ
     includeTransitive(projects.core)
 
-    implementation(libs.cloud.neoforge)
-    include(libs.cloud.neoforge)
-    implementation(libs.mini.cloud.modded)
-    include(libs.mini.cloud.modded)
+    // implementation(libs.cloud.neoforge)
+    // include(libs.cloud.neoforge)
+    implementation(libs.mini.cloud.neoforge)
+    include(libs.mini.cloud.neoforge)
 }
 
 relocate("org.spongepowered.configurate")
