@@ -43,7 +43,7 @@ import org.geysermc.geyser.command.GeyserCommandSource;
 import org.geysermc.geyser.platform.mod.GeyserModBootstrap;
 import org.geysermc.geyser.platform.mod.GeyserModUpdateListener;
 import org.geysermc.geyser.platform.mod.command.ModCommandSource;
-import org.geysermc.mcm.MiniCloudModded;
+import org.geysermc.mcm.neoforge.NeoForgeMCMCommandManager;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.execution.ExecutionCoordinator;
 
@@ -76,10 +76,9 @@ public class GeyserNeoForgeBootstrap extends GeyserModBootstrap {
                 () -> getServer().createCommandSourceStack(),
                 ModCommandSource::new
         );
-        CommandManager<GeyserCommandSource> cloud = MiniCloudModded.register(
+        CommandManager<GeyserCommandSource> cloud = new NeoForgeMCMCommandManager<>(
                 ExecutionCoordinator.simpleCoordinator(),
-                sourceConverter,
-                (source, permission) -> source.hasPermission(permission.permissionString())
+                sourceConverter
         );
         GeyserNeoForgeCommandRegistry registry = new GeyserNeoForgeCommandRegistry(getGeyser(), cloud);
         this.setCommandRegistry(registry);

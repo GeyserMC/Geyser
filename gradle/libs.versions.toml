@@ -37,8 +37,8 @@ viaversion = "5.9.2-SNAPSHOT"
 adapters = "1.17-SNAPSHOT"
 cloud = "2.1.0"
 cloud-minecraft = "2.0.1"
-#cloud-minecraft-modded = "2.1.1-SNAPSHOT" TODO temporarily disabled pending update
-mini-cloud-minecraft-modded = "1.0.0-SNAPSHOT"
+# cloud-minecraft-modded = "2.1.1-SNAPSHOT"
+mini-cloud-minecraft-modded = "1.0.5-SNAPSHOT"
 commodore = "2.2"
 bungeecord = "1.21-R0.4-20250913.044521-9"
 bungeecord-api = "26.1-R0.1-SNAPSHOT"
@@ -122,9 +122,10 @@ cloud-core = { group = "org.incendo", name = "cloud-core", version.ref = "cloud"
 cloud-paper = { group = "org.incendo", name = "cloud-paper", version.ref = "cloud-minecraft" }
 cloud-velocity = { group = "org.incendo", name = "cloud-velocity", version.ref = "cloud-minecraft" }
 cloud-bungee = { group = "org.incendo", name = "cloud-bungee", version.ref = "cloud-minecraft" }
-#cloud-fabric = { group = "org.incendo", name = "cloud-fabric", version.ref = "cloud-minecraft-modded" }
-#cloud-neoforge = { group = "org.incendo", name = "cloud-neoforge", version.ref = "cloud-minecraft-modded" }
-mini-cloud-modded = { group = "org.geysermc.minicloudmodded", name = "minicloudmodded-common", version.ref = "mini-cloud-minecraft-modded" }
+# cloud-fabric = { group = "org.incendo", name = "cloud-fabric", version.ref = "cloud-minecraft-modded" }
+# cloud-neoforge = { group = "org.incendo", name = "cloud-neoforge", version.ref = "cloud-minecraft-modded" }
+mini-cloud-fabric = { group = "org.geysermc.minicloudmodded", name = "fabric", version.ref = "mini-cloud-minecraft-modded" }
+mini-cloud-neoforge = { group = "org.geysermc.minicloudmodded", name = "neoforge", version.ref = "mini-cloud-minecraft-modded" }
 
 folia-api = { group = "dev.folia", name = "folia-api", version.ref = "folia" }
 

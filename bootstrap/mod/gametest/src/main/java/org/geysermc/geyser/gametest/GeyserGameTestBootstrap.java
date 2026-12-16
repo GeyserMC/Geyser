@@ -41,7 +41,7 @@ import org.geysermc.geyser.platform.mod.GeyserModBootstrap;
 import org.geysermc.geyser.platform.mod.GeyserModUpdateListener;
 import org.geysermc.geyser.platform.mod.command.ModCommandSource;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
-import org.geysermc.mcm.MiniCloudModded;
+import org.geysermc.mcm.fabric.FabricMCMCommandManager;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.execution.ExecutionCoordinator;
 
@@ -77,10 +77,9 @@ public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModIn
                 () -> getServer().createCommandSourceStack(), // NPE if method reference is used, since server is not available yet
                 ModCommandSource::new
         );
-        CommandManager<GeyserCommandSource> cloud = MiniCloudModded.register(
+        CommandManager<GeyserCommandSource> cloud = new FabricMCMCommandManager<>(
             ExecutionCoordinator.simpleCoordinator(),
-            sourceConverter,
-            (source, permission) -> source.hasPermission(permission.permissionString())
+            sourceConverter
         );
         this.setCommandRegistry(new CommandRegistry(GeyserImpl.getInstance(), cloud, false)); // applying root permission would be a breaking change because we can't register permission defaults
 
