@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -586,6 +586,10 @@ public class MessageTranslator {
     /* ===== Utility methods ===== */
 
     public static String wrapLines(String text, int width) {
+        if (text.isEmpty()) {
+            return text;
+        }
+
         List<String> lines = new ArrayList<>();
         // Bedrock only keeps colors across new lines, so carry the formatting over and reapply it to every line
         String formatting = "";
@@ -659,14 +663,14 @@ public class MessageTranslator {
     }
 
     private static void addLine(String line, List<String> lines) {
-        // Lines with only formatting codes don't render, so give them something to show
+        // Bedrock drops empty lines and lines with only formatting codes, so give them something to show
         for (int i = 0; i < line.length(); i++) {
             if (line.charAt(i) != ChatColor.ESCAPE || ++i >= line.length()) {
                 lines.add(line);
                 return;
             }
         }
-        lines.add(line.isEmpty() ? line : line + " ");
+        lines.add(line + " ");
     }
 
     public static void handleChatPacket(GeyserSession session, Component message, Holder<ChatType> chatTypeHolder, Component targetName, Component sender, @Nullable UUID senderUuid) {
