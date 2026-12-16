@@ -78,8 +78,7 @@ public class GeyserNeoForgeBootstrap extends GeyserModBootstrap {
         );
         CommandManager<GeyserCommandSource> cloud = new NeoForgeMCMCommandManager<>(
                 ExecutionCoordinator.simpleCoordinator(),
-                sourceConverter,
-                (source, permission) -> source.hasPermission(permission.permissionString())
+                sourceConverter
         );
         GeyserNeoForgeCommandRegistry registry = new GeyserNeoForgeCommandRegistry(getGeyser(), cloud);
         this.setCommandRegistry(registry);
