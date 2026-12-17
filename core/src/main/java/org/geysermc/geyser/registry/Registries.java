@@ -29,28 +29,26 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.protocol.bedrock.data.biome.BiomeDefinitions;
-import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.PotionMixData;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.waypoint.CustomWaypointStyle;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
-import org.geysermc.geyser.entity.EntityTypeDefinition;
-import org.geysermc.geyser.entity.GeyserEntityType;
 import org.geysermc.geyser.item.components.resolvable.ResolvableComponent;
-import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.level.BedrockMapIcon;
 import org.geysermc.geyser.level.gamerule.GameRule;
 import org.geysermc.geyser.level.gamerule.GameRules;
 import org.geysermc.geyser.pack.ResourcePackHolder;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.loader.BiomeIdentifierRegistryLoader;
 import org.geysermc.geyser.registry.loader.BlockEntityRegistryLoader;
+import org.geysermc.geyser.registry.loader.MapDecorationsLoader;
 import org.geysermc.geyser.registry.loader.ParticleTypesRegistryLoader;
-import org.geysermc.geyser.registry.loader.PotionMixRegistryLoader;
+import org.geysermc.geyser.registry.loader.PotPatternRegistryLoader;
 import org.geysermc.geyser.registry.loader.ProviderRegistryLoader;
 import org.geysermc.geyser.registry.loader.RegistryLoaders;
 import org.geysermc.geyser.registry.loader.SoundEventsRegistryLoader;
@@ -64,17 +62,19 @@ import org.geysermc.geyser.registry.populator.PacketRegistryPopulator;
 import org.geysermc.geyser.registry.populator.TagRegistryPopulator;
 import org.geysermc.geyser.registry.provider.ProviderSupplier;
 import org.geysermc.geyser.registry.type.ItemMappings;
-import org.geysermc.geyser.registry.type.ParticleMapping;
+import org.geysermc.geyser.level.particle.ParticleMapping;
 import org.geysermc.geyser.registry.type.SoundMapping;
 import org.geysermc.geyser.registry.type.UtilMappings;
 import org.geysermc.geyser.translator.level.block.entity.BlockEntityTranslator;
 import org.geysermc.geyser.translator.level.event.LevelEventTranslator;
 import org.geysermc.geyser.translator.sound.SoundInteractionTranslator;
 import org.geysermc.geyser.translator.sound.SoundTranslator;
+import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityType;
 import org.geysermc.mcprotocollib.protocol.data.game.level.event.LevelEvent;
+import org.geysermc.mcprotocollib.protocol.data.game.level.map.MapIconType;
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ParticleType;
 
 import java.util.ArrayList;
@@ -123,20 +123,12 @@ public final class Registries {
      */
     public static final SimpleDeferredRegistry<Object2IntMap<String>> BIOME_IDENTIFIERS = SimpleDeferredRegistry.create("mappings/biomes.json", BiomeIdentifierRegistryLoader::new);
 
+    public static final SimpleMappedDeferredRegistry<Key, Key> DECORATED_POT_ASSETS = SimpleMappedDeferredRegistry.create("mappings/decorated_pot_patterns.json", PotPatternRegistryLoader::new);
+
     /**
      * A mapped registry which stores a block entity identifier to its {@link BlockEntityTranslator}.
      */
     public static final SimpleMappedDeferredRegistry<BlockEntityType, BlockEntityTranslator> BLOCK_ENTITIES = SimpleMappedDeferredRegistry.create("org.geysermc.geyser.translator.level.block.entity.BlockEntity", BlockEntityRegistryLoader::new);
-
-    /**
-     * A map containing all Java entity identifiers and their respective Geyser definitions
-     */
-    public static final SimpleMappedRegistry<String, EntityTypeDefinition<?>> JAVA_ENTITY_IDENTIFIERS = SimpleMappedRegistry.create(RegistryLoaders.empty(Object2ObjectOpenHashMap::new));
-    /**
-     * A map containing all entity types and their respective Geyser definitions
-     */
-    // Is a Reference2ObjectMap since GeyserEntityType, the implementation of JavaEntityType, only ever keeps one instance per registered entity type
-    public static final SimpleMappedRegistry<GeyserEntityType, EntityTypeDefinition<?>> JAVA_ENTITY_TYPES = SimpleMappedRegistry.create(RegistryLoaders.empty(Reference2ObjectOpenHashMap::new));
 
     public static final SimpleMappedRegistry<Identifier, BedrockEntityDefinition> BEDROCK_ENTITY_DEFINITIONS = SimpleMappedRegistry.create(RegistryLoaders.empty(Object2ObjectOpenHashMap::new));
 
@@ -149,16 +141,6 @@ public final class Registries {
      * A registry containing all the Java packet translators.
      */
     public static final PacketTranslatorRegistry<Packet> JAVA_PACKET_TRANSLATORS = PacketTranslatorRegistry.create();
-
-    /**
-     * A registry containing all Java items ordered by their network ID.
-     */
-    public static final ListRegistry<Item> JAVA_ITEMS = ListRegistry.create(RegistryLoaders.empty(ArrayList::new));
-
-    /**
-     * A registry containing item identifiers.
-     */
-    public static final SimpleMappedRegistry<String, Item> JAVA_ITEM_IDENTIFIERS = SimpleMappedRegistry.create(RegistryLoaders.empty(Object2ObjectOpenHashMap::new));
 
     public static final ListRegistry<DataComponents> DEFAULT_DATA_COMPONENTS = ListRegistry.create(RegistryLoaders.empty(ArrayList::new));
     public static final ListRegistry<List<ResolvableComponent<?>>> RESOLVABLE_DEFAULT_DATA_COMPONENTS = ListRegistry.create(RegistryLoaders.empty(ArrayList::new));
@@ -176,14 +158,9 @@ public final class Registries {
     public static final SimpleMappedDeferredRegistry<ParticleType, ParticleMapping> PARTICLES = SimpleMappedDeferredRegistry.create("mappings/particles.json", ParticleTypesRegistryLoader::new);
 
     /**
-     * A registry holding all the potion mixes.
-     */
-    public static final VersionedDeferredRegistry<Set<PotionMixData>> POTION_MIXES = VersionedDeferredRegistry.create(VersionedRegistry::create, PotionMixRegistryLoader::new);
-
-    /**
      * A mapped registry holding {@link ResourcePackHolder}'s with the pack uuid as keys.
      */
-    public static final SimpleMappedDeferredRegistry<UUID, ResourcePackHolder> RESOURCE_PACKS = SimpleMappedDeferredRegistry.create(GeyserImpl.getInstance().packDirectory(), RegistryLoaders.RESOURCE_PACKS);
+    public static final SimpleMappedDeferredRegistry<UUID, ResourcePackHolder> RESOURCE_PACKS = SimpleMappedDeferredRegistry.createFromLazyInput(() -> GeyserImpl.getInstance().packDirectory(), RegistryLoaders.RESOURCE_PACKS);
 
     /**
      * A versioned registry holding most Bedrock tags, with the Java item list (sorted) being the key, and the tag name as the value.
@@ -193,7 +170,7 @@ public final class Registries {
     /**
      * A mapped registry holding sound identifiers to their corresponding {@link SoundMapping}.
      */
-    public static final SimpleMappedDeferredRegistry<String, SoundMapping> SOUNDS = SimpleMappedDeferredRegistry.create("mappings/sounds.json", SoundRegistryLoader::new);
+    public static final SimpleMappedDeferredRegistry<Key, SoundMapping> SOUNDS = SimpleMappedDeferredRegistry.create("mappings/sounds.json", SoundRegistryLoader::new);
 
     /**
      * A mapped registry holding {@link LevelEvent}s to their corresponding {@link LevelEventTranslator}.
@@ -228,6 +205,11 @@ public final class Registries {
     public static final SimpleMappedDeferredRegistry<Identifier, CustomWaypointStyle> WAYPOINT_STYLE_MAPPINGS = SimpleMappedDeferredRegistry.create(MappingsType.WAYPOINT_STYLES, WaypointStyleLoader::new);
 
     /**
+     * A registry mapping Java {@link MapIconType}s to {@link BedrockMapIcon}s.
+     */
+    public static final SimpleMappedDeferredRegistry<MapIconType, BedrockMapIcon> MAP_DECORATION_MAPPINGS = SimpleMappedDeferredRegistry.create("mappings/map_decorations.json", MapDecorationsLoader::new);
+
+    /**
      * A registry containing all the Java game rules.
      * Loaded through {@link GameRules}
      */
@@ -237,16 +219,21 @@ public final class Registries {
         if (loaded) return;
         loaded = true;
 
+        // First load the registries and then populate them.
+
         // the following registries are registries that are more complicated than initializing as an empty collection.
         // They generally have in common that they either depend on loading a resource file directly or indirectly
         // (by using the Items or Blocks class, which loads all the blocks)
 
-        DataComponentRegistryPopulator.load();
+        // Bootstrap registries holding hardcoded (built-in) Java Edition content
+        DataComponentRegistryPopulator.load(GeyserImpl.getInstance().getBootstrap());
+        BuiltInJavaRegistries.bootstrap();
 
         BEDROCK_ENTITY_IDENTIFIERS.load();
         BIOMES_NBT.load();
         BIOMES.load();
         BIOME_IDENTIFIERS.load();
+        DECORATED_POT_ASSETS.load();
         BLOCK_ENTITIES.load();
         PARTICLES.load();
         // load potion mixes later
@@ -258,16 +245,20 @@ public final class Registries {
         DANGEROUS_BLOCK_ENTITIES.load();
         DANGEROUS_ENTITIES.load();
         SUSPICIOUS_EFFECT_HOLDERS.load();
+        MAP_DECORATION_MAPPINGS.load();
         GameRules.init();
+
+        // Finally populate registries needing populating
+        Registries.populate();
     }
 
     public static void populate() {
+        // Both the block registries and the common registries depend on each other,
+        // so maintaining this order is crucial for Geyser to load.
+        BlockRegistries.populate();
         PacketRegistryPopulator.populate();
         ItemRegistryPopulator.populate();
         TagRegistryPopulator.populate();
-
-        // potion mixes depend on other registries
-        POTION_MIXES.load();
 
         // Remove unneeded client generation data from NbtMapBuilder
         NbtMapBuilder biomesNbt = NbtMap.builder();
@@ -281,5 +272,12 @@ public final class Registries {
             biomesNbt.put(key, value.build());
         }
         BIOMES_NBT.set(biomesNbt.build());
+
+        // Call events adding custom entity definitions and such
+        // Intentionally calling before built-in Java registries are frozen, to allow unofficial support for overriding vanilla entity types
+        EntityUtils.callEntityEvents();
+
+        // Freeze registries holding built-in Java Edition content (populators may have registered custom content)
+        BuiltInJavaRegistries.freeze();
     }
 }

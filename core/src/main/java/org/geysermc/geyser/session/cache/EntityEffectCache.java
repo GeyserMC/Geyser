@@ -69,4 +69,12 @@ public class EntityEffectCache {
         }
         entityEffects.remove(effect);
     }
+
+    public void resetEffects() {
+        conduitPower = 0;
+        haste = 0;
+        miningFatigue = 0;
+        jumpPower = 0;
+        entityEffects.clear();
+    }
 }

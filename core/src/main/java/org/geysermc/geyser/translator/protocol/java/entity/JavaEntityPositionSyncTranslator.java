@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.protocol.java.entity;
 
 import org.cloudburstmc.math.vector.Vector3d;
+import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.LivingEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
@@ -33,6 +34,8 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundEntityPositionSyncPacket;
+
+import java.util.Objects;
 
 @Translator(packet = ClientboundEntityPositionSyncPacket.class)
 public class JavaEntityPositionSyncTranslator extends PacketTranslator<ClientboundEntityPositionSyncPacket> {
@@ -42,7 +45,15 @@ public class JavaEntityPositionSyncTranslator extends PacketTranslator<Clientbou
         Entity entity = session.getEntityCache().getEntityByJavaId(packet.getId());
         if (entity == null) return;
 
-        Vector3d pos = packet.getPosition();
+        Vector3d pos = packet.getEndPosition();
+        if (pos == null) {
+            // TODO lerp
+            pos = Objects.requireNonNull(packet.getSteps()).getLast().position();
+        }
+        Vector3f target = pos.toFloat();
+        // Compute before the cached position is overwritten. Java clients snap rather than
+        // interpolate a sync farther than 64 blocks; Bedrock needs teleport semantics there too
+        boolean teleported = entity.position().distanceSquared(target) > 4096;
 
         if (entity instanceof ClientVehicle clientVehicle) {
             // Ignore if player is controlling
@@ -65,6 +76,7 @@ public class JavaEntityPositionSyncTranslator extends PacketTranslator<Clientbou
             return;
         }
 
-        entity.teleport(pos.toFloat(), packet.getYRot(), packet.getXRot(), packet.isOnGround());
+        // As in Entity#teleport, the head yaw follows the yaw
+        entity.moveAbsolute(target, packet.getYRot(), packet.getXRot(), packet.getYRot(), packet.isOnGround(), teleported);
     }
 }

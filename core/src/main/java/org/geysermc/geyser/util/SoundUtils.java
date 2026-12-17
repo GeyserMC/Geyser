@@ -25,77 +25,89 @@
 
 package org.geysermc.geyser.util;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
+import net.kyori.adventure.key.Key;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.nbt.NbtMap;
-import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
-import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
-import org.cloudburstmc.protocol.bedrock.packet.LevelEventPacket;
-import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
+import org.cloudburstmc.protocol.bedrock.data.sound.SoundAttachOptions;
 import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.level.block.type.Block;
-import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.SoundMapping;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.Sound;
 
-import java.util.Locale;
+import java.util.Optional;
 
 public final class SoundUtils {
 
-    /**
-     * Maps a sound name to a sound event, null if one
-     * does not exist.
-     *
-     * @param sound the sound name
-     * @return a sound event from the given sound
-     */
-    public static @Nullable SoundEvent toSoundEvent(String sound) {
-        try {
-            return SoundEvent.valueOf(sound.toUpperCase(Locale.ROOT).replace(".", "_"));
-        } catch (Exception ex) {
-            return null;
+    public static Key getKey(Sound javaSound) {
+        return MinecraftKey.key(javaSound.getName());
+    }
+
+    public static SoundMapping translateSoundEvent(Key javaIdentifier) {
+        SoundMapping mapping = Registries.SOUNDS.get(javaIdentifier);
+        if (mapping == null) {
+            // no mapping
+            GeyserImpl.getInstance().getLogger().debug("[PlaySound] Defaulting to sound server gave us for " + javaIdentifier);
+            return new SoundMapping(javaIdentifier);
         }
+        return mapping;
     }
 
     /**
      * Translates a Java Custom or Builtin Sound to its Bedrock equivalent
      *
      * @param javaIdentifier the sound to translate
+     * @param position the position to play the sound at
      * @return a Bedrock sound
      */
-    public static String translatePlaySound(String javaIdentifier) {
-        String soundIdentifier = removeMinecraftNamespace(javaIdentifier);
-        SoundMapping soundMapping = Registries.SOUNDS.get(soundIdentifier);
-        if (soundMapping == null || soundMapping.playsound() == null) {
-            // no mapping
-            GeyserImpl.getInstance().getLogger().debug("[PlaySound] Defaulting to sound server gave us for " + javaIdentifier);
-            return soundIdentifier;
-        }
-        return soundMapping.playsound();
-    }
-
-    private static String removeMinecraftNamespace(String identifier) {
-        // Drop any minecraft namespace if applicable
-        if (identifier.startsWith("minecraft:")) {
-            return identifier.substring("minecraft:".length());
-        }
-        return identifier;
-    }
-
-    private static void playSound(GeyserSession session, String bedrockName, Vector3f position, float volume, float pitch) {
+    public static PlaySoundPacket translatePlaySound(Key javaIdentifier, Vector3f position, float volume, float pitch) {
+        SoundMapping soundMapping = translateSoundEvent(javaIdentifier);
         PlaySoundPacket playSoundPacket = new PlaySoundPacket();
-        playSoundPacket.setSound(bedrockName);
+        playSoundPacket.setSound(soundMapping.sound());
         playSoundPacket.setPosition(position);
-        playSoundPacket.setVolume(volume);
-        playSoundPacket.setPitch(pitch);
-        session.sendUpstreamPacket(playSoundPacket);
+        playSoundPacket.setVolume(volume * soundMapping.volume());
+        playSoundPacket.setPitch(pitch * soundMapping.pitch());
+        return playSoundPacket;
     }
 
     /**
-     * Translates and plays a Java Builtin Sound for a Bedrock client
+     * Translates a Java Custom or Builtin Sound to its Bedrock equivalent
+     *
+     * @param javaIdentifier the sound to translate
+     * @param entity the entity to play the sound at
+     * @return a Bedrock sound
+     */
+    public static PlaySoundPacket translatePlaySound(Key javaIdentifier, Entity entity, float volume, float pitch) {
+        SoundMapping soundMapping = translateSoundEvent(javaIdentifier);
+        PlaySoundPacket playSoundPacket = new PlaySoundPacket();
+        playSoundPacket.setSound(soundMapping.sound());
+        playSoundPacket.setPosition(entity.bedrockPosition());
+        playSoundPacket.setVolume(volume * soundMapping.volume());
+        playSoundPacket.setPitch(pitch * soundMapping.pitch());
+        playSoundPacket.setSoundAttachOptions(new SoundAttachOptions(entity.geyserId()));
+        return playSoundPacket;
+    }
+
+    /**
+     * Translates and plays a Java sound event for a {@link GeyserSession}.
+     *
+     * @param session the Bedrock client session.
+     * @param javaSound the builtin sound to play
+     * @param entity the entity
+     * @param pitch the pitch
+     */
+    public static void playSound(GeyserSession session, Sound javaSound, Entity entity, float volume, float pitch) {
+        playSound(session, getKey(javaSound), entity, volume, pitch);
+    }
+
+    public static void playSound(GeyserSession session, Key javaSound, Entity entity, float volume, float pitch) {
+        session.sendUpstreamPacket(translatePlaySound(javaSound, entity, volume, pitch));
+    }
+
+    /**
+     * Translates and plays a Java sound event for a {@link GeyserSession}.
      *
      * @param session the Bedrock client session.
      * @param javaSound the builtin sound to play
@@ -103,67 +115,14 @@ public final class SoundUtils {
      * @param pitch the pitch
      */
     public static void playSound(GeyserSession session, Sound javaSound, Vector3f position, float volume, float pitch) {
-        String soundIdentifier = removeMinecraftNamespace(javaSound.getName());
-
-        SoundMapping soundMapping = Registries.SOUNDS.get(soundIdentifier);
-        if (soundMapping == null) {
-            session.getGeyser().getLogger().debug("[Builtin] Sound mapping for " + soundIdentifier + " not found; assuming custom.");
-            playSound(session, soundIdentifier, position, volume, pitch);
-            return;
-        }
-
-        if (soundMapping.playsound() != null) {
-            // We always prefer the PlaySound mapping because we can control volume and pitch
-            playSound(session, soundMapping.playsound(), position, volume, pitch * soundMapping.pitchAdjust());
-            return;
-        }
-
-        if (soundMapping.levelEvent()) {
-            LevelEventPacket levelEventPacket = new LevelEventPacket();
-            levelEventPacket.setPosition(position);
-            levelEventPacket.setData(0);
-            levelEventPacket.setType(LevelEvent.valueOf(soundMapping.bedrock()));
-            session.sendUpstreamPacket(levelEventPacket);
-            return;
-        }
-
-        LevelSoundEventPacket soundPacket = new LevelSoundEventPacket();
-        SoundEvent sound = SoundUtils.toSoundEvent(soundMapping.bedrock());
-        if (sound == null) {
-            sound = SoundUtils.toSoundEvent(soundIdentifier);
-        }
-        if (sound == null) {
-            session.getGeyser().getLogger().debug("[Builtin] Sound for original '" + soundIdentifier + "' to mappings '" + soundMapping.bedrock()
-                + "' was not a playable level sound, or has yet to be mapped to an enum in SoundEvent.");
-            return;
-        }
-
-        soundPacket.setSound(sound);
-        soundPacket.setPosition(position);
-        soundPacket.setIdentifier(soundMapping.identifier());
-        if (sound == SoundEvent.NOTE) {
-            // Minecraft Wiki: 2^(x/12) = Java pitch where x is -12 to 12
-            // Java sends the note value as above starting with -12 and ending at 12
-            // Bedrock has a number for each type of note, then proceeds up the scale by adding to that number
-            soundPacket.setExtraData(soundMapping.extraData() + (int) (Math.round((Math.log10(pitch) / Math.log10(2)) * 12)) + 12);
-        } else if (sound == SoundEvent.PLACE && soundMapping.extraData() == -1) {
-            if (!soundMapping.identifier().equals(":")) {
-                int javaId = BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.get().getOrDefault(soundMapping.identifier(), Block.JAVA_AIR_ID);
-                soundPacket.setExtraData(session.getBlockMappings().getBedrockBlockId(javaId));
-            } else {
-                session.getGeyser().getLogger().debug("PLACE sound mapping identifier was invalid! Please report: " + soundMapping);
-            }
-            soundPacket.setIdentifier(":");
-        } else {
-            soundPacket.setExtraData(soundMapping.extraData());
-        }
-
-        soundPacket.setBabySound(false); // might need to adjust this in the future
-        soundPacket.setRelativeVolumeDisabled(false);
-        session.sendUpstreamPacket(soundPacket);
+        playSound(session, getKey(javaSound), position, volume, pitch);
     }
 
-    public static String readSoundEvent(NbtMap data, String context) {
+    public static void playSound(GeyserSession session, Key javaSound, Vector3f position, float volume, float pitch) {
+        session.sendUpstreamPacket(translatePlaySound(javaSound, position, volume, pitch));
+    }
+
+    public static Optional<Key> readSoundEvent(NbtMap data, String context) {
         Object soundEventObject = data.get("sound_event");
         String soundEvent;
         if (soundEventObject instanceof NbtMap map) {
@@ -171,10 +130,10 @@ public final class SoundUtils {
         } else if (soundEventObject instanceof String string) {
             soundEvent = string;
         } else {
-            soundEvent = "";
             GeyserImpl.getInstance().getLogger().debug("Sound event for " + context + " was of an unexpected type! Expected string or NBT map, got " + soundEventObject);
+            return Optional.empty();
         }
-        return soundEvent;
+        return Optional.of(MinecraftKey.key(soundEvent));
     }
 
     private SoundUtils() {

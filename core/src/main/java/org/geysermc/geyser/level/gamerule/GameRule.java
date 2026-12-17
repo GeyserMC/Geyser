@@ -66,9 +66,9 @@ public interface GameRule<T> {
 
     Component toComponent(GeyserSession session, String currentValue);
 
-    record Int(Key key, GameRuleCategory category, Integer defaultValue, int max, int min) implements GameRule<Integer> {
-        public Int(String key, GameRuleCategory category, Integer defaultValue, int max, int min) {
-            this(MinecraftKey.key(key), category, defaultValue, max, min);
+    record Int(Key key, GameRuleCategory category, int min, int max, Integer defaultValue) implements GameRule<Integer> {
+        public Int(String key, GameRuleCategory category, int min, int max, Integer defaultValue) {
+            this(MinecraftKey.key(key), category, min, max, defaultValue);
         }
 
         @Override

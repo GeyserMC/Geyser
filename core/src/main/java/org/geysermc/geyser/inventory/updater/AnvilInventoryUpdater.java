@@ -40,9 +40,11 @@ import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.item.BedrockEnchantment;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.enchantment.Enchantment;
+import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.session.cache.registry.JavaRegistries;
+import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
+import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
@@ -118,7 +120,7 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
 
             // Changing the item in the input slot resets the name field on Bedrock, but
             // does not result in a FilterTextPacket
-            String originalName = MessageTranslator.convertToPlainText(input.getComponent(DataComponentTypes.CUSTOM_NAME), session.locale());
+            String originalName = MessageTranslator.convertToPlainText(ItemTranslator.getJavaCustomName(input.getComponents()), session.locale());
             ServerboundRenameItemPacket renameItemPacket = new ServerboundRenameItemPacket(originalName);
             session.sendDownstreamGamePacket(renameItemPacket);
 
@@ -306,15 +308,17 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
      * @return the number of levels needed or -1 if no enchantments can be applied
      */
     private int calcMergeEnchantmentCost(GeyserSession session, GeyserItemStack input, GeyserItemStack material, boolean bedrock) {
+        JavaRegistryProvider registries = session.javaRegistries();
+
         boolean hasCompatible = false;
-        Object2IntMap<Enchantment> combinedEnchantments = getEnchantments(session, input);
+        Object2IntMap<Enchantment> combinedEnchantments = getEnchantments(registries, input);
         int cost = 0;
-        for (Object2IntMap.Entry<Enchantment> entry : getEnchantments(session, material).object2IntEntrySet()) {
+        for (Object2IntMap.Entry<Enchantment> entry : getEnchantments(registries, material).object2IntEntrySet()) {
             Enchantment enchantment = entry.getKey();
 
-            boolean canApply = isEnchantedBook(input) || enchantment.supportedItems().contains(session, input.asItem());
+            boolean canApply = isEnchantedBook(input) || enchantment.supportedItems().contains(registries, input.asItem());
 
-            List<Enchantment> incompatibleEnchantments = enchantment.exclusiveSet().resolve(session);
+            List<Enchantment> incompatibleEnchantments = enchantment.exclusiveSet().resolve(registries);
             for (Enchantment incompatible : incompatibleEnchantments) {
                 // An exclusive set contains the enchantment itself, which never conflicts with a higher level of itself
                 if (!incompatible.equals(enchantment) && combinedEnchantments.containsKey(incompatible)) {
@@ -366,7 +370,7 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         return cost;
     }
 
-    private Object2IntMap<Enchantment> getEnchantments(GeyserSession session, GeyserItemStack itemStack) {
+    private Object2IntMap<Enchantment> getEnchantments(JavaRegistryProvider registries, GeyserItemStack itemStack) {
         ItemEnchantments enchantmentComponent;
         if (isEnchantedBook(itemStack)) {
             enchantmentComponent = itemStack.getComponent(DataComponentTypes.STORED_ENCHANTMENTS);
@@ -376,12 +380,10 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         if (enchantmentComponent != null) {
             Object2IntMap<Enchantment> enchantments = new Object2IntOpenHashMap<>();
             for (Map.Entry<Integer, Integer> entry : enchantmentComponent.getEnchantments().entrySet()) {
-                Enchantment enchantment = session.getRegistryCache().registry(JavaRegistries.ENCHANTMENT).byId(entry.getKey());
-                if (enchantment == null) {
-                    GeyserImpl.getInstance().getLogger().debug("Unknown Java enchantment in anvil: " + entry.getKey());
-                    continue;
-                }
-                enchantments.put(enchantment, entry.getValue().intValue());
+                JavaRegistries.ENCHANTMENT.get(registries, entry.getKey()).ifPresentOrElse(
+                    enchantment -> enchantments.put(enchantment, entry.getValue().intValue()),
+                    () -> GeyserImpl.getInstance().getLogger().debug("Unknown Java enchantment in anvil: " + entry.getKey())
+                );
             }
             return enchantments;
         }
@@ -409,14 +411,12 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         if (anvilContainer.getResult().isEmpty()) {
             return false;
         }
-        // This should really check the name field in all cases, but that requires the localized name
-        // of the item which can change depending on NBT and Minecraft Edition
-        Component originalName = anvilContainer.getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
-        if (bedrock && originalName != null && anvilContainer.getNewName() != null) {
-            // Check text and formatting
-            String legacyOriginalName = MessageTranslator.convertMessage(originalName, session.locale());
-            return !legacyOriginalName.equals(anvilContainer.getNewName());
+        // The name field can only be checked when Geyser named the item: the client's own name for an item can
+        // differ from Java's
+        if (bedrock && anvilContainer.getNewName() != null && !anvilContainer.bedrockInputName(session).isEmpty()) {
+            return !anvilContainer.isNameUnchanged(session, anvilContainer.getNewName());
         }
+        Component originalName = anvilContainer.getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
         return !Objects.equals(originalName, anvilContainer.getResult().getComponent(DataComponentTypes.CUSTOM_NAME));
     }
 
