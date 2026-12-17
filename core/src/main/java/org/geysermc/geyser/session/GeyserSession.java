@@ -201,6 +201,7 @@ import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
+import org.geysermc.geyser.translator.text.TextTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.CooldownUtils;
 import org.geysermc.geyser.util.EntityUtils;
@@ -268,7 +269,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Getter
-public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider {
+public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider, TextTranslator {
     private static final String UNKNOWN_LOG_NAME = "This account";
 
     private final GeyserImpl geyser;
@@ -2588,6 +2589,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     public boolean isThunder() {
         return this.thunderStrength > 0;
+    }
+
+    @Override
+    public String convertText(Component component) {
+        return MessageTranslator.convertMessage(component, locale);
     }
 
     @Override

@@ -19,7 +19,7 @@ Special thanks to the DragonProxy project for being a trailblazer in protocol tr
 | Edition | Supported Versions                                                                                             |
 |---------|----------------------------------------------------------------------------------------------------------------|
 | Bedrock | 26.40 - 26.45, 26.50 - 26.52, 26.60 - 26.66, 26.70 - 26.71                                                     |
-| Java    | 26.3 (For older versions, [see this guide](https://geysermc.org/wiki/geyser/supported-versions/))              |
+| Java    | 26.4.1 (For older versions, [see this guide](https://geysermc.org/wiki/geyser/supported-versions/))              |
 
 ## Setting Up
 Take a look [here](https://geysermc.org/wiki/geyser/setup/) for how to set up Geyser.
