@@ -146,7 +146,7 @@ fun projectVersion(project: Project): String =
 
 fun platformVersion(project: Project): String {
     val version = if (buildNumber() >= 0) projectVersion(project) else project.version.toString()
-    val commit = project.the<IndraGitExtension>().commit().map { "+${it.name.take(7)}" }.orElse("")
+    val commit = project.the<IndraGitExtension>().commit().map { "-${it.name.take(7)}" }.orElse("")
     return version + commit.get()
 }
 
