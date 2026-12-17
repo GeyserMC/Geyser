@@ -387,11 +387,12 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             .mul(Matrix4f.createScaling(Vector4f.from(getBaseScale(), 1)))
             .mul(Matrix4f.createRotation(getRightRotation()));
 
-        // Bedrock keeps billboarded text upright, so the entity's pitch must not tilt its offset
+        // Only FIXED text follows the entity's pitch on Java, and Bedrock keeps billboarded text upright
         float pitch = getBillboard() == Billboard.FIXED ? getPitch() : 0;
+        Matrix4f orientation = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
+            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)));
         // Apply yaw, pitch, the LSR matrix then finally 180 on the Y axis, this is how java handles this
-        Matrix4f matrix = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
-            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)))
+        Matrix4f matrix = orientation
             .mul(LSR)
             .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(180, Vector3f.UNIT_Y)));
 
@@ -446,7 +447,14 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Bedrock moves the text straight up for every extra line, ignoring scale and rotation
         translation = translation.down(BEDROCK_EXTRA_LINE_OFFSET * (lines - 1));
 
-        text.setPosition(translation.add(getBaseTranslation()));
+        // Java turns the translation with the text, which Bedrock can only follow when the text follows the entity's rotation
+        Vector3f baseTranslation = getBaseTranslation();
+        if (followsEntityRotation()) {
+            Vector4f turned = orientation.transform(baseTranslation.getX(), baseTranslation.getY(), baseTranslation.getZ(), 0);
+            baseTranslation = Vector3f.from(turned.getX(), turned.getY(), turned.getZ());
+        }
+
+        text.setPosition(translation.add(baseTranslation));
     }
 
     public void updateNameTag() {
