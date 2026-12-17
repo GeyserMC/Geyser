@@ -158,6 +158,41 @@ public class TextDisplayEntityTest {
         });
     }
 
+    /**
+     * A z scale of 0 or below leaves flat text facing the same way, like on Java.
+     */
+    @ParameterizedTest
+    @CsvSource({"0", "-1"})
+    void zScaleDoesNotTurnText(float z) {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            Vector3f expected = spawnScaled(context, Vector3f.ONE).getRotation();
+            Vector3f rotation = spawnScaled(context, Vector3f.from(1, 1, z)).getRotation();
+            assertEquals(0, expected.sub(rotation).length(), 1e-3);
+        });
+    }
+
+    /**
+     * Java draws nothing when the x scale is 0, though the 180 degree turn leaves a rounding error in it.
+     */
+    @Test
+    void zeroScaleHidesText() {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            assertEquals(0f, spawnScaled(context, Vector3f.from(0, 1, 1)).getScale());
+        });
+    }
+
+    private static DebugText spawnScaled(GeyserMockContext context, Vector3f scale) {
+        spawn(context, 0, 0, entity -> {
+            entity.setTextMetadata(text(Component.text("Shop")));
+            entity.setScale(new ObjectEntityMetadata<>(12, MetadataTypes.VECTOR3, scale));
+        });
+        return sentText(context);
+    }
+
     private static Vector3f spawnTranslated(GeyserMockContext context, Billboard billboard, float yaw, float pitch, Vector3f translation) {
         spawn(context, yaw, pitch, entity -> {
             entity.setTextMetadata(text(Component.text("Shop")));
