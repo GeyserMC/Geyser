@@ -81,6 +81,7 @@ public class MessageTranslator {
     // Reset character
     private static final String RESET = BASE + "r";
     private static final Pattern LOCALIZATION_PATTERN = Pattern.compile("%(?:(\\d+)\\$)?s");
+    private static final Pattern LEGACY_COLOR = Pattern.compile("\u00a7(?=[0-9a-fA-F])");
 
     private static final String ERROR_MESSAGE = "§cReport to Geyser";
 
@@ -157,7 +158,7 @@ public class MessageTranslator {
                 CharacterAndFormat.OBFUSCATED,
                 CharacterAndFormat.BOLD,
                 CharacterAndFormat.ITALIC,
-                CharacterAndFormat.WHITE
+                CharacterAndFormat.RESET
             ))
             .flattener(FLATTENER)
             .build();
@@ -262,8 +263,18 @@ public class MessageTranslator {
         // Translate the component
         message = RENDERER.render(message, locale);
 
-        // Wait what, color? Yes! LegacyComponentSerializer NoSuchElementExceptions with no colors present, so we add white and remove!
-        return NO_COLOR_SERIALIZER.serialize(message).replace("" + LegacyComponentSerializer.SECTION_CHAR + CharacterAndFormat.WHITE.character(), "");
+        // Without colors, the serializer ends a style with a reset instead of repeating the color, which Bedrock can't show here
+        String legacy = NO_COLOR_SERIALIZER.serialize(withoutColor(message));
+        // On Java a legacy color code also ends bold, italic and obfuscated text, Bedrock needs a reset for that
+        return LEGACY_COLOR.matcher(legacy).replaceAll("\u00a7r\u00a7");
+    }
+
+    private static Component withoutColor(Component component) {
+        if (component instanceof TranslatableComponent translatable) {
+            // Untranslated keys keep their arguments, and a color left there has no code in the serializer
+            component = translatable.arguments(translatable.arguments().stream().map(argument -> withoutColor(argument.asComponent())).toList());
+        }
+        return component.color(null).children(component.children().stream().map(MessageTranslator::withoutColor).toList());
     }
 
     /**
