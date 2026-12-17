@@ -52,7 +52,7 @@ public class CustomBiomeDefinitionTest {
         GeyserMockContext.mockContext(() -> {
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeDefinition.builder(Identifier.of("minecraft:plains")).build());
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeDefinition.builder(Identifier.of("my_datapack:cave/deep_caves")).build());
-            assertThrows(IllegalArgumentException.class, () -> CustomBiomeDefinition.builder(Identifier.of("geyser:auto_abc123")).build());
+            assertThrows(IllegalArgumentException.class, () -> CustomBiomeDefinition.builder(Identifier.of("geyser_auto:abc123")).build());
 
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeDefinition.builder(Identifier.of("test:biome")).tag("Uppercase").build());
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeDefinition.builder(Identifier.of("test:biome")).tag("minecraft:cold").build());
@@ -80,8 +80,8 @@ public class CustomBiomeDefinitionTest {
                 CustomBiomeDefinition.derivedBuilder(Identifier.of("test:biome")).build().bedrockIdentifier());
 
             Identifier derived = CustomBiomeDefinition.derivedBuilder(Identifier.of("my_datapack:cave/deep_caves")).build().bedrockIdentifier();
-            assertEquals("geyser", derived.namespace());
-            assertTrue(derived.path().startsWith("auto_"));
+            assertEquals("geyser_auto", derived.namespace());
+            assertEquals(32, derived.path().length());
         });
     }
 

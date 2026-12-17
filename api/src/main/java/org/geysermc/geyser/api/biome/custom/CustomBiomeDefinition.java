@@ -54,8 +54,8 @@ public interface CustomBiomeDefinition {
     /**
      * The Bedrock identifier of this biome. Namespace and path may only contain lowercase
      * letters, digits, {@code .}, {@code _} and {@code -}; unlike Java identifiers, the
-     * path cannot contain {@code /}. The {@code minecraft} namespace and the
-     * {@code geyser:auto_} prefix are reserved.
+     * path cannot contain {@code /}. The {@code minecraft} and {@code geyser_auto}
+     * namespaces are reserved.
      *
      * @return the Bedrock biome identifier
      * @since 2.13.0
@@ -100,9 +100,9 @@ public interface CustomBiomeDefinition {
     /**
      * Creates a builder for the definition of a Java biome, deriving the Bedrock identifier
      * from the Java identifier. A Java identifier that is also a valid custom Bedrock
-     * identifier is used as it is. Any other is replaced by the reserved {@code geyser:auto_}
-     * prefix followed by the first 32 hexadecimal digits of the SHA-256 hash of the full Java
-     * identifier.
+     * identifier is used as it is. Any other is replaced by an identifier in the reserved
+     * {@code geyser_auto} namespace, whose path is the first 32 hexadecimal digits of the
+     * SHA-256 hash of the full Java identifier.
      *
      * @param javaIdentifier the identifier of the Java biome the definition is for
      * @return a new definition builder

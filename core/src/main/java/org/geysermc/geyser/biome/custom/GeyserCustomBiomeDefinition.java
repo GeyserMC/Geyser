@@ -75,14 +75,16 @@ public final class GeyserCustomBiomeDefinition implements CustomBiomeDefinition 
      * others, a digest of the full identifier is used, since flattening characters like
      * {@code /} could make different Java identifiers collide.
      */
+    private static final String AUTO_NAMESPACE = "geyser_auto";
+
     private static Identifier deriveBedrockIdentifier(Identifier javaIdentifier) {
         String identifier = javaIdentifier.toString();
         if (BEDROCK_IDENTIFIER.matcher(identifier).matches()
                 && !Identifier.DEFAULT_NAMESPACE.equals(javaIdentifier.namespace())
-                && !("geyser".equals(javaIdentifier.namespace()) && javaIdentifier.path().startsWith("auto_"))) {
+                && !AUTO_NAMESPACE.equals(javaIdentifier.namespace())) {
             return javaIdentifier;
         }
-        return Identifier.of("geyser", "auto_" + Hashing.sha256().hashString(identifier, StandardCharsets.UTF_8).toString().substring(0, 32));
+        return Identifier.of(AUTO_NAMESPACE, Hashing.sha256().hashString(identifier, StandardCharsets.UTF_8).toString().substring(0, 32));
     }
 
     @Override
@@ -129,9 +131,9 @@ public final class GeyserCustomBiomeDefinition implements CustomBiomeDefinition 
                 throw new IllegalArgumentException(
                     "Custom biomes cannot use the minecraft namespace: " + identifier);
             }
-            if (!derived && "geyser".equals(bedrockIdentifier.namespace()) && bedrockIdentifier.path().startsWith("auto_")) {
+            if (!derived && AUTO_NAMESPACE.equals(bedrockIdentifier.namespace())) {
                 throw new IllegalArgumentException(
-                    "The geyser:auto_ prefix is reserved for Geyser: " + identifier);
+                    "The geyser_auto namespace is reserved for Geyser: " + identifier);
             }
             this.bedrockIdentifier = bedrockIdentifier;
         }

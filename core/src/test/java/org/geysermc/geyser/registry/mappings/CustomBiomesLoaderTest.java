@@ -115,8 +115,8 @@ public class CustomBiomesLoaderTest {
         // A Java identifier Bedrock can't express becomes a digest in the reserved namespace
         CustomBiomeDefinition digest = biomes.get(Identifier.of("my_datapack:cave/derived_identifier"));
         assertNotNull(digest);
-        assertEquals("geyser", digest.bedrockIdentifier().namespace());
-        assertTrue(digest.bedrockIdentifier().path().startsWith("auto_"));
+        assertEquals("geyser_auto", digest.bedrockIdentifier().namespace());
+        assertEquals(32, digest.bedrockIdentifier().path().length());
         // The geyser block still applies when it names no identifier
         assertEquals(Set.of("overworld"), digest.tags());
         // Like Java, an attribute name without a namespace is a minecraft one

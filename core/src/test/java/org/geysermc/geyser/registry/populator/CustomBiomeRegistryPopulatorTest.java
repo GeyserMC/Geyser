@@ -164,7 +164,7 @@ public class CustomBiomeRegistryPopulatorTest {
             assertSame(styled, styledDefinition.appearance());
 
             CustomBiomeDefinition cave = catalogue.get(Identifier.of("test:cave/deep"));
-            assertEquals("geyser", cave.bedrockIdentifier().namespace());
+            assertEquals("geyser_auto", cave.bedrockIdentifier().namespace());
             assertNull(cave.appearance());
 
             assertSame(override, catalogue.get(Identifier.of("test:overridden")));
