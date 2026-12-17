@@ -82,6 +82,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      */
     private static final float BEDROCK_EXTRA_LINE_OFFSET = 0.125f;
 
+    private static final double MIN_SCALE = 1.0E-4;
+
     private static final Color DEFAULT_BACKGROUND = new Color(0, 0, 0, 64);
 
     /**
@@ -411,10 +413,9 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Apply scale
         double sx = Math.sqrt(m00*m00 + m10*m10 + m20*m20);
         double sy = Math.sqrt(m01*m01 + m11*m11 + m21*m21);
-        double sz = Math.sqrt(m02*m02 + m12*m12 + m22*m22);
 
-        // sz doesn't affect the java scale with text displays, so don't use it
-        if (sx == 0 || sy == 0) {
+        // The z scale doesn't affect flat text. The 180 degree turn leaves a tiny rounding error, so a zero scale isn't exactly 0
+        if (sx < MIN_SCALE || sy < MIN_SCALE) {
             // One of these 2 being 0 will hide the display, so let's skip the maths which could
             // make the display visible when it shouldn't be!
             text.setScale(0f);
@@ -427,10 +428,11 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Apply rotation
         // A zero scale (often used to hide a display) would divide by zero and send NaN rotations to the client
         // although this wouldn't be an issue (since a 0 scale hides it, so who cares), we'll account anyway
-        double ix = sx == 0 ? 0 : 1 / sx, iy = sy == 0 ? 0 : 1 / sy, iz = sz == 0 ? 0 : 1 / sz;
+        double ix = sx < MIN_SCALE ? 0 : 1 / sx, iy = sy < MIN_SCALE ? 0 : 1 / sy;
         double r00 = m00 * ix, r10 = m10 * ix, r20 = m20 * ix;
         double r01 = m01 * iy, r11 = m11 * iy, r21 = m21 * iy;
-        double r02 = m02 * iz, r12 = m12 * iz, r22 = m22 * iz;
+        // The facing comes from the text's own axes, so a z scale of 0 or below doesn't turn the text away
+        double r02 = r10 * r21 - r20 * r11, r12 = r20 * r01 - r00 * r21, r22 = r00 * r11 - r10 * r01;
 
         double x = Math.atan2(r21, r22);
         double y = Math.atan2(-r20, Math.hypot(r00, r10));
