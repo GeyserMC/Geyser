@@ -341,17 +341,9 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         DebugText text = new DebugText();
         applyTransformation(text);
         text.setId(geyserId);
-        // Text opacity still has to apply when the colors come from legacy codes, -1 is the fully opaque default
-        Color baseColor = color == null && textOpacity != -1 ? Color.WHITE : color;
-        text.setColor(
-            baseColor == null ? null :
-                new Color(
-                    baseColor.getRed(),
-                    baseColor.getGreen(),
-                    baseColor.getBlue(),
-                    textOpacity < 0 ? (textOpacity + 256) : textOpacity
-                )
-        );
+        // Always send a color, as Bedrock keeps the previous one when an update leaves it out. -1 is the fully opaque default
+        Color baseColor = color == null ? Color.WHITE : color;
+        text.setColor(new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), textOpacity < 0 ? (textOpacity + 256) : textOpacity));
         if (getVehicle() != null) {
             text.setAttachedToEntityId(getVehicle().geyserId);
             text.setPosition(text.getPosition().add(0, getVehicle().getBoundingBoxHeight() - 0.2f, 0));
