@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -131,7 +131,14 @@ public final class MappingsConfigReader {
         }
 
         reader.read(new MappingsReader.Context<>(mappings.getAsJsonObject(), packUuid, consumer,
-            error -> GeyserImpl.getInstance().getLogger().error("Error occurred whilst reading mappings in " + file + ": " + error)));
+            (error, cause) -> {
+                String message = "Error occurred whilst reading mappings in " + file + ": " + error;
+                if (cause == null) {
+                    GeyserImpl.getInstance().getLogger().error(message);
+                } else {
+                    GeyserImpl.getInstance().getLogger().error(message, cause);
+                }
+            }));
     }
 
     private static @Nullable JsonObject getMappingsRoot(Path file) {

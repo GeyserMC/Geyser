@@ -80,7 +80,7 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
                     CustomBlockMapping customBlockMapping = this.readBlockMappingEntry(identifier, jsonObject);
                     context.accept(identifier, customBlockMapping);
                 } catch (Exception e) {
-                    context.reportError("failed registering blocks due to key " + key + ": " + e.getMessage());
+                    context.reportError("failed registering blocks due to key " + key, e);
                 }
             }
         });
