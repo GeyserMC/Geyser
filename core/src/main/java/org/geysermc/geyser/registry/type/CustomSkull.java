@@ -132,7 +132,7 @@ public class CustomSkull {
                 int floorRotation = 4 * quadrant + i;
                 CustomBlockComponents components = new GeyserCustomBlockComponents.Builder()
                         .selectionBox(FLOOR_BOX)
-                        .collisionBox(FLOOR_BOX)
+                        .collisionBoxes(FLOOR_BOX)
                         .geometry(new GeyserGeometryComponent.Builder()
                                 .identifier("geometry.geyser.player_skull_floor_" + QUADRANT_NAMES[i])
                                 .build())
@@ -151,7 +151,7 @@ public class CustomSkull {
         for (int i = 0; i < 4; i++) {
             CustomBlockComponents components = new GeyserCustomBlockComponents.Builder()
                     .selectionBox(WALL_BOX)
-                    .collisionBox(WALL_BOX)
+                    .collisionBoxes(WALL_BOX)
                     .geometry(new GeyserGeometryComponent.Builder()
                             .identifier("geometry.geyser.player_skull_wall")
                             .build())

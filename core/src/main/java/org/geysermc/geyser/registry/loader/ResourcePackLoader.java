@@ -32,7 +32,6 @@ import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.api.event.lifecycle.GeyserLoadResourcePacksEvent;
 import org.geysermc.geyser.api.pack.PathPackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.api.pack.ResourcePackManifest;
@@ -123,29 +122,15 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
             resourcePacks.add(skullResourcePack);
         }
 
-        //noinspection deprecation - we know
-        GeyserLoadResourcePacksEvent event = new GeyserLoadResourcePacksEvent(resourcePacks);
-        GeyserImpl.getInstance().eventBus().fire(event);
-
-        GeyserDefineResourcePacksEventImpl defineEvent = new GeyserDefineResourcePacksEventImpl(packMap);
-
-        for (Path path : event.resourcePacks()) {
-            try {
-                defineEvent.register(readPack(path).build());
-            } catch (Exception e) {
-                GeyserImpl.getInstance().getLogger().error(GeyserLocale.getLocaleStringLog("geyser.resource_pack.broken", path));
-                e.printStackTrace();
-            }
-        }
-
+        GeyserDefineResourcePacksEventImpl event = new GeyserDefineResourcePacksEventImpl(packMap);
         // Load all remote resource packs from the config before firing the new event
-        loadRemotePacks(defineEvent);
-        GeyserImpl.getInstance().eventBus().fire(defineEvent);
+        loadRemotePacks(event);
+        GeyserImpl.getInstance().eventBus().fire(event);
 
         // After loading the new resource packs: let's clean up the old url packs
         cleanupRemotePacks();
 
-        return defineEvent.getPacks();
+        return event.getPacks();
     }
 
     /**

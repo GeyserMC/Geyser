@@ -28,7 +28,6 @@ package org.geysermc.geyser.api.connection;
 import org.checkerframework.checker.index.qual.Positive;
 import org.geysermc.api.connection.Connection;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
-import org.geysermc.geyser.api.bedrock.camera.CameraShake;
 import org.geysermc.geyser.api.command.CommandSource;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.player.GeyserAvatarEntity;
@@ -36,7 +35,6 @@ import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
 import org.geysermc.geyser.api.skin.SkinData;
 
 import java.util.NoSuchElementException;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -164,79 +162,16 @@ public interface GeyserConnection extends Connection, CommandSource {
     /**
      * Displays a player entity as emoting to this client.
      *
-     * <p>This method is deprecated and planned to be removed in Geyser 2.14.0.</p>
+     * <p>This method is deprecated for removal and will be removed in Geyser 2.14.0.</p>
      *
      * @param emoter the player entity emoting.
      * @param emoteId the emote ID to send to this client.
      * @deprecated since 2.12.1: use {@link GeyserAvatarEntity#showEmote(String, boolean)} instead.
      */
-    @Deprecated(since = "2.12.1")
+    @Deprecated(since = "2.12.1", forRemoval = true)
     default void showEmote(GeyserPlayerEntity emoter, String emoteId) {
         emoter.showEmote(emoteId);
     }
-
-    /**
-     * Shakes the client's camera.
-     * <p>
-     * If the camera is already shaking with the same {@link CameraShake} type, then the additional intensity
-     * will be layered on top of the existing intensity, with their own distinct durations.<br>
-     * If the existing shake type is different and the new intensity/duration are not positive, the existing shake only
-     * switches to the new type. Otherwise, the existing shake is completely overridden.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @param intensity the intensity of the shake. The client has a maximum total intensity of 4.
-     * @param duration the time in seconds that the shake will occur for
-     * @param type the type of shake
-     *
-     * @deprecated since 2.2.2: use {@link CameraData#shakeCamera(float, float, CameraShake)} instead.
-     */
-    @Deprecated(since = "2.2.2", forRemoval = true)
-    void shakeCamera(float intensity, float duration, CameraShake type);
-
-    /**
-     * Stops all camera shake of any type.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @deprecated Use {@link CameraData#stopCameraShake()} instead.
-     */
-    @Deprecated(since = "2.2.2", forRemoval = true)
-    void stopCameraShake();
-
-    /**
-     * Adds the given fog IDs to the fog cache, then sends all fog IDs in the cache to the client.
-     * <p>
-     * Fog IDs can be found <a href="https://wiki.bedrock.dev/documentation/fog-ids.html">here</a>
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @param fogNameSpaces the fog IDs to add. If empty, the existing cached IDs will still be sent.
-     * @deprecated since 2.2.2: use {@link CameraData#sendFog(String...)} instead.
-     */
-    @Deprecated(since = "2.2.2", forRemoval = true)
-    void sendFog(String... fogNameSpaces);
-
-    /**
-     * Removes the given fog IDs from the fog cache, then sends all fog IDs in the cache to the client.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @param fogNameSpaces the fog IDs to remove. If empty, all fog IDs will be removed.
-     * @deprecated since 2.2.2: use {@link CameraData#removeFog(String...)} instead.
-     */
-    @Deprecated(since = "2.2.2", forRemoval = true)
-    void removeFog(String... fogNameSpaces);
-
-    /**
-     * Returns an immutable copy of all fog affects currently applied to this client.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @deprecated since 2.2.2: use {@link CameraData#fogEffects()} instead.
-     */
-    @Deprecated(since = "2.2.2", forRemoval = true)
-    Set<String> fogEffects();
 
     /**
      * Returns the associated player entity for this connection.

@@ -73,7 +73,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-@SuppressWarnings("removal") // We know. This is our doing.
 @Translator(packet = ClientboundCommandsPacket.class)
 public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommandsPacket> {
 
@@ -196,12 +195,6 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
         var event = new ServerDefineCommandsEvent(session, commands.keySet());
         eventBus.fire(event);
         if (event.isCancelled()) {
-            return;
-        }
-
-        var oldEvent = new org.geysermc.geyser.api.event.downstream.ServerDefineCommandsEvent(session, commands.keySet());
-        eventBus.fire(oldEvent);
-        if (oldEvent.isCancelled()) {
             return;
         }
 
@@ -351,10 +344,7 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
     /**
      * Stores the command description and parameter data for best optimizing the Bedrock commands packet.
      */
-    private record BedrockCommandInfo(String name, String description, CommandOverloadData[] paramData) implements
-            org.geysermc.geyser.api.event.downstream.ServerDefineCommandsEvent.CommandInfo,
-            ServerDefineCommandsEvent.CommandInfo
-    {
+    private record BedrockCommandInfo(String name, String description, CommandOverloadData[] paramData) implements ServerDefineCommandsEvent.CommandInfo {
     }
 
     /**

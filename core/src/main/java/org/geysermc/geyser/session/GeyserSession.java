@@ -117,7 +117,6 @@ import org.geysermc.cumulus.form.Form;
 import org.geysermc.cumulus.form.util.FormBuilder;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
-import org.geysermc.geyser.api.bedrock.camera.CameraShake;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
@@ -139,7 +138,6 @@ import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
-import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.erosion.AbstractGeyserboundPacketHandler;
@@ -2717,31 +2715,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Override
     public @NonNull EntityData entities() {
         return this.entityData;
-    }
-
-    @Override
-    public void shakeCamera(float intensity, float duration, @NonNull CameraShake type) {
-        this.cameraData.shakeCamera(intensity, duration, type);
-    }
-
-    @Override
-    public void stopCameraShake() {
-        this.cameraData.stopCameraShake();
-    }
-
-    @Override
-    public void sendFog(String... fogNameSpaces) {
-        this.cameraData.sendFog(fogNameSpaces);
-    }
-
-    @Override
-    public void removeFog(String... fogNameSpaces) {
-        this.cameraData.removeFog(fogNameSpaces);
-    }
-
-    @Override
-    public @NonNull Set<String> fogEffects() {
-        return this.cameraData.fogEffects();
     }
 
     @Override
