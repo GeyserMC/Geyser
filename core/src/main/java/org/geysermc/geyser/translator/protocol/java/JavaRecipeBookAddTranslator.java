@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,15 +31,12 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.Shapeles
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnlockedRecipesPacket;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
-import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.FurnaceRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
@@ -131,20 +128,15 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             }
         }
 
-        boolean hasSmithingRecipes = !craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty();
         if (!recipesPacket.getUnlockedRecipes().isEmpty()) {
             // Sending an empty list here will crash the client as of 1.20.60
             // This was definitely in the codebase the entire time and did not
             // accidentally get refactored out during Java 1.21.3. :)
             session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
-        } else if (hasSmithingRecipes) {
+        } else if (!craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
             // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a packet of its own
             session.sendUpstreamPacket(craftingDataPacket);
-        }
-        if (hasSmithingRecipes && session.getInventoryHolder() instanceof InventoryHolder<?> holder
-                && holder.translator() instanceof SmithingInventoryTranslator) {
-            JavaContainerSetSlotTranslator.refreshSmithingResult(holder);
         }
         session.getLastRecipeNetId().set(netId);
     }

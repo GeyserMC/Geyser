@@ -34,7 +34,6 @@ import org.cloudburstmc.protocol.bedrock.data.TrimPattern;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
-import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -102,11 +101,6 @@ public final class TrimRecipes {
     public Optional<GeyserSmithingRecipe<?>> addDiscoveredRecipe(GeyserSession session, GeyserItemStack template, GeyserItemStack input,
                                                                  GeyserItemStack material, ItemStack discoveredOutput) {
         boolean isVanillaTrimPattern = template.asItem().javaKey().value().endsWith(JAVA_TRIM_PATTERN_TEMPLATE_SUFFIX);
-        if (!isVanillaTrimPattern && !template.is(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)) {
-            // Technically we should probably also do this for custom items, but last I checked Bedrock doesn't even support that.
-            return Optional.empty();
-        }
-
         if (isVanillaTrimPattern) {
             for (GeyserSmithingRecipe.Trim recipe : smithingTrimRecipes) {
                 if (recipe.matches(session, template, input, material)) {
