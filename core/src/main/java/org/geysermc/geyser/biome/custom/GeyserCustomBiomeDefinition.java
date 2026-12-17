@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.biome.custom;
 
+import com.google.common.hash.Hashing;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -33,11 +34,8 @@ import org.geysermc.geyser.api.biome.custom.CustomBiomeDefinition;
 import org.geysermc.geyser.api.util.Identifier;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -84,12 +82,7 @@ public final class GeyserCustomBiomeDefinition implements CustomBiomeDefinition 
                 && !("geyser".equals(javaIdentifier.namespace()) && javaIdentifier.path().startsWith("auto_"))) {
             return javaIdentifier;
         }
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(identifier.getBytes(StandardCharsets.UTF_8));
-            return Identifier.of("geyser", "auto_" + HexFormat.of().formatHex(digest, 0, 16));
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e);
-        }
+        return Identifier.of("geyser", "auto_" + Hashing.sha256().hashString(identifier, StandardCharsets.UTF_8).toString().substring(0, 32));
     }
 
     @Override

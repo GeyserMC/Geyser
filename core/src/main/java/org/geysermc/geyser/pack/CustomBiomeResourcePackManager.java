@@ -25,6 +25,9 @@
 
 package org.geysermc.geyser.pack;
 
+import com.google.common.hash.Hasher;
+import com.google.common.hash.Hashing;
+import com.google.common.primitives.Longs;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -45,9 +48,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -332,23 +332,14 @@ public class CustomBiomeResourcePackManager {
      * characters that are unsafe in zip paths.
      */
     private static String assetKey(Identifier bedrockIdentifier) {
-        return HexFormat.of().formatHex(sha256(bedrockIdentifier.toString().getBytes(StandardCharsets.UTF_8)), 0, 16);
+        return Hashing.sha256().hashString(bedrockIdentifier.toString(), StandardCharsets.UTF_8).toString().substring(0, 32);
     }
 
     private static Pair<UUID, UUID> generatePackUUIDs(Map<String, byte[]> files) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e);
-        }
-        digest.update(ByteBuffer.allocate(Long.BYTES).putLong(RESOURCE_PACK_VERSION).array());
-        files.forEach((path, bytes) -> {
-            digest.update(path.getBytes(StandardCharsets.UTF_8));
-            digest.update(bytes);
-        });
+        Hasher hasher = Hashing.sha256().newHasher().putBytes(Longs.toByteArray(RESOURCE_PACK_VERSION));
+        files.forEach((path, bytes) -> hasher.putString(path, StandardCharsets.UTF_8).putBytes(bytes));
 
-        ByteBuffer hash = ByteBuffer.wrap(digest.digest());
+        ByteBuffer hash = ByteBuffer.wrap(hasher.hash().asBytes());
         return Pair.of(new UUID(hash.getLong(), hash.getLong()), new UUID(hash.getLong(), hash.getLong()));
     }
 
@@ -368,13 +359,5 @@ public class CustomBiomeResourcePackManager {
 
     private static String hex(Color color) {
         return "#%06X".formatted(color.getRGB() & 0xFFFFFF);
-    }
-
-    private static byte[] sha256(byte[] input) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(input);
-        } catch (NoSuchAlgorithmException e) {
-            throw new AssertionError(e);
-        }
     }
 }
