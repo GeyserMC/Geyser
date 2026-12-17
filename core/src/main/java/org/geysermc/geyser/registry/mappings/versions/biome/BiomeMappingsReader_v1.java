@@ -66,7 +66,7 @@ public class BiomeMappingsReader_v1 implements MappingsReader<Identifier, Custom
      * keys a Java biome uses, so the plain values of a Java biome definition can be copied
      * in as-is; the optional {@code geyser} object holds what Bedrock needs on top of that.
      * When no Bedrock identifier is named, one is derived from the Java identifier. In a
-     * file whose {@code mappings_options} name a {@code pack_uuid}, that pack provides the
+     * file whose {@code options} name a {@code pack_uuid}, that pack provides the
      * visuals in place of the generated one, so appearance values are rejected.
      */
     private CustomBiomeDefinition readDefinition(Identifier javaIdentifier, JsonObject object, @Nullable UUID packUuid, String... context) throws InvalidCustomMappingsFileException {

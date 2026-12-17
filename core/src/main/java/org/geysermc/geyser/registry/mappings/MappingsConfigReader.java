@@ -46,7 +46,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 public final class MappingsConfigReader {
-    public static final String OPTIONS_KEY = "mappings_options";
+    public static final String OPTIONS_KEY = "options";
 
     private MappingsConfigReader() {}
 
