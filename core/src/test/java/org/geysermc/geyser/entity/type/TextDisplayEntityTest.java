@@ -50,6 +50,7 @@ import java.util.function.Consumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 public class TextDisplayEntityTest {
@@ -112,6 +113,32 @@ public class TextDisplayEntityTest {
             entity.updatePrimitiveText();
             assertEquals(new Color(255, 255, 255, 255), sentText(context).getColor());
         });
+    }
+
+    /**
+     * Java keeps HORIZONTAL text turned by the entity's yaw, so Bedrock gets it as upright text with that yaw.
+     */
+    @Test
+    void horizontalTextKeepsTheEntityYaw() {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            spawn(context, 90, 45, entity -> {
+                entity.setTextMetadata(text(Component.text("Shop")));
+                entity.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) Billboard.HORIZONTAL.ordinal()));
+            });
+            DebugText text = sentText(context);
+            assertTrue(text.isUseRotation());
+            assertEquals(spawnRotation(context, 90, 0, Billboard.FIXED), text.getRotation());
+        });
+    }
+
+    private static Vector3f spawnRotation(GeyserMockContext context, float yaw, float pitch, Billboard billboard) {
+        spawn(context, yaw, pitch, entity -> {
+            entity.setTextMetadata(text(Component.text("Shop")));
+            entity.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) billboard.ordinal()));
+        });
+        return sentText(context).getRotation();
     }
 
     private static DebugText spawnText(GeyserMockContext context, float pitch, float scale, Billboard billboard) {
