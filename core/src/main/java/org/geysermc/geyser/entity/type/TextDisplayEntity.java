@@ -280,7 +280,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
         }
 
-        if (getBillboard() == Billboard.FIXED && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (followsEntityRotation() && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -293,7 +293,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveAbsoluteRaw(position.down(LINE_HEIGHT_OFFSET), yaw, pitch, headYaw, isOnGround, teleported);
         }
 
-        if (getBillboard() == Billboard.FIXED && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (followsEntityRotation() && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -350,8 +350,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         } else {
             text.setAttachedToEntityId(geyserId);
         }
-        // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL and HORIZONTAL than a fixed rotation
-        text.setUseRotation(getBillboard() == Billboard.FIXED);
+        // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL than a fixed rotation
+        text.setUseRotation(followsEntityRotation());
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
         text.setBackgroundColor(defaultBackground ? DEFAULT_BACKGROUND : backgroundColor);
@@ -369,6 +369,14 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         DebugDrawerPacket packet = new DebugDrawerPacket();
         packet.getShapes().add(text);
         session.sendUpstreamPacket(packet);
+    }
+
+    /**
+     * Java turns FIXED text by the entity's yaw and pitch, and HORIZONTAL text by its yaw and the camera's pitch.
+     * Bedrock can't follow the camera on one axis only, so HORIZONTAL is sent as upright text turned by the yaw.
+     */
+    private boolean followsEntityRotation() {
+        return getBillboard() == Billboard.FIXED || getBillboard() == Billboard.HORIZONTAL;
     }
 
     private void applyTransformation(DebugText text) {
