@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -180,11 +180,11 @@ public class MessageTranslatorTest {
             // A color code resets bold
             Arguments.of("§l§caaa", 20, "§l§caaa"),
             // Existing newlines are kept and formatting is carried across them
-            Arguments.of("a\n\nb", 100, "a\n\nb"),
             Arguments.of("§ca\nb", 100, "§ca\n§cb"),
             // §r clears carried formatting
             Arguments.of("§ca§rb\nc", 100, "§ca§rb\nc"),
-            // Lines containing only formatting codes get a trailing non-breaking space so they still render
+            // Empty lines and lines containing only formatting codes get a trailing non-breaking space so they still render
+            Arguments.of("a\n\nb\n", 100, "a\n \nb\n "),
             Arguments.of("§c\nb", 100, "§c \n§cb"),
             Arguments.of("§ca\n\nb", 100, "§ca\n§c \n§cb")
         );
