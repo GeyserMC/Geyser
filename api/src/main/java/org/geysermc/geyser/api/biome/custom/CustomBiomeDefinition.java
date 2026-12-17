@@ -76,7 +76,7 @@ public interface CustomBiomeDefinition {
 
     /**
      * The visual appearance of this biome, or null when Geyser should not generate
-     * appearance assets for it. A resource pack supplied by the server owner can still
+     * appearance assets for it. A manually supplied resource pack can still
      * style the biome.
      *
      * @return the biome's appearance
