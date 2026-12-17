@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -258,7 +258,6 @@ public final class Registries {
         PacketRegistryPopulator.populate();
         ItemRegistryPopulator.populate();
         TagRegistryPopulator.populate();
-        CustomBiomeRegistryPopulator.populate();
 
         // Remove unneeded client generation data from NbtMapBuilder
         NbtMapBuilder biomesNbt = NbtMap.builder();
@@ -279,5 +278,8 @@ public final class Registries {
 
         // Freeze registries holding built-in Java Edition content (populators may have registered custom content)
         BuiltInJavaRegistries.freeze();
+
+        // Reads the server's registries, which build on the frozen built-in ones
+        CustomBiomeRegistryPopulator.populate();
     }
 }

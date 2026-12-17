@@ -52,7 +52,9 @@ public interface GeyserDefineCustomBiomesEvent extends Event {
 
     /**
      * A map of all the already registered custom biome definitions, indexed by the
-     * identifier of the Java biome they were registered for.
+     * identifier of the Java biome they were registered for. This includes the definitions
+     * Geyser creates for the server's biomes that have no vanilla Bedrock equivalent, and
+     * those from custom mappings files.
      *
      * @return an unmodifiable map of the registered definitions
      * @since 2.13.0
@@ -64,7 +66,9 @@ public interface GeyserDefineCustomBiomesEvent extends Event {
      * {@link CustomBiomeDefinition#builder(Identifier)} or
      * {@link CustomBiomeDefinition#derivedBuilder(Identifier)}. Registering is only possible
      * while this event is being fired. Every registration needs its own Java biome and
-     * its own Bedrock identifier; reusing either will throw an exception.
+     * its own Bedrock identifier; reusing either will throw an exception. The exception
+     * are definitions Geyser created from the server's registries: registering for such a
+     * Java biome replaces its definition.
      *
      * @param javaIdentifier the identifier of the Java biome to register the definition for
      * @param definition the custom biome definition to register

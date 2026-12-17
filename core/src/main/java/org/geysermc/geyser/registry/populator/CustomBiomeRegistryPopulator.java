@@ -55,6 +55,7 @@ public class CustomBiomeRegistryPopulator {
 
         DefineCustomBiomesEvent event = new DefineCustomBiomesEvent();
         try {
+            registerServerBiomes(event);
             MappingsConfigReader.loadCustomMappingsFromJson(MappingsType.BIOMES, event::register);
             GeyserImpl.getInstance().getEventBus().fire(event);
         } finally {
@@ -64,52 +65,38 @@ public class CustomBiomeRegistryPopulator {
         Registries.CUSTOM_BIOMES.set(Map.copyOf(event.definitions));
 
         if (!event.definitions.isEmpty()) {
-            GeyserImpl.getInstance().getLogger().info("Registered " + event.definitions.size() + " custom biome mappings");
+            GeyserImpl.getInstance().getLogger().info("Registered " + event.definitions.size() + " custom biomes, "
+                + event.serverDefaults.size() + " of them from the server's registries");
         }
     }
 
     /**
-     * Registers the server's biomes that have no vanilla Bedrock biome and no definition
-     * yet, with the appearance read from their registry data. Runs when Geyser starts,
-     * before the resource pack is generated. Platforms that can't read the server's
-     * registries, such as proxies, have none to register.
+     * Defines every server biome without a vanilla Bedrock equivalent, styled from its registry
+     * data. Mappings files and extensions can replace these definitions. Proxies and standalone
+     * have no server registries.
      */
-    public static void populateFromServer() {
-        if (!GeyserImpl.getInstance().config().gameplay().enableCustomContent()) {
-            return;
-        }
-
-        Map<Identifier, CustomBiomeDefinition> definitions = new Object2ObjectOpenHashMap<>(Registries.CUSTOM_BIOMES.get());
-        Set<Identifier> bedrockIdentifiers = new ObjectOpenHashSet<>();
-        definitions.values().forEach(definition -> bedrockIdentifiers.add(definition.bedrockIdentifier()));
-        int registered = definitions.size();
-
+    private static void registerServerBiomes(DefineCustomBiomesEvent event) {
         GeyserImpl.getInstance().getWorldManager().getGlobalJavaRegistries().registry(JavaRegistries.BIOME).forEachEntry(entry -> {
-            Identifier javaIdentifier = Identifier.of(entry.key().asString());
             JavaBiome biome = entry.data();
-            if (biome.bedrockId() != BiomeTranslator.UNKNOWN_BIOME || definitions.containsKey(javaIdentifier)) {
+            if (biome.bedrockId() != BiomeTranslator.UNKNOWN_BIOME) {
                 return;
             }
-
+            Identifier javaIdentifier = Identifier.of(entry.key().asString());
             GeyserCustomBiomeDefinition.Builder builder = GeyserCustomBiomeDefinition.derivedBuilder(javaIdentifier);
             if (biome.appearance() != null) {
                 builder.appearance(biome.appearance());
             }
-            CustomBiomeDefinition definition = builder.build();
-            if (bedrockIdentifiers.add(definition.bedrockIdentifier())) {
-                definitions.put(javaIdentifier, definition);
-            }
+            // Derived identifiers are unique per Java identifier, so these never conflict
+            event.register(javaIdentifier, builder.build());
+            event.serverDefaults.add(javaIdentifier);
         });
-
-        if (definitions.size() > registered) {
-            Registries.CUSTOM_BIOMES.set(Map.copyOf(definitions));
-            GeyserImpl.getInstance().getLogger().info("Registered " + (definitions.size() - registered) + " custom biomes from the server's registries");
-        }
     }
 
     private static class DefineCustomBiomesEvent implements GeyserDefineCustomBiomesEvent {
         private final Map<Identifier, CustomBiomeDefinition> definitions = new Object2ObjectOpenHashMap<>();
-        private final Set<Identifier> bedrockIdentifiers = new ObjectOpenHashSet<>();
+        private final Map<Identifier, Identifier> javaByBedrock = new Object2ObjectOpenHashMap<>();
+        // Java biomes defined from the server's registries; a registration replaces them
+        private final Set<Identifier> serverDefaults = new ObjectOpenHashSet<>();
         private boolean closed;
 
         @Override
@@ -129,15 +116,29 @@ public class CustomBiomeRegistryPopulator {
                 throw new CustomBiomeDefinitionRegisterException(
                     "The definition for " + javaIdentifier + " was not created with CustomBiomeDefinition.builder()");
             }
-            if (definitions.containsKey(javaIdentifier)) {
+            if (definitions.containsKey(javaIdentifier) && !serverDefaults.contains(javaIdentifier)) {
                 throw new CustomBiomeDefinitionRegisterException(
                     "A custom biome is already registered for " + javaIdentifier);
             }
-            if (!bedrockIdentifiers.add(definition.bedrockIdentifier())) {
+
+            Identifier bedrockIdentifier = definition.bedrockIdentifier();
+            Identifier holder = javaByBedrock.get(bedrockIdentifier);
+            if (holder != null && !holder.equals(javaIdentifier)) {
                 throw new CustomBiomeDefinitionRegisterException(
-                    "A custom biome definition is already registered as " + definition.bedrockIdentifier());
+                    "A custom biome definition is already registered as " + bedrockIdentifier + ", for " + holder);
             }
+
+            remove(javaIdentifier);
             definitions.put(javaIdentifier, definition);
+            javaByBedrock.put(bedrockIdentifier, javaIdentifier);
+        }
+
+        private void remove(Identifier javaIdentifier) {
+            CustomBiomeDefinition removed = definitions.remove(javaIdentifier);
+            if (removed != null) {
+                javaByBedrock.remove(removed.bedrockIdentifier());
+            }
+            serverDefaults.remove(javaIdentifier);
         }
     }
 }

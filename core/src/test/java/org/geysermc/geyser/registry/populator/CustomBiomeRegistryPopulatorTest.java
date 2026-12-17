@@ -51,6 +51,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.awt.Color;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -81,6 +82,7 @@ public class CustomBiomeRegistryPopulatorTest {
             when(gameplay.enableCustomContent()).thenReturn(true);
             GeyserEventBus eventBus = geyser.eventBus();
             when(geyser.getEventBus()).thenReturn(eventBus);
+            serverBiomes(context);
 
             GeyserDefineCustomBiomesEvent[] captured = new GeyserDefineCustomBiomesEvent[1];
 
@@ -118,52 +120,69 @@ public class CustomBiomeRegistryPopulatorTest {
     }
 
     @Test
-    void registersServerBiomes() {
+    void serverBiomesCanBeOverridden() {
         GeyserMockContext.mockContext(context -> {
             GeyserImpl geyser = GeyserImpl.getInstance();
+            GeyserBootstrap bootstrap = context.mock(GeyserBootstrap.class);
+            when(geyser.getBootstrap()).thenReturn(bootstrap);
+            when(bootstrap.getConfigFolder()).thenReturn(configFolder);
             GeyserConfig.GameplayConfig gameplay = context.mock(GeyserConfig.GameplayConfig.class);
             when(context.mockOrSpy(GeyserConfig.class).gameplay()).thenReturn(gameplay);
             when(gameplay.enableCustomContent()).thenReturn(true);
+            GeyserEventBus eventBus = geyser.eventBus();
+            when(geyser.getEventBus()).thenReturn(eventBus);
 
-            CustomBiomeAppearance appearance = CustomBiomeAppearance.builder().skyColor(new Color(0x78a7ff)).build();
-            SimpleJavaRegistry<JavaBiome> registry = new SimpleJavaRegistry<>(JavaRegistries.BIOME);
-            registry.register(0, MinecraftKey.key("minecraft:plains"), new JavaBiome(1, 0.8F, 0.4F, true, null));
-            registry.register(1, MinecraftKey.key("test:mapped"), new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, appearance));
-            registry.register(2, MinecraftKey.key("test:styled"), new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, appearance));
-            registry.register(3, MinecraftKey.key("test:cave/deep"), new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, null));
-            registry.freeze();
-            JavaRegistryProvider registries = context.mock(JavaRegistryProvider.class);
-            when(registries.registry(JavaRegistries.BIOME)).thenAnswer(invocation -> registry);
-            WorldManager worldManager = context.mock(WorldManager.class);
-            when(worldManager.getGlobalJavaRegistries()).thenReturn(registries);
-            when(geyser.getWorldManager()).thenReturn(worldManager);
+            CustomBiomeAppearance styled = CustomBiomeAppearance.builder().skyColor(new Color(0x78a7ff)).build();
+            serverBiomes(context,
+                new JavaBiome(1, 0.8F, 0.4F, true, null), "minecraft:plains",
+                new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, styled), "test:styled",
+                new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, null), "test:cave/deep",
+                new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, null), "test:overridden",
+                new JavaBiome(BiomeTranslator.UNKNOWN_BIOME, 0.8F, 0.4F, true, null), "test:taken");
 
-            CustomBiomeDefinition mapped = CustomBiomeDefinition.builder(Identifier.of("test:mapped_bedrock")).build();
-            Registries.CUSTOM_BIOMES.set(Map.of(Identifier.of("test:mapped"), mapped));
+            CustomBiomeDefinition override = CustomBiomeDefinition.builder(Identifier.of("test:override")).build();
+            CustomBiomeDefinition taker = CustomBiomeDefinition.builder(Identifier.of("test:taken")).build();
+            geyser.eventBus().subscribe(geyser, GeyserDefineCustomBiomesEvent.class, event -> {
+                // Server biomes are visible to extensions
+                assertEquals(4, event.customBiomeDefinitions().size());
+                event.register(Identifier.of("test:overridden"), override);
+                // A server biome's Bedrock identifier can't be reused for another Java biome
+                assertThrows(CustomBiomeDefinitionRegisterException.class, () -> event.register(Identifier.of("test:other"), taker));
+                // An extension's own registrations still can't be replaced
+                assertThrows(CustomBiomeDefinitionRegisterException.class, () -> event.register(
+                    Identifier.of("test:overridden"), CustomBiomeDefinition.builder(Identifier.of("test:again")).build()));
+            });
 
-            when(gameplay.enableCustomContent()).thenReturn(false);
-            CustomBiomeRegistryPopulator.populateFromServer();
-            assertEquals(1, Registries.CUSTOM_BIOMES.get().size());
-            when(gameplay.enableCustomContent()).thenReturn(true);
+            CustomBiomeRegistryPopulator.populate();
 
-            // Running it again, as a reload does, must not change the result
-            for (int i = 0; i < 2; i++) {
-                CustomBiomeRegistryPopulator.populateFromServer();
+            Map<Identifier, CustomBiomeDefinition> catalogue = Registries.CUSTOM_BIOMES.get();
+            assertEquals(Set.of(Identifier.of("test:styled"), Identifier.of("test:cave/deep"),
+                Identifier.of("test:overridden"), Identifier.of("test:taken")), catalogue.keySet());
 
-                Map<Identifier, CustomBiomeDefinition> catalogue = Registries.CUSTOM_BIOMES.get();
-                assertEquals(3, catalogue.size());
-                // Vanilla biomes are left alone, and existing definitions win
-                assertNull(catalogue.get(Identifier.of("minecraft:plains")));
-                assertSame(mapped, catalogue.get(Identifier.of("test:mapped")));
+            CustomBiomeDefinition styledDefinition = catalogue.get(Identifier.of("test:styled"));
+            assertEquals(Identifier.of("test:styled"), styledDefinition.bedrockIdentifier());
+            assertSame(styled, styledDefinition.appearance());
 
-                CustomBiomeDefinition styled = catalogue.get(Identifier.of("test:styled"));
-                assertEquals(Identifier.of("test:styled"), styled.bedrockIdentifier());
-                assertEquals(appearance, styled.appearance());
+            CustomBiomeDefinition cave = catalogue.get(Identifier.of("test:cave/deep"));
+            assertEquals("geyser", cave.bedrockIdentifier().namespace());
+            assertNull(cave.appearance());
 
-                CustomBiomeDefinition cave = catalogue.get(Identifier.of("test:cave/deep"));
-                assertEquals("geyser", cave.bedrockIdentifier().namespace());
-                assertNull(cave.appearance());
-            }
+            assertSame(override, catalogue.get(Identifier.of("test:overridden")));
+            assertEquals(Identifier.of("test:taken"), catalogue.get(Identifier.of("test:taken")).bedrockIdentifier());
         });
+    }
+
+    // Alternating JavaBiome and identifier, registered with consecutive network ids
+    private static void serverBiomes(GeyserMockContext context, Object... biomes) {
+        SimpleJavaRegistry<JavaBiome> registry = new SimpleJavaRegistry<>(JavaRegistries.BIOME);
+        for (int i = 0; i < biomes.length; i += 2) {
+            registry.register(i / 2, MinecraftKey.key((String) biomes[i + 1]), (JavaBiome) biomes[i]);
+        }
+        registry.freeze();
+        JavaRegistryProvider registries = context.mock(JavaRegistryProvider.class);
+        when(registries.registry(JavaRegistries.BIOME)).thenAnswer(invocation -> registry);
+        WorldManager worldManager = context.mock(WorldManager.class);
+        when(worldManager.getGlobalJavaRegistries()).thenReturn(registries);
+        when(GeyserImpl.getInstance().getWorldManager()).thenReturn(worldManager);
     }
 }
