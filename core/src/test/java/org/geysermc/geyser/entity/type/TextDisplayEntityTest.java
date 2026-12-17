@@ -133,6 +133,40 @@ public class TextDisplayEntityTest {
         });
     }
 
+    /**
+     * Java turns the translation with the entity's yaw and pitch. Bedrock can only follow that for text that follows the entity.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "FIXED, 90, 0, 1, 0, 0, 0, 0, 1",
+        "FIXED, 0, -90, 0, 1, 0, 0, 0, -1",
+        "FIXED, 0, 90, 0, 1, 0, 0, 0, 1",
+        "HORIZONTAL, 90, 45, 1, 0, 0, 0, 0, 1",
+        "HORIZONTAL, 0, 45, 0, 1, 0, 0, 1, 0",
+        "CENTER, 90, 0, 1, 0, 0, 1, 0, 0"
+    })
+    void translationTurnsWithTheEntity(Billboard billboard, float yaw, float pitch, float tx, float ty, float tz, float x, float y, float z) {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            Vector3f without = spawnTranslated(context, billboard, yaw, pitch, Vector3f.ZERO);
+            Vector3f with = spawnTranslated(context, billboard, yaw, pitch, Vector3f.from(tx, ty, tz));
+            Vector3f moved = with.sub(without);
+            assertEquals(x, moved.getX(), 1e-4);
+            assertEquals(y, moved.getY(), 1e-4);
+            assertEquals(z, moved.getZ(), 1e-4);
+        });
+    }
+
+    private static Vector3f spawnTranslated(GeyserMockContext context, Billboard billboard, float yaw, float pitch, Vector3f translation) {
+        spawn(context, yaw, pitch, entity -> {
+            entity.setTextMetadata(text(Component.text("Shop")));
+            entity.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) billboard.ordinal()));
+            entity.setTranslation(new ObjectEntityMetadata<>(11, MetadataTypes.VECTOR3, translation));
+        });
+        return sentText(context).getPosition();
+    }
+
     private static Vector3f spawnRotation(GeyserMockContext context, float yaw, float pitch, Billboard billboard) {
         spawn(context, yaw, pitch, entity -> {
             entity.setTextMetadata(text(Component.text("Shop")));
