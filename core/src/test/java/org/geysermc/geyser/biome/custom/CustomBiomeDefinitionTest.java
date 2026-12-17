@@ -26,6 +26,9 @@
 package org.geysermc.geyser.biome.custom;
 
 import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.nbt.NbtMapBuilder;
+import org.cloudburstmc.nbt.NbtType;
+import org.cloudburstmc.nbt.NbtList;
 import org.geysermc.geyser.api.biome.custom.CustomBiomeAppearance;
 import org.geysermc.geyser.api.biome.custom.CustomBiomeDefinition;
 import org.geysermc.geyser.api.biome.custom.CustomBiomePrecipitation;
@@ -137,5 +140,42 @@ public class CustomBiomeDefinitionTest {
         assertEquals(new Color(0x050533), appearance.waterFogColor());
 
         assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(NbtMap.EMPTY));
+    }
+
+    @Test
+    void translatesAmbientParticles() {
+        // Vanilla Java biomes give vanilla Bedrock densities
+        assertPrecipitation(CustomBiomePrecipitation.Type.RED_SPORES, 0.25F, particles("minecraft:crimson_spore", 0.025F, "append"));
+        assertPrecipitation(CustomBiomePrecipitation.Type.BLUE_SPORES, 0.25F, particles("minecraft:warped_spore", 0.01428F, "append"));
+        assertPrecipitation(CustomBiomePrecipitation.Type.WHITE_ASH, 2.0F, particles("minecraft:white_ash", 0.118093334F, "append"));
+        assertPrecipitation(CustomBiomePrecipitation.Type.ASH, 0.05F, particles("minecraft:ash", 0.00625F, null));
+
+        // Particles Bedrock can't show, and modifiers without a fixed list, are left out
+        assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(particles("minecraft:dust", 0.1F, "append")));
+        assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(particles("minecraft:ash", 0.1F, "multiply")));
+    }
+
+    private static void assertPrecipitation(CustomBiomePrecipitation.Type type, float density, NbtMap data) {
+        CustomBiomePrecipitation precipitation = GeyserCustomBiomeAppearance.fromJavaBiome(data).precipitation();
+        assertEquals(type, precipitation.type());
+        assertEquals(density, precipitation.density(), 1.0E-5F);
+    }
+
+    // Plain list when modifier is null, else {argument, modifier} like vanilla
+    private static NbtMap particles(String type, float probability, String modifier) {
+        NbtList<NbtMap> list = new NbtList<>(NbtType.COMPOUND, NbtMap.builder()
+            .putCompound("particle", NbtMap.builder().putString("type", type).build())
+            .putFloat("probability", probability)
+            .build());
+        NbtMapBuilder attributes = NbtMap.builder();
+        if (modifier == null) {
+            attributes.putList("minecraft:visual/ambient_particles", NbtType.COMPOUND, list);
+        } else {
+            attributes.putCompound("minecraft:visual/ambient_particles", NbtMap.builder()
+                .putList("argument", NbtType.COMPOUND, list)
+                .putString("modifier", modifier)
+                .build());
+        }
+        return NbtMap.builder().putCompound("attributes", attributes.build()).build();
     }
 }

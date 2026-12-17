@@ -34,12 +34,21 @@ import org.geysermc.geyser.api.biome.custom.CustomBiomePrecipitation;
 import org.geysermc.geyser.api.util.Identifier;
 
 import java.awt.Color;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 
 @EqualsAndHashCode
 @ToString
 public final class GeyserCustomBiomeAppearance implements CustomBiomeAppearance {
+    // Java particle probability to Bedrock density, taken from the vanilla Nether biomes on both editions
+    private static final Map<String, ParticleMapping> AMBIENT_PARTICLES = Map.of(
+        "minecraft:ash", new ParticleMapping(CustomBiomePrecipitation.Type.ASH, 0.05F / 0.00625F),
+        "minecraft:white_ash", new ParticleMapping(CustomBiomePrecipitation.Type.WHITE_ASH, 2.0F / 0.118093334F),
+        "minecraft:crimson_spore", new ParticleMapping(CustomBiomePrecipitation.Type.RED_SPORES, 0.25F / 0.025F),
+        "minecraft:warped_spore", new ParticleMapping(CustomBiomePrecipitation.Type.BLUE_SPORES, 0.25F / 0.01428F));
+
     private final @Nullable Color skyColor;
     private final @Nullable Color fogColor;
     private final @Nullable Color waterSurfaceColor;
@@ -72,7 +81,7 @@ public final class GeyserCustomBiomeAppearance implements CustomBiomeAppearance 
     /**
      * Reads the appearance of a Java biome from its registry data, using the same
      * {@code effects} and {@code attributes} keys a biome mappings file does. Values that
-     * aren't plain, such as attribute modifiers, are skipped.
+     * aren't plain, such as attribute modifiers, are skipped, except for ambient particles.
      *
      * @return the appearance, or null when the biome sets none of the values
      */
@@ -92,8 +101,32 @@ public final class GeyserCustomBiomeAppearance implements CustomBiomeAppearance 
                 && Float.isFinite(distance.floatValue()) && distance.floatValue() >= 0.0F) {
             builder.waterFogEndDistance = distance.floatValue();
         }
+        builder.precipitation = precipitation(attribute(attributes, "visual/ambient_particles"));
 
         return builder.isEmpty() ? null : builder.build();
+    }
+
+    /**
+     * Bedrock shows at most one precipitation type, so the first Java particle it has is used.
+     * Vanilla biomes append their particles to the dimension's empty list.
+     */
+    private static @Nullable CustomBiomePrecipitation precipitation(@Nullable Object value) {
+        if (value instanceof NbtMap modifier) {
+            String type = modifier.getString("modifier");
+            value = "append".equals(type) || "override".equals(type) ? modifier.get("argument") : null;
+        }
+        if (!(value instanceof List<?> particles)) {
+            return null;
+        }
+        for (Object element : particles) {
+            if (element instanceof NbtMap particle
+                    && AMBIENT_PARTICLES.get(particle.getCompound("particle").getString("type")) instanceof ParticleMapping mapping
+                    && particle.get("probability") instanceof Number probability
+                    && Float.isFinite(probability.floatValue()) && probability.floatValue() >= 0.0F) {
+                return new GeyserCustomBiomePrecipitation(mapping.type(), probability.floatValue() * mapping.scale());
+            }
+        }
+        return null;
     }
 
     /**
@@ -173,6 +206,9 @@ public final class GeyserCustomBiomeAppearance implements CustomBiomeAppearance 
     @Override
     public @Nullable CustomBiomePrecipitation precipitation() {
         return precipitation;
+    }
+
+    private record ParticleMapping(CustomBiomePrecipitation.Type type, float scale) {
     }
 
     public static class Builder implements CustomBiomeAppearance.Builder {
