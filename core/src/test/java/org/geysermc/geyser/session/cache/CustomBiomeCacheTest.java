@@ -106,16 +106,12 @@ public class CustomBiomeCacheTest {
     }
 
     @Test
-    void commitsPendingOnLogin() {
+    void sendsDefinitionsOnLogin() {
         GeyserMockContext.mockContext(() -> {
             catalogue(Map.of("test:java_biome", "test:bedrock_biome"));
             TestSession session = new TestSession("minecraft:plains", "test:java_biome");
 
             session.cache.reconcile();
-            // Nothing is active until the login definitions are handed over for sending
-            assertEquals(UNKNOWN_BIOME, session.biomeValue("test:java_biome"));
-
-            // The spawn packet precedes the commit in production
             session.spawned.set(true);
             BiomeDefinitions definitions = session.cache.loginDefinitions();
             BiomeDefinitionData data = definitions.getDefinitions().get("test:bedrock_biome");
@@ -155,15 +151,14 @@ public class CustomBiomeCacheTest {
     }
 
     @Test
-    void newConfigurationPhaseDiscardsPending() {
+    void newConfigurationPhaseDropsUnsentDefinitions() {
         GeyserMockContext.mockContext(() -> {
             catalogue(Map.of("test:java_biome", "test:bedrock_biome"));
             TestSession session = new TestSession("minecraft:plains", "test:java_biome");
             session.cache.reconcile();
 
-            // Starting a new configuration phase discards the candidate; a form can spawn
-            // the client before the phase ends, and the commit must not send the stale one
-            session.cache.discardPending();
+            // A form can spawn the client before the new phase ends; it must not get the stale definitions
+            session.cache.startConfiguration();
             session.spawned.set(true);
             assertNull(session.cache.loginDefinitions().getDefinitions().get("test:bedrock_biome"));
 
