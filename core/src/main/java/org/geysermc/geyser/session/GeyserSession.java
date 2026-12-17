@@ -145,8 +145,10 @@ import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.erosion.AbstractGeyserboundPacketHandler;
 import org.geysermc.geyser.erosion.ErosionCancellationException;
 import org.geysermc.geyser.erosion.GeyserboundHandshakePacketHandler;
+import org.geysermc.geyser.event.type.SessionDefineCameraPresetsEventImpl;
 import org.geysermc.geyser.event.type.SessionDisconnectEventImpl;
 import org.geysermc.geyser.impl.camera.CameraDefinitions;
+import org.geysermc.geyser.impl.camera.CameraPresetRegistry;
 import org.geysermc.geyser.impl.camera.GeyserCameraData;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -988,9 +990,17 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         entityPacket.setIdentifiers(Registries.BEDROCK_ENTITY_IDENTIFIERS.get());
         upstream.sendPacket(entityPacket);
 
+        SessionDefineCameraPresetsEventImpl cameraPresetsEvent = new SessionDefineCameraPresetsEventImpl(this);
+        geyser.eventBus().fire(cameraPresetsEvent);
+        cameraPresetsEvent.close();
+        CameraPresetRegistry cameraPresets = CameraPresetRegistry.create(cameraPresetsEvent.registeredPresets());
+        this.upstream.getCodecHelper().setCameraPresetDefinitions(cameraPresets.definitions());
+
         CameraPresetsPacket cameraPresetsPacket = new CameraPresetsPacket();
-        cameraPresetsPacket.getPresets().addAll(CameraDefinitions.CAMERA_PRESETS);
+        cameraPresetsPacket.getPresets().addAll(cameraPresets.bedrockPresets());
         upstream.sendPacket(cameraPresetsPacket);
+        // Only now, so a camera call from another thread cannot use a preset the client does not have yet
+        this.cameraData.setPresets(cameraPresets, cameraPresetsEvent.registeredAnimations());
 
         CreativeContentPacket creativePacket = new CreativeContentPacket();
         creativePacket.getContents().addAll(this.itemMappings.getCreativeItems());

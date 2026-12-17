@@ -38,7 +38,11 @@ import org.jspecify.annotations.Nullable;
  * A {@link CameraFade} can also be sent, which will transition the player to a coloured transition during the transition.
  * <p>
  * Use {@link CameraData#sendCameraPosition(CameraPosition)} to send such an instruction to any connection.
+ *
+ * @deprecated since 2.13.0: use a {@link CameraSet} with {@link CameraPresets#FREE} instead. Whether player effects are
+ *     rendered and where audio is heard from are set on a {@link CameraPreset}.
  */
+@Deprecated(since = "2.13.0", forRemoval = true)
 public interface CameraPosition {
 
     /**
