@@ -389,12 +389,13 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             .mul(Matrix4f.createScaling(Vector4f.from(getBaseScale(), 1)))
             .mul(Matrix4f.createRotation(getRightRotation()));
 
-        // Bedrock keeps billboarded text upright, so the entity's pitch must not tilt its offset. Java takes the pitch of
-        // billboarded text from the camera, except VERTICAL: https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#calculateOrientation(net.minecraft.world.entity.Display$RenderState,net.minecraft.client.renderer.entity.state.DisplayEntityRenderState,org.joml.Quaternionf)
+        // Only FIXED text follows the entity's pitch on Java, and Bedrock keeps billboarded text upright
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#calculateOrientation(net.minecraft.world.entity.Display$RenderState,net.minecraft.client.renderer.entity.state.DisplayEntityRenderState,org.joml.Quaternionf)
         float pitch = getBillboard() == Billboard.FIXED ? getPitch() : 0;
+        Matrix4f orientation = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
+            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)));
         // Apply yaw, pitch, the LSR matrix then finally 180 on the Y axis, this is how java handles this
-        Matrix4f matrix = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
-            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)))
+        Matrix4f matrix = orientation
             .mul(LSR)
             .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(180, Vector3f.UNIT_Y)));
 
@@ -449,7 +450,15 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Bedrock moves the text straight up for every extra line, ignoring scale and rotation
         translation = translation.down(BEDROCK_EXTRA_LINE_OFFSET * (lines - 1));
 
-        text.setPosition(translation.add(getBaseTranslation()));
+        // Java turns the translation with the text, which Bedrock can only follow when the text follows the entity's rotation
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#submit(net.minecraft.client.renderer.entity.state.DisplayEntityRenderState,com.mojang.blaze3d.vertex.PoseStack,net.minecraft.client.renderer.SubmitNodeCollector,net.minecraft.client.renderer.state.level.CameraRenderState)
+        Vector3f baseTranslation = getBaseTranslation();
+        if (followsEntityRotation()) {
+            Vector4f turned = orientation.transform(baseTranslation.getX(), baseTranslation.getY(), baseTranslation.getZ(), 0);
+            baseTranslation = Vector3f.from(turned.getX(), turned.getY(), turned.getZ());
+        }
+
+        text.setPosition(translation.add(baseTranslation));
     }
 
     public void updateNameTag() {
