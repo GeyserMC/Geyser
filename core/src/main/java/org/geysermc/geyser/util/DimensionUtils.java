@@ -77,7 +77,7 @@ public class DimensionUtils {
             session.sendUpstreamPacket(mobEffectPacket);
         }
         // Effects are re-sent from server
-        entityEffects.clear();
+        session.getEffectCache().resetEffects();
 
         // Always reset weather, as it sometimes suddenly starts raining. See https://github.com/GeyserMC/Geyser/issues/3679
         session.updateRain(0);
@@ -167,6 +167,7 @@ public class DimensionUtils {
             case BedrockDimension.DEFAULT_NETHER_ID -> BedrockDimension.THE_NETHER; // JavaDimension *should* be set to BEDROCK_END_ID if the Nether workaround is enabled.
             default -> session.getBedrockOverworldDimension();
         });
+        session.getPlayerEntity().syncDeathWorld();
     }
 
     /**

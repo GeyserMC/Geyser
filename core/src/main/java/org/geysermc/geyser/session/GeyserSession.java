@@ -57,8 +57,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtList;
 import org.cloudburstmc.nbt.NbtMap;
-import org.cloudburstmc.netty.channel.raknet.RakChildChannel;
-import org.cloudburstmc.netty.handler.codec.raknet.common.RakSessionCodec;
+import org.cloudburstmc.netty.channel.TransportChannel;
 import org.cloudburstmc.protocol.bedrock.BedrockDisconnectReasons;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.data.Ability;
@@ -638,12 +637,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Getter
     @Setter
     private boolean inClientPredictedVehicle;
-
-    /**
-     * Store the last time the player charged a projectile (crossbow). Used to fix crossbow discharge instantly.
-     */
-    @Setter
-    private long lastChargedProjectilesTime;
 
     /**
      * Store the last time the player interacted. Used to fix a right-click spam bug.
@@ -1603,6 +1596,17 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Send book update before switching hotbar slot
         bookEditCache.checkForSend();
 
+        // MCJE: `ServerGamePacketListenerImpl#handleSetCarriedItem` stops main hand item use when the selected slot changes.
+        // `LivingEntity#stopUsingItem` calls `LivingEntity#setLivingEntityFlag` to clear `LivingEntity.LIVING_ENTITY_FLAG_IS_USING`.
+        // -> It sends the updated `LivingEntity.DATA_LIVING_ENTITY_FLAGS` to Geyser in a `ClientboundSetEntityDataPacket`.
+
+        // MCBE: the client can report the new main hand slot via `InventoryTransactionPacket` before it sends a `MobEquipmentPacket`.
+        // The first use of the new item can reach Geyser before the MCJE server's `ClientboundSetEntityDataPacket` reports that the player stopped using the previous item.
+        // -> Clear Geyser's cached `EntityFlag.USING_ITEM` here so `GeyserSession#useItem` forwards that first use.
+        if (playerEntity.getUsedItemHand() == Hand.MAIN_HAND && playerEntity.getFlag(EntityFlag.USING_ITEM)) {
+            playerEntity.setFlag(EntityFlag.USING_ITEM, false);
+        }
+
         GeyserItemStack oldItem = playerInventoryHolder.inventory().getItemInHand();
         playerInventoryHolder.inventory().setHeldItemSlot(slot);
 
@@ -1647,17 +1651,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // When the player is using something else, they stop using the shield.
         if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
             disableBlocking();
-        }
-
-        // We don't want the crossbow to discharge instantly since the player is still holding down right click,
-        // so let's add a little bit of grace period before they can actually use the crossbow. This should be a short enough time
-        // so that they can actually discharge quickly but won't discharge if they don't want to.
-        if (hand == Hand.MAIN_HAND && System.currentTimeMillis() - lastChargedProjectilesTime < 450L) {
-            lastChargedProjectilesTime = 0;
-
-            // The client likes to cycle the crossbow here, so we need to update the crossbow item again.
-            playerInventoryHolder.updateSlot(playerInventoryHolder.inventory().getOffsetForHotbar(playerInventoryHolder.inventory().getHeldItemSlot()));
-            return;
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
@@ -2650,7 +2643,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Override
     public @NonNull InputMode inputMode() {
-        return InputMode.values()[inputCache.getInputMode().ordinal()]; //todo
+        return switch (inputCache.getInputMode()) {
+            case MOUSE -> InputMode.KEYBOARD_MOUSE;
+            case TOUCH -> InputMode.TOUCH;
+            case GAMEPAD, GAME_PAD_AND_MOUSE -> InputMode.CONTROLLER;
+            default -> InputMode.UNKNOWN;
+        };
     }
 
     @Override
@@ -2747,14 +2745,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             return 0;
         }
 
-        // TODO fixme
-        // TODO NetherNet: expose the WebRTC round trip time
-        if (!(getUpstream().getSession().getPeer().getChannel() instanceof RakChildChannel rakChannel)) {
+        if (!(getUpstream().getSession().getPeer().getChannel() instanceof TransportChannel channel)) {
             return 0;
         }
-
-        RakSessionCodec rakSessionCodec = rakChannel.rakPipeline().get(RakSessionCodec.class);
-        return (int) Math.floor(rakSessionCodec.getPing());
+        return (int) channel.getPing();
     }
 
     @Override
