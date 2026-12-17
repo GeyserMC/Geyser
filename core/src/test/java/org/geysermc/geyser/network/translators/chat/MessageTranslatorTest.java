@@ -145,6 +145,20 @@ public class MessageTranslatorTest {
     }
 
     @Test
+    public void convertNoColorMessageEndsStyles() {
+        Component boldTitle = Component.text("Title", NamedTextColor.RED, TextDecoration.BOLD);
+        Assertions.assertEquals("§lTitle§r\nbody", MessageTranslator.convertNoColorMessage(
+            Component.text().append(boldTitle, Component.text("\nbody", NamedTextColor.RED)).build(), "en_US"));
+        Assertions.assertEquals("§lTitle§r\nbody", MessageTranslator.convertNoColorMessage(
+            Component.text().append(boldTitle.color(TextColor.color(0x123456)), Component.text("\nbody", TextColor.color(0x123456))).build(), "en_US"));
+        Assertions.assertEquals("§r§aGreen §r§fWhite", MessageTranslator.convertNoColorMessage(Component.text("§aGreen §fWhite"), "en_US"));
+        Assertions.assertEquals("plain", MessageTranslator.convertNoColorMessage(Component.text("plain"), "en_US"));
+        Assertions.assertEquals("§lTitle §r§cRed", MessageTranslator.convertNoColorMessage(Component.text("§lTitle §cRed"), "en_US"));
+        TextColor hex = TextColor.color(0x123456);
+        Assertions.assertEquals("5", MessageTranslator.convertNoColorMessage(Component.translatable("%s", hex).arguments(Component.text("5", hex)), "en_US"));
+    }
+
+    @Test
     public void convertIncomingToPlainText() {
         Assertions.assertEquals("Many colors here", MessageTranslator.convertToPlainTextLenient("{\"extra\":[{\"color\":\"red\",\"text\":\"M\"},{\"color\":\"gold\",\"text\":\"a\"},{\"color\":\"yellow\",\"text\":\"n\"},{\"color\":\"green\",\"text\":\"y \"},{\"color\":\"aqua\",\"text\":\"c\"},{\"color\":\"dark_purple\",\"text\":\"o\"},{\"color\":\"red\",\"text\":\"l\"},{\"color\":\"gold\",\"text\":\"o\"},{\"color\":\"yellow\",\"text\":\"r\"},{\"color\":\"green\",\"text\":\"s \"},{\"color\":\"aqua\",\"text\":\"h\"},{\"color\":\"dark_purple\",\"text\":\"e\"},{\"color\":\"red\",\"text\":\"r\"},{\"color\":\"gold\",\"text\":\"e\"}],\"text\":\"\"}", "en_US"), "JSON message is not handled properly");
         Assertions.assertEquals("Many colors here", MessageTranslator.convertIncomingToPlainText("§cM§6a§en§ay §bc§5o§cl§6o§er§as §bh§5e§cr§6e"), "Legacy formatted message is not handled properly (Colors)");
