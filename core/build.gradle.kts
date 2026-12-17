@@ -94,7 +94,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.gson.runtime) // Record support
     testImplementation(libs.mockito)
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.junit.platform:junit-platform-launcher")
 
     // Annotation Processors
     compileOnly(projects.ap)

@@ -368,7 +368,7 @@ class ItemNameStyleTest {
     @Test
     void hiddenTooltipHasEmptyName() {
         DataComponents components = components(customName(Component.text("custom")), Rarity.EPIC);
-        components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(true, List.of()));
+        components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(false, true, List.of()));
         assertName("", components);
         // Java's content line doesn't look at the item's own tooltip settings
         assertShulkerLine("§fcustom", components);
@@ -515,7 +515,7 @@ class ItemNameStyleTest {
     @Test
     void hiddenEnchantmentsGetNoLines() {
         DataComponents components = with(DataComponentTypes.ENCHANTMENTS, new ItemEnchantments(Map.of(ENCHANTMENT_ID, 2)));
-        components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(false, List.of(DataComponentTypes.ENCHANTMENTS)));
+        components.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(false, false, List.of(DataComponentTypes.ENCHANTMENTS)));
         assertEquals(List.of(), lore(components, new JavaOnlyEnchantment(Component.text("Breach"), 4, false)::register));
     }
 

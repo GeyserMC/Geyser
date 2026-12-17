@@ -29,6 +29,7 @@ import com.google.gson.JsonObject;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.waypoint.CustomWaypointStyle;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.item.exception.InvalidCustomMappingsFileException;
 import org.geysermc.geyser.registry.mappings.MappingsReader;
 import org.geysermc.geyser.registry.mappings.util.MappingsUtil;
@@ -45,7 +46,7 @@ public class WaypointStyleMappingsReader_v1 implements MappingsReader<Identifier
         mappings.entrySet().forEach(entry -> {
             if (entry.getValue().isJsonObject()) {
                 try {
-                    Identifier identifier = Identifier.of(entry.getKey());
+                    Identifier identifier = IdentifierImpl.parse(entry.getKey());
                     consumer.accept(identifier, readStyle(entry.getValue().getAsJsonObject(), "waypoint style " + identifier));
                 } catch (InvalidCustomMappingsFileException | IllegalArgumentException exception) {
                     GeyserImpl.getInstance().getLogger().error("Error reading waypoint style " + entry.getKey() + " in custom mappings file: " + file.toString(), exception);

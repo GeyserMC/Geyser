@@ -629,7 +629,7 @@ public final class VanillaEntities {
                     .build();
 
             // Bedrock exclusive entity
-            Identifier dangerousSkull = Identifier.of("wither_skull_dangerous");
+            Identifier dangerousSkull = WitherSkullEntity.DANGEROUS_SKULL;
             BedrockEntityDefinition bedrockDefinition = BedrockEntityDefinition.builder()
                 .identifier(dangerousSkull)
                 .build();
