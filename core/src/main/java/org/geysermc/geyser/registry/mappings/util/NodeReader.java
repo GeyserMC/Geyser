@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,7 +27,6 @@ package org.geysermc.geyser.registry.mappings.util;
 
 import com.google.gson.JsonPrimitive;
 import org.geysermc.geyser.Constants;
-import org.geysermc.geyser.api.biome.custom.CustomBiomePrecipitation;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomSkullsEvent;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaConsumable;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaEquippable;
@@ -177,10 +176,6 @@ public interface NodeReader<T> {
     // Skull readers
 
     NodeReader<GeyserDefineCustomSkullsEvent.SkullTextureType> SKULL_TEXTURE_TYPE = ofEnum(GeyserDefineCustomSkullsEvent.SkullTextureType.class);
-
-    // Biome readers
-
-    NodeReader<CustomBiomePrecipitation.Type> PRECIPITATION_TYPE = ofEnum(CustomBiomePrecipitation.Type.class);
 
     static <E extends Enum<E>> NodeReader<E> ofEnum(Class<E> clazz) {
         return NON_EMPTY_STRING.andThen(s -> s.toUpperCase(Locale.ROOT)).andThen(s -> {

@@ -122,7 +122,7 @@ public class BiomeMappingsReader_v1 implements MappingsReader<Identifier, Custom
             JsonObject precipitation = readObject(geyser, "precipitation", context);
             if (precipitation != null) {
                 builder.precipitation(CustomBiomePrecipitation.of(
-                    MappingsUtil.readOrThrow(precipitation, "type", NodeReader.PRECIPITATION_TYPE, context),
+                    MappingsUtil.readOrThrow(precipitation, "type", NodeReader.IDENTIFIER, context),
                     MappingsUtil.readOrThrow(precipitation, "density", NodeReader.FLOAT, context)));
                 set = true;
             }

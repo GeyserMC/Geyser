@@ -143,7 +143,7 @@ public class CustomBiomesLoaderTest {
 
         CustomBiomePrecipitation precipitation = appearance.precipitation();
         assertNotNull(precipitation);
-        assertEquals(CustomBiomePrecipitation.Type.BLUE_SPORES, precipitation.type());
+        assertEquals(CustomBiomePrecipitation.BLUE_SPORES, precipitation.type());
         assertEquals(2.0F, precipitation.density());
 
         CustomBiomeDefinition minimal = biomes.get(Identifier.of("example:minimal"));

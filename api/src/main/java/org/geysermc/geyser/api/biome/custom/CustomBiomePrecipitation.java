@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.biome.custom;
 
 import org.geysermc.geyser.api.GeyserApi;
+import org.geysermc.geyser.api.util.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
@@ -34,18 +35,49 @@ import org.jetbrains.annotations.ApiStatus;
  * but they are not rain or snow; those follow the Java biome's climate. A biome can have
  * at most one precipitation type.
  *
+ * <p>Types are identifiers so that new ones can be supported without breaking this API;
+ * the constants below list the types Geyser currently supports.</p>
+ *
  * @since 2.13.0
  */
 @ApiStatus.NonExtendable
 public interface CustomBiomePrecipitation {
 
     /**
-     * The particle type shown in this biome.
+     * Ash particles, used by the vanilla soul sand valley.
+     *
+     * @since 2.13.0
+     */
+    Identifier ASH = Identifier.of(Identifier.DEFAULT_NAMESPACE, "ash");
+
+    /**
+     * White ash particles, used by the vanilla basalt deltas.
+     *
+     * @since 2.13.0
+     */
+    Identifier WHITE_ASH = Identifier.of(Identifier.DEFAULT_NAMESPACE, "white_ash");
+
+    /**
+     * Red spore particles, used by the vanilla crimson forest.
+     *
+     * @since 2.13.0
+     */
+    Identifier RED_SPORES = Identifier.of(Identifier.DEFAULT_NAMESPACE, "red_spores");
+
+    /**
+     * Blue spore particles, used by the vanilla warped forest.
+     *
+     * @since 2.13.0
+     */
+    Identifier BLUE_SPORES = Identifier.of(Identifier.DEFAULT_NAMESPACE, "blue_spores");
+
+    /**
+     * The particle type shown in this biome, one of the constants of this interface.
      *
      * @return the ambient particle type
      * @since 2.13.0
      */
-    Type type();
+    Identifier type();
 
     /**
      * The particle density, {@code 0.0} or greater. For reference, the vanilla basalt
@@ -59,38 +91,15 @@ public interface CustomBiomePrecipitation {
     /**
      * Creates a precipitation instance of the given type and density.
      *
-     * @param type the ambient particle type
+     * @param type the ambient particle type, one of the constants of this interface
      * @param density the particle density, {@code 0.0} or greater
      * @return a new precipitation instance
      * @throws NullPointerException when the type is null
-     * @throws IllegalArgumentException when the density is negative or not finite
+     * @throws IllegalArgumentException when the type is not supported, or the density is
+     * negative or not finite
      * @since 2.13.0
      */
-    static CustomBiomePrecipitation of(Type type, float density) {
+    static CustomBiomePrecipitation of(Identifier type, float density) {
         return GeyserApi.api().provider(CustomBiomePrecipitation.class, type, density);
-    }
-
-    /**
-     * The available precipitation particle types.
-     *
-     * @since 2.13.0
-     */
-    enum Type {
-        /**
-         * Ash particles, used by the vanilla soul sand valley.
-         */
-        ASH,
-        /**
-         * White ash particles, used by the vanilla basalt deltas.
-         */
-        WHITE_ASH,
-        /**
-         * Red spore particles, used by the vanilla crimson forest.
-         */
-        RED_SPORES,
-        /**
-         * Blue spore particles, used by the vanilla warped forest.
-         */
-        BLUE_SPORES
     }
 }

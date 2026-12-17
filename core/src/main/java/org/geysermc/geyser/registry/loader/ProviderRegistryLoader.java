@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -234,7 +234,7 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
             ? GeyserCustomBiomeDefinition.derivedBuilder((Identifier) args[0])
             : new GeyserCustomBiomeDefinition.Builder((Identifier) args[0]));
         providers.put(CustomBiomeAppearance.Builder.class, args -> new GeyserCustomBiomeAppearance.Builder());
-        providers.put(CustomBiomePrecipitation.class, args -> new GeyserCustomBiomePrecipitation((CustomBiomePrecipitation.Type) args[0], (float) args[1]));
+        providers.put(CustomBiomePrecipitation.class, args -> new GeyserCustomBiomePrecipitation((Identifier) args[0], (float) args[1]));
 
         return providers;
     }

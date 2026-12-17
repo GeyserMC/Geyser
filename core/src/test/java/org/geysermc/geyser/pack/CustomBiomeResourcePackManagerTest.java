@@ -283,7 +283,7 @@ public class CustomBiomeResourcePackManagerTest {
                 .grassColor(new Color(0x5F9F45))
                 .foliageColor(new Color(0x4F8F3F))
                 .dryFoliageColor(new Color(0x9E814D))
-                .precipitation(CustomBiomePrecipitation.of(CustomBiomePrecipitation.Type.WHITE_ASH, 2.0F)));
+                .precipitation(CustomBiomePrecipitation.of(CustomBiomePrecipitation.WHITE_ASH, 2.0F)));
         }
         return builder.build();
     }

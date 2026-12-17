@@ -91,13 +91,15 @@ public class CustomBiomeDefinitionTest {
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeAppearance.builder().build());
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeAppearance.builder().waterSurfaceOpacity(1.5F).build());
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeAppearance.builder().waterFogEndDistance(-1.0F).build());
-            assertThrows(IllegalArgumentException.class, () -> CustomBiomePrecipitation.of(CustomBiomePrecipitation.Type.ASH, -0.5F));
+            assertThrows(IllegalArgumentException.class, () -> CustomBiomePrecipitation.of(CustomBiomePrecipitation.ASH, -0.5F));
+            assertThrows(IllegalArgumentException.class, () -> CustomBiomePrecipitation.of(Identifier.of("minecraft", "dust"), 1.0F));
+            assertThrows(IllegalArgumentException.class, () -> CustomBiomePrecipitation.of(Identifier.of("test", "ash"), 1.0F));
             assertThrows(NullPointerException.class, () -> CustomBiomeAppearance.builder().skyColor(null));
             assertThrows(IllegalArgumentException.class, () -> CustomBiomeAppearance.builder()
                 .precipitation(mock(CustomBiomePrecipitation.class)).build());
 
             // Vanilla basalt deltas use a white ash density of 2.0; it must be accepted
-            assertEquals(2.0F, CustomBiomePrecipitation.of(CustomBiomePrecipitation.Type.WHITE_ASH, 2.0F).density());
+            assertEquals(2.0F, CustomBiomePrecipitation.of(CustomBiomePrecipitation.WHITE_ASH, 2.0F).density());
             // A water fog color does not require an end distance
             assertEquals(new Color(0x050533), CustomBiomeAppearance.builder().waterFogColor(new Color(0x050533)).build().waterFogColor());
 
@@ -144,18 +146,20 @@ public class CustomBiomeDefinitionTest {
 
     @Test
     void translatesAmbientParticles() {
-        // Vanilla Java biomes give vanilla Bedrock densities
-        assertPrecipitation(CustomBiomePrecipitation.Type.RED_SPORES, 0.25F, particles("minecraft:crimson_spore", 0.025F, "append"));
-        assertPrecipitation(CustomBiomePrecipitation.Type.BLUE_SPORES, 0.25F, particles("minecraft:warped_spore", 0.01428F, "append"));
-        assertPrecipitation(CustomBiomePrecipitation.Type.WHITE_ASH, 2.0F, particles("minecraft:white_ash", 0.118093334F, "append"));
-        assertPrecipitation(CustomBiomePrecipitation.Type.ASH, 0.05F, particles("minecraft:ash", 0.00625F, null));
+        GeyserMockContext.mockContext(() -> {
+            // Vanilla Java biomes give vanilla Bedrock densities
+            assertPrecipitation(CustomBiomePrecipitation.RED_SPORES, 0.25F, particles("minecraft:crimson_spore", 0.025F, "append"));
+            assertPrecipitation(CustomBiomePrecipitation.BLUE_SPORES, 0.25F, particles("minecraft:warped_spore", 0.01428F, "append"));
+            assertPrecipitation(CustomBiomePrecipitation.WHITE_ASH, 2.0F, particles("minecraft:white_ash", 0.118093334F, "append"));
+            assertPrecipitation(CustomBiomePrecipitation.ASH, 0.05F, particles("minecraft:ash", 0.00625F, null));
 
-        // Particles Bedrock can't show, and modifiers without a fixed list, are left out
-        assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(particles("minecraft:dust", 0.1F, "append")));
-        assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(particles("minecraft:ash", 0.1F, "multiply")));
+            // Particles Bedrock can't show, and modifiers without a fixed list, are left out
+            assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(particles("minecraft:dust", 0.1F, "append")));
+            assertNull(GeyserCustomBiomeAppearance.fromJavaBiome(particles("minecraft:ash", 0.1F, "multiply")));
+        });
     }
 
-    private static void assertPrecipitation(CustomBiomePrecipitation.Type type, float density, NbtMap data) {
+    private static void assertPrecipitation(Identifier type, float density, NbtMap data) {
         CustomBiomePrecipitation precipitation = GeyserCustomBiomeAppearance.fromJavaBiome(data).precipitation();
         assertEquals(type, precipitation.type());
         assertEquals(density, precipitation.density(), 1.0E-5F);

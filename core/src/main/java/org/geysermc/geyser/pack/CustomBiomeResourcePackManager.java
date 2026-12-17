@@ -48,7 +48,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -190,7 +189,7 @@ public class CustomBiomeResourcePackManager {
         CustomBiomePrecipitation precipitation = appearance.precipitation();
         if (precipitation != null) {
             JsonObject density = new JsonObject();
-            density.addProperty(precipitation.type().name().toLowerCase(Locale.ROOT), precipitation.density());
+            density.addProperty(precipitation.type().path(), precipitation.density());
             components.add("minecraft:precipitation", density);
         }
 
