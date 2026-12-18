@@ -110,8 +110,9 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             session.getTrimRecipes().clearSmithingRecipes();
 
             // Recipes learned from a crafting result aren't in the recipe book, so learn the open grid's result again
-            InventoryHolder<?> holder = Objects.requireNonNullElse(session.getInventoryHolder(), session.getPlayerInventoryHolder());
-            JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
+            if (session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
+                JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
+            }
         }
 
         // As we now populate recipes that can differ,
