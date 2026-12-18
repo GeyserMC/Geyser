@@ -118,6 +118,7 @@ public class CustomBlockRegistryPopulator {
     }
 
     private static Set<CustomBlockData> CUSTOM_BLOCKS;
+    private static Set<String> CUSTOM_BLOCK_IDENTIFIERS;
     private static Map<String, CustomBlockData> CUSTOM_BLOCK_ITEM_OVERRIDES;
     private static Map<JavaBlockState, CustomBlockState> NON_VANILLA_BLOCK_STATE_OVERRIDES;
     private static Map<String, CustomBlockState> BLOCK_STATE_OVERRIDES_QUEUE;
@@ -127,18 +128,18 @@ public class CustomBlockRegistryPopulator {
      */
     private static void populateBedrock() {
         CUSTOM_BLOCKS = new ObjectOpenHashSet<>();
+        CUSTOM_BLOCK_IDENTIFIERS = new ObjectOpenHashSet<>();
         CUSTOM_BLOCK_ITEM_OVERRIDES = new HashMap<>();
         NON_VANILLA_BLOCK_STATE_OVERRIDES = new HashMap<>();
         BLOCK_STATE_OVERRIDES_QUEUE = new HashMap<>();
 
-        Set<String> customBlockIdentifiers = new ObjectOpenHashSet<>();
         GeyserImpl.getInstance().getEventBus().fire(new GeyserDefineCustomBlocksEvent() {
             @Override
             public void register(@NonNull CustomBlockData customBlockData) {
                 if (customBlockData.name().isEmpty()) {
                     throw new IllegalArgumentException("Custom block name must have at least 1 character.");
                 }
-                if (!customBlockIdentifiers.add(customBlockData.identifier())) {
+                if (!CUSTOM_BLOCK_IDENTIFIERS.add(customBlockData.identifier())) {
                     throw new IllegalArgumentException("Another custom block was already registered under the identifier: " + customBlockData.identifier());
                 }
                 if (Character.isDigit(customBlockData.name().charAt(0))) {
@@ -201,6 +202,10 @@ public class CustomBlockRegistryPopulator {
         BLOCK_STATE_OVERRIDES_QUEUE = null;
 
         MappingsConfigReader.loadCustomMappingsFromJson(MappingsType.BLOCKS, (key, block) -> {
+            // The mappings reader logs this along with the file, and skips the entry
+            if (!CUSTOM_BLOCK_IDENTIFIERS.add(block.data().identifier())) {
+                throw new IllegalArgumentException("Another custom block was already registered under the identifier: " + block.data().identifier());
+            }
             CUSTOM_BLOCKS.add(block.data());
             if (block.overrideItem()) {
                 CUSTOM_BLOCK_ITEM_OVERRIDES.put(block.javaIdentifier(), block.data());
@@ -210,6 +215,7 @@ public class CustomBlockRegistryPopulator {
                 blockStateOverrides.put(id, customBlockState);
             });
         });
+        CUSTOM_BLOCK_IDENTIFIERS = null;
 
         BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.set(blockStateOverrides);
         if (!blockStateOverrides.isEmpty()) {
