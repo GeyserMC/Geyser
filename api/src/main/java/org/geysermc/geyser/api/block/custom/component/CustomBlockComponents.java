@@ -50,19 +50,6 @@ public interface CustomBlockComponents {
     @Nullable BoxComponent selectionBox();
 
     /**
-     * Gets the collision box component
-     * Equivalent to "minecraft:collision_box"
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @return the collision box
-     * @deprecated since 2.9.5: use {@link #collisionBoxes()} instead
-     * @since 2.2.0
-     */
-    @Deprecated(since = "2.9.5", forRemoval = true)
-    @Nullable BoxComponent collisionBox();
-
-    /**
      * Gets the collision boxes component.
      * Equivalent to "minecraft:collision_box", which can be either one,
      * none, or up to 16 collision boxes.
@@ -154,19 +141,6 @@ public interface CustomBlockComponents {
     @Nullable TransformationComponent transformation();
 
     /**
-     * Gets the unit cube component
-     * Equivalent to "minecraft:unit_cube"
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @deprecated since 2.2.2: use {@link #geometry()} and compare with `minecraft:geometry.full_block` instead.
-     * @return whether this block is a unit cube
-     * @since 2.2.0
-     */
-    @Deprecated(since = "2.2.2", forRemoval = true)
-    boolean unitCube();
-
-    /**
      * Gets if the block should place only air
      * Equivalent to setting a dummy event to run on "minecraft:on_player_placing"
      *
@@ -205,19 +179,6 @@ public interface CustomBlockComponents {
          * @since 2.2.0
          */
         @This Builder selectionBox(@Nullable BoxComponent selectionBox);
-
-        /**
-         * Sets a collision box for the block. Can be null to disable collisions.
-         *
-         * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-         *
-         * @deprecated since 2.9.5: use {@link #collisionBoxes(BoxComponent...)} instead
-         * @param collisionBox the collision box to set
-         * @return this builder
-         * @since 2.2.0
-         */
-        @Deprecated(since = "2.9.5", forRemoval = true)
-        @This Builder collisionBox(@Nullable BoxComponent collisionBox);
 
         /**
          * Sets up to 16 different collision boxes for the block. Can be null to disable collisions.
@@ -329,17 +290,6 @@ public interface CustomBlockComponents {
          * @since 2.2.0
          */
         @This Builder transformation(TransformationComponent transformation);
-
-        /**
-         * Sets the unit cube value, equivalent to setting a full block geometry.
-         *
-         * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-         *
-         * @see CustomBlockComponents#unitCube()
-         * @deprecated since 2.2.2: use {@link #geometry(GeometryComponent)} with `minecraft:geometry.full_block` instead.
-         */
-        @Deprecated(since = "2.2.2", forRemoval = true)
-        @This Builder unitCube(boolean unitCube);
 
         /**
          * Whether the block should place only air, overriding the default behavior.

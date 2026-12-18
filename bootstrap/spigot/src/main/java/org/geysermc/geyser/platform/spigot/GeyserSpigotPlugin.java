@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -205,6 +205,10 @@ public class GeyserSpigotPlugin extends JavaPlugin implements GeyserBootstrap {
             cloud.registerBrigadier();
         } catch (BukkitCommandManager.BrigadierInitializationException e) {
             geyserLogger.debug("Failed to initialize Brigadier support: " + e.getMessage());
+        } catch (LinkageError e) {
+            // Cloud can't resolve Minecraft's argument types on 26.4 yet, use regular Bukkit commands instead
+            // TODO remove once https://github.com/Incendo/cloud-minecraft/pull/175 is released
+            geyserLogger.warning("Failed to initialize Brigadier support, command suggestions will be limited: " + e);
         }
 
         this.commandRegistry = new SpigotCommandRegistry(geyser, cloud);

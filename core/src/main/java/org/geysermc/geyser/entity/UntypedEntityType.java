@@ -23,7 +23,29 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-@NullMarked
-package org.geysermc.geyser.api.event.downstream;
+package org.geysermc.geyser.entity;
 
-import org.jspecify.annotations.NullMarked;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
+
+import java.util.List;
+
+/**
+ * This definition is used for entities that Geyser creates without a Java entity type.
+ *
+ * @param <T> the entity type this definition represents
+ */
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+public final class UntypedEntityType<T extends Entity> extends EntityTypeDefinition<T> {
+    public UntypedEntityType(BedrockEntityDefinition defaultBedrockDefinition) {
+        super(null, null, 0, 0, 0, defaultBedrockDefinition, List.of());
+    }
+
+    @Override
+    public boolean is(EntityType type) {
+        return false;
+    }
+}

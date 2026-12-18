@@ -34,6 +34,7 @@ import org.geysermc.geyser.api.predicate.PredicateStrategy;
 import org.geysermc.geyser.api.predicate.context.item.ChargedProjectile;
 import org.geysermc.geyser.api.util.CreativeCategory;
 import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.item.exception.InvalidCustomMappingsFileException;
 import org.geysermc.geyser.registry.mappings.definition.ItemDefinitionReaders;
 import org.geysermc.geyser.registry.mappings.predicate.ItemConditionProperty;
@@ -135,13 +136,13 @@ public interface NodeReader<T> {
 
     // General API readers
 
-    NodeReader<Identifier> IDENTIFIER = NON_EMPTY_STRING.andThen(Identifier::of);
+    NodeReader<Identifier> IDENTIFIER = NON_EMPTY_STRING.andThen(IdentifierImpl::parse);
 
     NodeReader<Identifier> GEYSER_IDENTIFIER = NON_EMPTY_STRING.validate(s -> !s.startsWith("minecraft:"), "namespace cannot be minecraft")
-        .andThen(Identifier::of)
+        .andThen(IdentifierImpl::parse)
         .andThen(identifier -> {
             if (identifier.namespace().equals(Identifier.DEFAULT_NAMESPACE)) {
-                return Identifier.of(Constants.GEYSER_CUSTOM_NAMESPACE, identifier.path());
+                return IdentifierImpl.of(Constants.GEYSER_CUSTOM_NAMESPACE, identifier.path());
             }
             return identifier;
         });
@@ -151,7 +152,7 @@ public interface NodeReader<T> {
             return s.replaceFirst("#", "");
         }
         throw new InvalidCustomMappingsFileException("tag must start with a #");
-    }).andThen(Identifier::of);
+    }).andThen(IdentifierImpl::parse);
 
     // Item readers
 

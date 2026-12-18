@@ -63,19 +63,8 @@ public class GeyserJavaBlockState implements JavaBlockState {
     }
 
     @Override
-    public @Nullable String pickItem() {
-        return null;
-    }
-
-    @Override
     public @Nullable String pistonBehavior() {
         return pistonBehavior;
-    }
-
-    @SuppressWarnings("removal")
-    @Override
-    public boolean hasBlockEntity() {
-        return false;
     }
 
     public static class Builder implements JavaBlockState.Builder {
@@ -131,24 +120,8 @@ public class GeyserJavaBlockState implements JavaBlockState {
         }
 
         @Override
-        @Deprecated
-        public Builder pickItem(@Nullable String pickItem) {
-            return this;
-        }
-
-        @Override
         public Builder pistonBehavior(@Nullable String pistonBehavior) {
             this.pistonBehavior = pistonBehavior;
-            return this;
-        }
-
-        @SuppressWarnings("removal")
-        @Override
-        public Builder hasBlockEntity(boolean hasBlockEntity) {
-            // keep the current behavior
-            if (this.pistonBehavior == null && hasBlockEntity) {
-                this.pistonBehavior = "BLOCK";
-            }
             return this;
         }
 

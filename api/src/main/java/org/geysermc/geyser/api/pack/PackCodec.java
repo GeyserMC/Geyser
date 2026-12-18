@@ -55,16 +55,6 @@ public abstract class PackCodec {
     public abstract long size();
 
     /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.6.2: use {@link #serialize()} instead.
-     */
-    @Deprecated(since = "2.6.2", forRemoval = true)
-    public SeekableByteChannel serialize(ResourcePack resourcePack) throws IOException {
-        return serialize();
-    }
-
-    /**
      * Serializes the given codec into a byte buffer.
      *
      * @return the serialized resource pack

@@ -42,9 +42,9 @@ import org.geysermc.geyser.platform.mod.GeyserModBootstrap;
 import org.geysermc.geyser.platform.mod.GeyserModUpdateListener;
 import org.geysermc.geyser.platform.mod.command.ModCommandSource;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
+import org.geysermc.mcm.fabric.FabricMCMCommandManager;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.execution.ExecutionCoordinator;
-import org.incendo.cloud.fabric.FabricServerCommandManager;
 
 public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModInitializer {
 
@@ -78,7 +78,7 @@ public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModIn
                 () -> getServer().createCommandSourceStack(), // NPE if method reference is used, since server is not available yet
                 ModCommandSource::new
         );
-        CommandManager<GeyserCommandSource> cloud = new FabricServerCommandManager<>(
+        CommandManager<GeyserCommandSource> cloud = new FabricMCMCommandManager<>(
             ExecutionCoordinator.simpleCoordinator(),
             sourceConverter
         );

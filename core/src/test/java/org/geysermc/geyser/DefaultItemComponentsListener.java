@@ -23,34 +23,19 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.registry.populator.conversion;
+package org.geysermc.geyser;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.registry.populator.DataComponentRegistryPopulator;
+import org.junit.platform.launcher.LauncherSession;
+import org.junit.platform.launcher.LauncherSessionListener;
 
-/**
- * Har har funny icanhasbukkit reference, this class actually downgrades the palette for versions below 26.50,
- * as that version introduced new states for stairs and fences (server controlled now, wooo!)
- */
-public class ICanHasStates extends WildernessBoundConverter {
-    public static final ICanHasStates INSTANCE = new ICanHasStates();
+public class DefaultItemComponentsListener implements LauncherSessionListener {
 
     @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        tag = super.remapBlock(tag);
-
-        String name = tag.getString("name");
-        if (name.contains("_stairs")) {
-            return ConversionHelper.removeStates(tag, "minecraft:corner");
-        } else if (
-            (name.contains("_fence") && !name.contains("_fence_gate")) ||
-                name.contains("glass_pane") ||
-                name.contains("_bars") ||
-                name.equals("minecraft:trip_wire")
-        ) {
-            return ConversionHelper.removeStates(tag, "minecraft:connection_north",
-                "minecraft:connection_east", "minecraft:connection_south",
-                "minecraft:connection_west");
-        }
-        return tag;
+    public void launcherSessionOpened(LauncherSession session) {
+        DataComponentRegistryPopulator.load(GeyserResources.DEFAULT);
+        BuiltInJavaRegistries.bootstrap();
+        BuiltInJavaRegistries.freeze();
     }
 }
