@@ -159,7 +159,12 @@ public final class Scoreboard {
         }
 
         var display = objectiveSlots.get(slot);
-        if (display != null && display.objective() != objective) {
+        if (display != null) {
+            if (display.objective() == objective) {
+                // matches vanilla behaviour. A new display slot would get a new Bedrock objective id
+                // and leave the old Bedrock objective on the client
+                return;
+            }
             removedSlots.add(display);
         }
 
