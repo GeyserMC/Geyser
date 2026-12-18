@@ -69,6 +69,7 @@ public enum EffectType {
     INFESTED(35, Effect.INFESTED, 0x8C9B8C),
     RAID_OMEN(36, Effect.RAID_OMEN, 0xDE4058),
     BREATH_OF_THE_NAUTILUS(37, Effect.BREATH_OF_THE_NAUTILUS, 0x00FFEE),
+    FREEZING(38, Effect.FREEZING, 0x9EEEEE),
 
     // All Java-exclusive effects as of 1.16.2
     GLOWING(0, Effect.GLOWING, 0x94A061),

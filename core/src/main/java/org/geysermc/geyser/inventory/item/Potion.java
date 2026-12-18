@@ -79,7 +79,9 @@ public enum Potion {
     WIND_CHARGING(43, ArrowParticleColors.WIND_CHARGING),
     WEAVING(44, ArrowParticleColors.WEAVING),
     OOZING(45, ArrowParticleColors.OOZING),
-    INFESTATION(46, ArrowParticleColors.INFESTATION);
+    INFESTATION(46, ArrowParticleColors.INFESTATION),
+    FREEZING(47, ArrowParticleColors.FREEZING),
+    LONG_FREEZING(48, ArrowParticleColors.FREEZING);
 
     public static final Potion[] VALUES = values();
 
@@ -167,5 +169,6 @@ public enum Potion {
         static final int WEAVING = 7891290;
         static final int OOZING = 10092451;
         static final int INFESTATION = 9214860;
+        static final int FREEZING = 10415854;
     }
 }

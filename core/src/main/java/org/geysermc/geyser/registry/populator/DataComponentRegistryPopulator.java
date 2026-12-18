@@ -33,12 +33,14 @@ import com.google.gson.JsonParser;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserResources;
 import org.geysermc.geyser.item.components.resolvable.ResolvableComponent;
 import org.geysermc.geyser.item.components.resolvable.ResolvableHolderComponent;
 import org.geysermc.geyser.item.components.resolvable.ResolvableHolderReferenceComponent;
 import org.geysermc.geyser.item.components.resolvable.ResolvableHolderSetComponent;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
@@ -104,7 +106,10 @@ public final class DataComponentRegistryPopulator {
                 JsonArray itemComponentArray = item.getAsJsonArray();
                 List<ResolvableComponent<?>> itemComponents = new ObjectArrayList<>(itemComponentArray.size());
                 for (JsonElement component : itemComponentArray) {
-                    itemComponents.add(parseComponent(component.getAsJsonObject()));
+                    ResolvableComponent<?> parsed = parseComponent(component.getAsJsonObject());
+                    if (parsed != null) {
+                        itemComponents.add(parsed);
+                    }
                 }
                 resolvableComponents.add(itemComponents);
             }
@@ -116,8 +121,13 @@ public final class DataComponentRegistryPopulator {
         Registries.RESOLVABLE_DEFAULT_DATA_COMPONENTS.set(resolvableComponents);
     }
 
-    private static ResolvableComponent<?> parseComponent(JsonObject object) {
+    private static @Nullable ResolvableComponent<?> parseComponent(JsonObject object) {
         String type = object.get("type").getAsString();
+        // Skip components that point at registries Geyser does not track, such as minecraft:dispense_behavior (added in 26.4).
+        // Resolving them would fail and abort resolving every other item component.
+        if (object.has("registry") && JavaRegistries.fromKey(MinecraftKey.key(object.get("registry").getAsString())) == null) {
+            return null;
+        }
         DataComponentType<?> component = DataComponentTypes.fromKey(MinecraftKey.key(object.get("component").getAsString()));
         return switch (type) {
             case "holder" -> {
