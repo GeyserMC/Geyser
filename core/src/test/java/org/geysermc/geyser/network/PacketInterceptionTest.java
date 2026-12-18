@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * @author GeyserMC
+ * @link https://github.com/GeyserMC/Geyser
+ */
+
+package org.geysermc.geyser.network;
+
+import net.kyori.adventure.key.Key;
+import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.ProtocolState;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
+import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+public class PacketInterceptionTest {
+
+    @Test
+    void bedrockPacketInvokesEachMatchingChannelOnce() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+
+            AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.UNHANDLED);
+            AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
+            AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, AnimatePacket.class));
+
+            assertTrue(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertEquals(1, first.get());
+            assertEquals(1, second.get());
+            assertEquals(0, java.get(), "Java packet channels must not see Bedrock packets");
+        });
+    }
+
+    @Test
+    void handledBedrockPacketIsNotForwarded() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+
+            AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.HANDLED);
+            AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
+
+            assertFalse(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertEquals(1, first.get());
+            assertEquals(0, second.get(), "Channels after a HANDLED result should not run");
+        });
+    }
+
+    @Test
+    void typedJavaPacketMatchesWithoutProtocolState() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(gameStateSession());
+
+            AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, ServerboundKeepAlivePacket.class));
+            AtomicInteger bedrock = register(network, new PacketChannelImpl(id("bedrock"), false, ServerboundKeepAlivePacket.class));
+
+            assertTrue(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertEquals(1, java.get());
+            assertEquals(0, bedrock.get(), "Bedrock packet channels must not see Java packets");
+        });
+    }
+
+    @Test
+    void rawJavaPacketOnlyMatchesInItsProtocolState() {
+        mockContext(context -> {
+            // Deep stubs report packet ID 0 for every class, so both raw channels match by ID alone
+            GeyserNetwork network = new GeyserNetwork(gameStateSession());
+
+            AtomicInteger game = register(network, new RawPacketChannelImpl(id("game"), true, ProtocolState.GAME, 0, Message.Packet.class));
+            AtomicInteger config = register(network, new RawPacketChannelImpl(id("config"), true, ProtocolState.CONFIGURATION, 0, Message.Packet.class));
+
+            assertTrue(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertEquals(1, game.get());
+            assertEquals(0, config.get(), "Raw channels for another protocol state must not run");
+        });
+    }
+
+    @Test
+    void packetChannelEqualityAccountsForEditionAndPacketId() {
+        assertNotEquals(new PacketChannelImpl(id("a"), true, AnimatePacket.class), new PacketChannelImpl(id("a"), false, AnimatePacket.class));
+        assertNotEquals(new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), false, null, 2, Message.Packet.class));
+        assertNotEquals(new RawPacketChannelImpl(id("a"), true, ProtocolState.GAME, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), true, ProtocolState.CONFIGURATION, 1, Message.Packet.class));
+        assertEquals(new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class));
+    }
+
+    private static PacketChannelImpl bedrockChannel(String name) {
+        return new PacketChannelImpl(id(name), false, AnimatePacket.class);
+    }
+
+    private static IdentifierImpl id(String name) {
+        return new IdentifierImpl(Key.key("geyser_test", name));
+    }
+
+    private static GeyserSession gameStateSession() {
+        GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(session.getDownstream().getSession().getPacketProtocol().getOutboundState())
+                .thenReturn(org.geysermc.mcprotocollib.protocol.data.ProtocolState.GAME);
+        return session;
+    }
+
+    private static AtomicInteger register(GeyserNetwork network, PacketChannelImpl channel) {
+        return register(network, channel, MessageHandler.State.UNHANDLED);
+    }
+
+    private static AtomicInteger register(GeyserNetwork network, PacketChannelImpl channel, MessageHandler.State result) {
+        AtomicInteger count = new AtomicInteger();
+        new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(channel, buffer -> (Message.Packet) out -> {}, registration))
+                .serverbound(message -> {
+                    count.incrementAndGet();
+                    return result;
+                })
+                .register();
+        return count;
+    }
+}

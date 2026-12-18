@@ -176,6 +176,7 @@ class LoginPacketHandlerTest {
         Connection(boolean encrypted) {
             when(session.xuid()).thenReturn("1");
             when(session.isClosed()).thenAnswer(call -> closed.get());
+            when(session.getNetwork().handleBedrockPacket(any(), any())).thenReturn(true);
             doAnswer(call -> {
                 closed.set(true);
                 return null;
