@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2021 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,9 +28,14 @@ package org.geysermc.geyser.platform.bungeecord;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
+import net.md_5.bungee.UserConnection;
+import net.md_5.bungee.connection.InitialHandler;
+import net.md_5.bungee.netty.HandlerBoss;
 import net.md_5.bungee.netty.LengthPrependerAndCompressor;
 import net.md_5.bungee.protocol.packet.LoginSuccess;
 import net.md_5.bungee.protocol.packet.SetCompression;
+
+import java.lang.reflect.Field;
 
 public class GeyserBungeeCompressionDisabler extends ChannelOutboundHandlerAdapter {
     private boolean compressionDisabled = false;
@@ -57,6 +62,24 @@ public class GeyserBungeeCompressionDisabler extends ChannelOutboundHandlerAdapt
                 ctx.pipeline().remove(this);
             }
             super.write(ctx, msg, promise);
+        } else {
+            clearCompressionThreshold(ctx);
         }
+    }
+
+    /**
+     * As of 26.4, the proxy enables compression based on this threshold once the client acknowledges the login.
+     * It also decides on the options in the {@link LoginSuccess} packet, which is sent later.
+     */
+    private static void clearCompressionThreshold(ChannelHandlerContext ctx) throws ReflectiveOperationException {
+        Object initialHandler = getField(HandlerBoss.class, "handler").get(ctx.pipeline().get(HandlerBoss.class));
+        Object connection = getField(InitialHandler.class, "userCon").get(initialHandler);
+        getField(UserConnection.class, "compressionThreshold").setInt(connection, -1);
+    }
+
+    private static Field getField(Class<?> clazz, String name) throws NoSuchFieldException {
+        Field field = clazz.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 }
