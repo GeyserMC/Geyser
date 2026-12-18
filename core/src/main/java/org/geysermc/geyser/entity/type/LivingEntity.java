@@ -46,6 +46,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.animal.HappyGhastEntity;
+import org.geysermc.geyser.entity.type.player.AvatarEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.vehicle.HappyGhastVehicleComponent;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -438,10 +439,13 @@ public class LivingEntity extends Entity implements Tickable {
             clientVehicle.getVehicleComponent().moveRelative(relX, relY, relZ);
         }
 
-        if (shouldLerp() && (relX != 0 || relY != 0 || relZ != 0) && position.distanceSquared(session.getPlayerEntity().position()) < 4096) {
-            this.dirtyPitch = pitch != this.pitch;
-            this.dirtyYaw = yaw != this.yaw;
-            this.dirtyHeadYaw = headYaw != this.headYaw;
+        boolean moved = relX != 0 || relY != 0 || relZ != 0;
+        // A rotation without movement is sent with the next tick's movement packet instead of in a packet of its own
+        if (shouldLerp() && (moved || mergesRotation()) && position.distanceSquared(session.getPlayerEntity().position()) < 4096) {
+            // More than one movement packet can arrive before the next tick, so keep the changes that have not been sent yet
+            this.dirtyPitch |= pitch != this.pitch;
+            this.dirtyYaw |= yaw != this.yaw;
+            this.dirtyHeadYaw |= headYaw != this.headYaw;
 
             setYaw(yaw);
             setPitch(pitch);
@@ -450,7 +454,11 @@ public class LivingEntity extends Entity implements Tickable {
 
             // Lerp position should be used as base if we have lerp steps left to ensure we don't de-sync with the position provided by the server
             this.lerpPosition = lerpSteps == 0 ? this.position.add(relX, relY, relZ) : this.lerpPosition.add(relX, relY, relZ);
-            this.lerpSteps = 3;
+            if (moved) {
+                this.lerpSteps = 3;
+            } else if (this.lerpSteps == 0) {
+                this.lerpSteps = 1;
+            }
         } else {
             super.moveRelative(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
         }
@@ -475,6 +483,31 @@ public class LivingEntity extends Entity implements Tickable {
         }
     }
 
+    /**
+     * Java sends a mob's head rotation in its own packet, usually in the same tick as the mob's movement. Sending both
+     * in the next tick's movement packet saves one packet for each tick in which a mob both moves and turns.
+     *
+     * @return whether rotation changes of this entity wait for its next tick to be sent with its movement
+     */
+    private boolean mergesRotation() {
+        // Players keep sending rotation at once. A vehicle the client controls is left alone through shouldLerp()
+        return !(this instanceof AvatarEntity);
+    }
+
+    @Override
+    public void updateHeadLookRotation(float headYaw) {
+        if (mergesRotation() && shouldLerp() && position.distanceSquared(session.getPlayerEntity().position()) < 4096) {
+            this.dirtyHeadYaw |= headYaw != getHeadYaw();
+            setHeadYaw(headYaw);
+            if (this.lerpSteps == 0) {
+                this.lerpPosition = this.position;
+                this.lerpSteps = 1;
+            }
+            return;
+        }
+        super.updateHeadLookRotation(headYaw);
+    }
+
     public boolean shouldLerp() {
         // We shouldn't lerp the vehicle if the client is controlling is, or we're controlling it.
         if (this instanceof ClientVehicle clientVehicle) {
@@ -492,7 +525,10 @@ public class LivingEntity extends Entity implements Tickable {
             float lerpZTotal = GenericMath.lerp(this.position.getZ(), this.lerpPosition.getZ(), time);
 
             MoveEntityDeltaPacket moveEntityPacket = new MoveEntityDeltaPacket();
-            moveEntityPacket.getFlags().add(MoveEntityDeltaPacket.Flag.TELEPORTING);
+            // A rotation alone has no steps to interpolate here, so the client may smooth it as it did when it was sent at once
+            if (lerpXTotal != this.position.getX() || lerpYTotal != this.position.getY() || lerpZTotal != this.position.getZ()) {
+                moveEntityPacket.getFlags().add(MoveEntityDeltaPacket.Flag.TELEPORTING);
+            }
             moveEntityPacket.setRuntimeEntityId(geyserId);
             // Since 26.40 the ground state is its own field instead of that flag
             moveEntityPacket.setOnGround(onGround);
