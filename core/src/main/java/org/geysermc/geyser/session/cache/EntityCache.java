@@ -89,6 +89,11 @@ public class EntityCache {
     @Getter
     private final Set<Entity> dirtyEntities = new ObjectOpenHashSet<>();
     /**
+     * Entities spawned closer to the player than they are, until the client is sent their real position.
+     * See {@link Entity#correctDisplacedSpawn()}.
+     */
+    private final Set<Entity> displacedEntities = new ObjectOpenHashSet<>();
+    /**
      * Java ids of leashed entities, mapped to the Java id of a leash holder that hasn't spawned yet
      */
     private final Int2IntMap delayedLeashHolders = new Int2IntOpenHashMap();
@@ -245,7 +250,22 @@ public class EntityCache {
         session.getWaypointCache().removeEntity(entity);
 
         dirtyEntities.remove(entity);
+        displacedEntities.remove(entity);
         delayedLeashHolders.remove(entity.getEntityId());
+    }
+
+    public void addDisplacedEntity(Entity entity) {
+        displacedEntities.add(entity);
+    }
+
+    /**
+     * Sends the real position of displaced entities that are now inside the area the client has loaded.
+     */
+    public void correctDisplacedEntities() {
+        // Only entities near the edge of the loaded area end up here, so it is usually empty
+        if (!displacedEntities.isEmpty()) {
+            displacedEntities.removeIf(Entity::correctDisplacedSpawn);
+        }
     }
 
     public void markDirty(Entity entity) {

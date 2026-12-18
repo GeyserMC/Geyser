@@ -268,31 +268,69 @@ public class Entity implements GeyserEntity {
      * pair an entity at an outdated position and correct it right afterwards (e.g. a player
      * teleporting into view). This mainly occurs on Vanilla / Fabric, and can be replicated inconsistently by a 
      * player teleporting to another player over a large distance. 
-     * The first correction or movement fixes the position, and prevents despawn. An entity that never moves again is corrected by the
-     * position sync Java forces once its tracker reaches 400 ticks, except for the few types that
-     * are tracked on a very long interval.
+     * The Java server also tracks entities a little beyond that area, as it pairs them by chunk.
+     * The first correction or movement fixes the position, and prevents despawn. An entity that never moves again
+     * is sent its real position once the player comes close enough, see {@link #correctDisplacedSpawn()}.
      */
     protected Vector3f spawnPosition(Vector3f packetPosition) {
-        int radius = ChunkUtils.squareToCircle(session.getServerRenderDistance());
-        if (session.getClientRenderDistance() > 0) {
-            radius = Math.min(radius, session.getClientRenderDistance());
-        }
-        if (!session.isSpawned() || radius < 2) {
+        float limit = clientLoadedDistance();
+        if (limit < 0) {
             return packetPosition;
         }
 
         Vector3f playerPosition = session.getPlayerEntity().position();
         float dx = packetPosition.getX() - playerPosition.getX();
         float dz = packetPosition.getZ() - playerPosition.getZ();
-        float limit = radius << 4;
         float distanceSquared = dx * dx + dz * dz;
         if (distanceSquared <= limit * limit) {
             return packetPosition;
         }
 
+        session.getEntityCache().addDisplacedEntity(this);
         // A chunk inside the edge, along the real direction, so it lands in terrain the client has
         float scale = (limit - 16) / (float) Math.sqrt(distanceSquared);
         return Vector3f.from(playerPosition.getX() + dx * scale, packetPosition.getY(), playerPosition.getZ() + dz * scale);
+    }
+
+    /**
+     * Sends the real position of an entity that was spawned closer to the player than it is, see
+     * {@link #spawnPosition(Vector3f)}, once that position is inside the area the client has loaded.
+     *
+     * @return true if the entity no longer needs correcting
+     */
+    public boolean correctDisplacedSpawn() {
+        if (!valid) {
+            return true;
+        }
+        float limit = clientLoadedDistance();
+        if (limit < 0) {
+            return false;
+        }
+
+        Vector3f playerPosition = session.getPlayerEntity().position();
+        float dx = position.getX() - playerPosition.getX();
+        float dz = position.getZ() - playerPosition.getZ();
+        if (dx * dx + dz * dz > limit * limit) {
+            return false;
+        }
+
+        moveAbsoluteRaw(position, getYaw(), getPitch(), getHeadYaw(), isOnGround(), true);
+        return true;
+    }
+
+    /**
+     * @return the horizontal distance from the player, in blocks, within which the client has loaded the world;
+     *         or -1 if it is not known yet
+     */
+    private float clientLoadedDistance() {
+        int radius = ChunkUtils.squareToCircle(session.getServerRenderDistance());
+        if (session.getClientRenderDistance() > 0) {
+            radius = Math.min(radius, session.getClientRenderDistance());
+        }
+        if (!session.isSpawned() || radius < 2) {
+            return -1;
+        }
+        return radius << 4;
     }
 
     /**

@@ -1435,6 +1435,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 }
             }
 
+            entityCache.correctDisplacedEntities();
+
             // Keep the spectator camera tracking its target
             EntitySpectateHelper.tick(this);
 

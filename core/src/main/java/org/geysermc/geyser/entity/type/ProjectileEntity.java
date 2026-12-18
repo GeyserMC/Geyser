@@ -69,9 +69,10 @@ public class ProjectileEntity extends Entity implements Tickable {
     }
 
     @Override
-    public void spawnEntity() {
-        super.spawnEntity();
-        lastSentBedrockPosition = bedrockPosition();
+    protected Vector3f spawnPosition(Vector3f packetPosition) {
+        // The spawn can be sent closer to the player than the entity is, and later movement must be compared against that
+        lastSentBedrockPosition = super.spawnPosition(packetPosition);
+        return lastSentBedrockPosition;
     }
 
     protected void moveAbsoluteImmediate(Vector3f position, float yaw, float pitch, float headYaw, boolean isOnGround, boolean teleported) {
