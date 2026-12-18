@@ -90,6 +90,7 @@ public final class BlockTag {
     public static final Tag<Block> COMPLETES_FIND_TREE_TUTORIAL = create("completes_find_tree_tutorial");
     public static final Tag<Block> SHULKER_BOXES = create("shulker_boxes");
     public static final Tag<Block> COPPER_CHESTS = create("copper_chests");
+    public static final Tag<Block> JUKEBOX_CONTAINERS = create("jukebox_containers");
     public static final Tag<Block> LIGHTNING_RODS = create("lightning_rods");
     public static final Tag<Block> COPPER = create("copper");
     public static final Tag<Block> CHAINS = create("chains");
@@ -112,6 +113,7 @@ public final class BlockTag {
     public static final Tag<Block> FLOWER_POTS = create("flower_pots");
     public static final Tag<Block> ENDERMAN_HOLDABLE = create("enderman_holdable");
     public static final Tag<Block> ICE = create("ice");
+    public static final Tag<Block> FACE_OCCLUDING_ICE_BLOCKS = create("face_occluding_ice_blocks");
     public static final Tag<Block> VALID_SPAWN = create("valid_spawn");
     public static final Tag<Block> IMPERMEABLE = create("impermeable");
     public static final Tag<Block> UNDERWATER_BONEMEALS = create("underwater_bonemeals");
@@ -137,6 +139,7 @@ public final class BlockTag {
     public static final Tag<Block> BEACON_BASE_BLOCKS = create("beacon_base_blocks");
     public static final Tag<Block> SOUL_SPEED_BLOCKS = create("soul_speed_blocks");
     public static final Tag<Block> WALL_POST_OVERRIDE = create("wall_post_override");
+    public static final Tag<Block> WALL_SIDE_SHAPE_OVERRIDE = create("wall_side_shape_override");
     public static final Tag<Block> CLIMBABLE = create("climbable");
     public static final Tag<Block> FALL_DAMAGE_RESETTING = create("fall_damage_resetting");
     public static final Tag<Block> HOGLIN_REPELLENTS = create("hoglin_repellents");
@@ -159,6 +162,8 @@ public final class BlockTag {
     public static final Tag<Block> STONE_ORE_REPLACEABLES = create("stone_ore_replaceables");
     public static final Tag<Block> HEIGHT_SPECIFIC_ORE_REPLACEABLES = create("height_specific_ore_replaceables");
     public static final Tag<Block> DEEPSLATE_ORE_REPLACEABLES = create("deepslate_ore_replaceables");
+    public static final Tag<Block> ICE_CAVE_ORE_REPLACEABLES = create("ice_cave_ore_replaceables");
+    public static final Tag<Block> ICE_CREVASSE_REPLACEABLES = create("ice_crevasse_replaceables");
     public static final Tag<Block> BASE_STONE_NETHER = create("base_stone_nether");
     public static final Tag<Block> BENEATH_TREE_PODZOL_REPLACEABLE = create("beneath_tree_podzol_replaceable");
     public static final Tag<Block> BENEATH_BAMBOO_PODZOL_REPLACEABLE = create("beneath_bamboo_podzol_replaceable");
@@ -181,6 +186,7 @@ public final class BlockTag {
     public static final Tag<Block> LUSH_GROUND_REPLACEABLE = create("lush_ground_replaceable");
     public static final Tag<Block> AZALEA_ROOT_REPLACEABLE = create("azalea_root_replaceable");
     public static final Tag<Block> ICE_SPIKE_REPLACEABLE = create("ice_spike_replaceable");
+    public static final Tag<Block> LARGE_ICICLE_REPLACEABLE = create("large_icicle_replaceable");
     public static final Tag<Block> FOREST_ROCK_CAN_PLACE_ON = create("forest_rock_can_place_on");
     public static final Tag<Block> HUGE_BROWN_MUSHROOM_CAN_PLACE_ON = create("huge_brown_mushroom_can_place_on");
     public static final Tag<Block> HUGE_RED_MUSHROOM_CAN_PLACE_ON = create("huge_red_mushroom_can_place_on");
@@ -294,6 +300,8 @@ public final class BlockTag {
     public static final Tag<Block> TRIGGERS_AMBIENT_DESERT_SAND_BLOCK_SOUNDS = create("triggers_ambient_desert_sand_block_sounds");
     public static final Tag<Block> TRIGGERS_AMBIENT_DESERT_DRY_VEGETATION_BLOCK_SOUNDS = create("triggers_ambient_desert_dry_vegetation_block_sounds");
     public static final Tag<Block> TRIGGERS_AMBIENT_DRIED_GHAST_BLOCK_SOUNDS = create("triggers_ambient_dried_ghast_block_sounds");
+    public static final Tag<Block> TRIGGERS_AMBIENT_ICE_BLOCK_SOUNDS = create("triggers_ambient_ice_block_sounds");
+    public static final Tag<Block> TRIGGERS_AMBIENT_ICE_CRYSTAL_SOUNDS = create("triggers_ambient_ice_crystal_sounds");
     public static final Tag<Block> REQUIRED_FOR_POPLAR_LEAF_AMBIENCE = create("required_for_poplar_leaf_ambience");
     public static final Tag<Block> SPELEOTHEMS = create("speleothems");
     public static final Tag<Block> DANGEROUS_FOR_TELEPORTATION = create("dangerous_for_teleportation");
@@ -313,12 +321,23 @@ public final class BlockTag {
     public static final Tag<Block> ENTITIES_CAN_TELEPORT_TO = create("entities_can_teleport_to");
     public static final Tag<Block> BLOCKS_DOLPHIN_JUMP = create("blocks_dolphin_jump");
     public static final Tag<Block> ICE_MELTS_WHEN_DESTROYED_ABOVE = create("ice_melts_when_destroyed_above");
+    public static final Tag<Block> MELTS_ICICLE_ABOVE = create("melts_icicle_above");
     public static final Tag<Block> CAUSES_SUFFOCATION = create("causes_suffocation");
     public static final Tag<Block> BLOCKS_MOTION_IN_HEIGHTMAP = create("blocks_motion_in_heightmap");
     public static final Tag<Block> BLOCKS_MOTION_IN_HEIGHTMAP_NO_LEAVES = create("blocks_motion_in_heightmap_no_leaves");
     public static final Tag<Block> BLOCKS_LAVA_FIRE_SPREAD = create("blocks_lava_fire_spread");
     public static final Tag<Block> BLOCKS_FLUID_FLOW = create("blocks_fluid_flow");
     public static final Tag<Block> WASHED_AWAY_BY_FLUIDS = create("washed_away_by_fluids");
+    public static final Tag<Block> DROP_DOWN = create("drop_down");
+    public static final Tag<Block> PATHFINDING_AVOID_IN_AIR = create("pathfinding/avoid_in_air");
+    public static final Tag<Block> PATHFINDING_DAMAGE_CAUTIOUS = create("pathfinding/damage_cautious");
+    public static final Tag<Block> PATHFINDING_DAMAGING = create("pathfinding/damaging");
+    public static final Tag<Block> PATHFINDING_DROP_DOWN = create("pathfinding/drop_down");
+    public static final Tag<Block> PATHFINDING_LEAVES = create("pathfinding/leaves");
+    public static final Tag<Block> PATHFINDING_OPEN = create("pathfinding/open");
+    public static final Tag<Block> PATHFINDING_POWDER_SNOW = create("pathfinding/powder_snow");
+    public static final Tag<Block> PATHFINDING_RAILS = create("pathfinding/rails");
+    public static final Tag<Block> PATHFINDING_STICKY = create("pathfinding/sticky");
     public static final Tag<Block> AIR = create("air");
 
     private BlockTag() {}

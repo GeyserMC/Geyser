@@ -81,7 +81,6 @@ public abstract class GeyserExtensionCommand extends GeyserCommand {
         @NonNull private String permission = "";
         @Nullable private TriState permissionDefault;
         @Nullable private List<String> aliases;
-        private boolean suggestedOpOnly = false; // deprecated for removal
         private boolean playerOnly = false;
         private boolean bedrockOnly = false;
         @Nullable private CommandExecutor<T> executor;
@@ -127,24 +126,6 @@ public abstract class GeyserExtensionCommand extends GeyserCommand {
             return this;
         }
 
-        @SuppressWarnings("removal") // this is our doing
-        @Override
-        public Builder<T> suggestedOpOnly(boolean suggestedOpOnly) {
-            this.suggestedOpOnly = suggestedOpOnly;
-            if (suggestedOpOnly) {
-                // the most amount of legacy/deprecated behaviour I'm willing to support
-                this.permissionDefault = TriState.NOT_SET;
-            }
-            return this;
-        }
-
-        @SuppressWarnings("removal") // this is our doing
-        @Override
-        public Builder<T> executableOnConsole(boolean executableOnConsole) {
-            this.playerOnly = !executableOnConsole;
-            return this;
-        }
-
         @Override
         public Command.Builder<T> playerOnly(boolean playerOnly) {
             this.playerOnly = playerOnly;
@@ -168,7 +149,6 @@ public abstract class GeyserExtensionCommand extends GeyserCommand {
         public GeyserExtensionCommand build() {
             // These are captured in the anonymous lambda below and shouldn't change even if the builder does
             final Class<? extends T> sourceType = this.sourceType;
-            final boolean suggestedOpOnly = this.suggestedOpOnly;
             final CommandExecutor<T> executor = this.executor;
 
             if (name == null) {
@@ -221,12 +201,6 @@ public abstract class GeyserExtensionCommand extends GeyserCommand {
                     // when this command was registered, we enabled bedrockOnly if the sourceType was a GeyserConnection.
                     // as a result, the permission checker should handle that case and this method shouldn't even be reached.
                     source.sendMessage("You must be a " + sourceType.getSimpleName() + " to run this command.");
-                }
-
-                @SuppressWarnings("removal") // this is our doing
-                @Override
-                public boolean isSuggestedOpOnly() {
-                    return suggestedOpOnly;
                 }
             };
 

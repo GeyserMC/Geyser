@@ -25,32 +25,10 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
-import org.cloudburstmc.nbt.NbtMap;
+public final class ConversionHelpers {
+    public static final ConversionHelper TWENTY_SIX_SIXTY = new Bedrock26_60(null);
+    public static final ConversionHelper TWENTY_SIX_FIFTY = new Bedrock26_50(TWENTY_SIX_SIXTY);
+    public static final ConversionHelper TWENTY_SIX_FORTY = new Bedrock26_40(TWENTY_SIX_FIFTY);
 
-/**
- * Har har funny icanhasbukkit reference, this class actually downgrades the palette for versions below 26.50,
- * as that version introduced new states for stairs and fences (server controlled now, wooo!)
- */
-public class ICanHasStates extends WildernessBoundConverter {
-    public static final ICanHasStates INSTANCE = new ICanHasStates();
-
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        tag = super.remapBlock(tag);
-
-        String name = tag.getString("name");
-        if (name.contains("_stairs")) {
-            return ConversionHelper.removeStates(tag, "minecraft:corner");
-        } else if (
-            (name.contains("_fence") && !name.contains("_fence_gate")) ||
-                name.contains("glass_pane") ||
-                name.contains("_bars") ||
-                name.equals("minecraft:trip_wire")
-        ) {
-            return ConversionHelper.removeStates(tag, "minecraft:connection_north",
-                "minecraft:connection_east", "minecraft:connection_south",
-                "minecraft:connection_west");
-        }
-        return DeepFreezeConverter.INSTANCE.remapBlock(tag);
-    }
+    private ConversionHelpers() {}
 }

@@ -1,0 +1,12 @@
+{
+  "type": "geyser:component_hash",
+  "component": "minecraft:dispense_behavior",
+  "value": [
+    "minecraft:default",
+    [
+      {
+        "type": "minecraft:drop_item"
+      }
+    ]
+  ]
+}

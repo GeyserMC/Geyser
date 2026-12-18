@@ -23,30 +23,22 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.registry.populator.conversion;
+package org.geysermc.geyser.level;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.biome.custom.CustomBiomeAppearance;
 
 /**
- * I'm so original
+ * Represents the information we store from a Java biome.
+ *
+ * @param bedrockId the vanilla Bedrock biome ID of this biome, or -1 when there is none. A
+ *                  custom biome mapped for the session takes precedence over it.
+ * @param temperature the biome's base temperature.
+ * @param downfall the biome's base downfall.
+ * @param hasPrecipitation whether rain or snow falls in this biome.
+ * @param appearance the colors and fog of a biome without a vanilla Bedrock biome, read from
+ *                   its registry data, or null for other biomes and when it sets none.
  */
-public class ICanHasMoreStates implements BlockRemapper {
-    public static final ICanHasMoreStates INSTANCE = new ICanHasMoreStates();
-
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        String name = tag.getString("name");
-        return switch (name) {
-            case "minecraft:fire" -> ConversionHelper.removeStates(tag,
-                "minecraft:connection_north", "minecraft:connection_east",
-                "minecraft:connection_south", "minecraft:connection_west", "minecraft:connection_up");
-            case "minecraft:chorus_plant" -> ConversionHelper.removeStates(tag,
-                "minecraft:connection_north", "minecraft:connection_east",
-                "minecraft:connection_south", "minecraft:connection_west", "minecraft:connection_up",
-                "minecraft:connection_down");
-            case "minecraft:redstone_wire" -> ConversionHelper.removeStates(tag, "redstone_north",
-                "redstone_east", "redstone_south", "redstone_west");
-            default -> DeepFreezeConverter.INSTANCE.remapBlock(tag);
-        };
-    }
+public record JavaBiome(int bedrockId, float temperature, float downfall, boolean hasPrecipitation,
+                        @Nullable CustomBiomeAppearance appearance) {
 }

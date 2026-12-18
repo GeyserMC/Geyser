@@ -25,32 +25,112 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
-import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.registry.populator.BlockRegistryPopulator;
+import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.level.block.type.Block;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 // A variety of methods to help with re-mapping blocks and items to older versions.
-public class ConversionHelper {
+public abstract class ConversionHelper implements BlockRemapper, JavaItemRemapper {
+    private final @Nullable ConversionHelper parent;
+    private final Map<String, String> blockMappings = new HashMap<>();
+    private final List<CustomBlockMapper> customBlockMappers = new ArrayList<>();
+    private final Set<String> clearBlockStates = new HashSet<>();
 
-    static NbtMap withName(NbtMap tag, String name) {
-        return withId(tag, "minecraft:" + name);
+    private final Map<Item, Item> itemMappings = new HashMap<>();
+
+    protected ConversionHelper(@Nullable ConversionHelper parent) {
+        this.parent = parent;
+        while (parent != null) {
+            assert parent.parent != this : "Parent may not reference back to this helper";
+            parent = parent.parent;
+        }
     }
 
-    static NbtMap withId(NbtMap tag, String id) {
-        NbtMapBuilder builder = tag.toBuilder();
-        builder.replace("name", id);
-        return builder.build();
+    @Override
+    public NbtMap remapBlock(NbtMap tag) {
+        if (parent != null) {
+            tag = parent.remapBlock(tag);
+        }
+
+        String name = tag.getString("name");
+        String replacement = blockMappings.getOrDefault(name, name);
+        if (clearBlockStates.contains(tag.getString("name"))) {
+            tag = ConversionHelper.withoutStates(replacement);
+        } else {
+            tag = ConversionHelper.withId(tag, replacement);
+        }
+
+        for (CustomBlockMapper custom : customBlockMappers) {
+            if (custom.idPredicate.test(replacement)) {
+                tag = custom.remapper.remapBlock(tag);
+            }
+        }
+
+        return tag;
     }
 
-    static NbtMap withoutStates(String id) {
-        NbtMapBuilder tagBuilder = NbtMap.builder();
-        tagBuilder.putString("name", id);
-        tagBuilder.putCompound("states", NbtMap.EMPTY);
-        return tagBuilder.build();
+    @Override
+    public Item remapItem(Item item) {
+        if (parent != null) {
+            item = parent.remapItem(item);
+        }
+        return itemMappings.getOrDefault(item, item);
     }
 
-    static NbtMap removeStates(NbtMap map, String firstState, String... otherStates) {
+    @Override
+    public boolean isJavaOnly(Item item) {
+        return itemMappings.containsKey(item) || (parent != null && parent.isJavaOnly(item));
+    }
+
+    protected final void addBlock(Block newBlock, Block fallback) {
+        addBlock(newBlock, fallback, false);
+    }
+
+    protected final void addBlock(Block newBlock, Block fallback, boolean clearBlockStates) {
+        addBlock(newBlock.javaIdentifier().asString(), fallback.javaIdentifier().asString(), newBlock.asItem(), fallback.asItem(), clearBlockStates);
+    }
+
+    protected final void addBlock(String newBlock, String blockFallback, Item newItem, Item itemFallback, boolean clearStates) {
+        addBlockOnly(newBlock, blockFallback, clearStates);
+        addItem(newItem, itemFallback);
+    }
+
+    protected final void addBlockOnly(String newBlock, String fallback) {
+        addBlockOnly(newBlock, fallback, false);
+    }
+
+    protected final void addBlockOnly(String newBlock, String fallback, boolean clearStates) {
+        assert !blockMappings.containsKey(newBlock) : "duplicate fallback registered for " + newBlock;
+        blockMappings.put(newBlock, fallback);
+        if (clearStates) {
+            clearBlockStates.add(newBlock);
+        }
+    }
+
+    protected final void addBlockCustom(String block, BlockRemapper remapper) {
+        addBlockCustom(Predicate.isEqual(block), remapper);
+    }
+
+    protected final void addBlockCustom(Predicate<String> idPredicate, BlockRemapper remapper) {
+        customBlockMappers.add(new CustomBlockMapper(idPredicate, remapper));
+    }
+
+    protected final void addItem(Item newItem, Item fallback) {
+        assert !itemMappings.containsKey(newItem) : "duplicate fallback registered for " + newItem;
+        itemMappings.put(newItem, fallback);
+    }
+
+    protected static NbtMap removeStates(NbtMap map, String firstState, String... otherStates) {
         NbtMapBuilder builder = map.toBuilder();
         NbtMapBuilder states = map.getCompound("states").toBuilder();
         states.remove(firstState);
@@ -60,4 +140,19 @@ public class ConversionHelper {
         builder.putCompound("states", states.build());
         return builder.build();
     }
+
+    protected static NbtMap withId(NbtMap tag, String id) {
+        NbtMapBuilder builder = tag.toBuilder();
+        builder.replace("name", id);
+        return builder.build();
+    }
+
+    private static NbtMap withoutStates(String id) {
+        NbtMapBuilder tagBuilder = NbtMap.builder();
+        tagBuilder.putString("name", id);
+        tagBuilder.putCompound("states", NbtMap.EMPTY);
+        return tagBuilder.build();
+    }
+
+    private record CustomBlockMapper(Predicate<String> idPredicate, BlockRemapper remapper) {}
 }

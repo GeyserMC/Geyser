@@ -225,6 +225,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<FishingHookEntity> FISHING_BOBBER;
     public static final VanillaEntityType<FoxEntity> FOX;
     public static final VanillaEntityType<FrogEntity> FROG;
+    public static final VanillaEntityType<ZombieEntity> FROSTBITE;
     public static final VanillaEntityType<FurnaceMinecartEntity> FURNACE_MINECART; // Not present on Bedrock
     public static final VanillaEntityType<GhastEntity> GHAST;
     public static final VanillaEntityType<GiantEntity> GIANT;
@@ -237,6 +238,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<MinecartEntity> HOPPER_MINECART;
     public static final VanillaEntityType<HorseEntity> HORSE;
     public static final VanillaEntityType<ZombieEntity> HUSK;
+    public static final VanillaEntityType<ThrowableItemEntity> ICE_BALL;
     public static final VanillaEntityType<SpellcasterIllagerEntity> ILLUSIONER; // Not present on Bedrock
     public static final VanillaEntityType<InteractionEntity> INTERACTION;
     public static final VanillaEntityType<IronGolemEntity> IRON_GOLEM;
@@ -510,6 +512,10 @@ public final class VanillaEntities {
                     .heightAndWidth(0.25f)
                     .bedrockIdentifier("minecraft:xp_bottle")
                     .build();
+            ICE_BALL = VanillaEntityType.inherited(ThrowableItemEntity::new, throwableItemBase)
+                .type(EntityType.ICE_BALL)
+                .heightAndWidth(0.25f)
+                .build();
             SPLASH_POTION = VanillaEntityType.inherited(ThrownPotionEntity::new, throwableItemBase)
                     .type(EntityType.SPLASH_POTION)
                     .heightAndWidth(0.25f)
@@ -623,7 +629,7 @@ public final class VanillaEntities {
                     .build();
 
             // Bedrock exclusive entity
-            Identifier dangerousSkull = Identifier.of("wither_skull_dangerous");
+            Identifier dangerousSkull = WitherSkullEntity.DANGEROUS_SKULL;
             BedrockEntityDefinition bedrockDefinition = BedrockEntityDefinition.builder()
                 .identifier(dangerousSkull)
                 .build();
@@ -888,7 +894,12 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setZombieBaby)
                     .addTranslator(null) // "set special type", doesn't do anything
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToDrowned)
+                    .addTranslator(null) // Convertion to frostbite, FIXME 26.4
                     .build();
+            FROSTBITE = VanillaEntityType.inherited(ZombieEntity::new, ZOMBIE)
+                .type(EntityType.FROSTBITE)
+                .height(1.95f).width(0.6f)
+                .build();
             ZOMBIE_VILLAGER = VanillaEntityType.inherited(ZombieVillagerEntity::new, ZOMBIE)
                     .type(EntityType.ZOMBIE_VILLAGER)
                     .height(1.8f).width(0.6f)

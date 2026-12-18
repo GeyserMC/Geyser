@@ -5,8 +5,10 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "server.BlockPlaceMixin",
+    "server.ConnectionAccessor",
     "server.PistonBaseBlockMixin",
-    "server.ServerConnectionListenerMixin"
+    "server.ServerConnectionListenerMixin",
+    "server.ServerLoginPacketListenerImplMixin"
   ],
   "server": [
     "server.DedicatedServerMixin"

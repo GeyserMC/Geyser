@@ -23,22 +23,19 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.registry.populator.conversion;
+package org.geysermc.geyser;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.registry.populator.DataComponentRegistryPopulator;
+import org.junit.platform.launcher.LauncherSession;
+import org.junit.platform.launcher.LauncherSessionListener;
 
-public class DeepFreezeConverter implements BlockRemapper {
-    public static final DeepFreezeConverter INSTANCE = new DeepFreezeConverter();
+public class DefaultItemComponentsListener implements LauncherSessionListener {
 
     @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        String name = tag.getString("name");
-
-        if (name.equals("minecraft:unpowered_repeater") || name.equals("minecraft:powered_repeater")) {
-            return ConversionHelper.removeStates(tag, "locked");
-        } else if (name.equals("minecraft:scaffolding")) {
-            return ConversionHelper.removeStates(tag, "bottom");
-        }
-        return tag;
+    public void launcherSessionOpened(LauncherSession session) {
+        DataComponentRegistryPopulator.load(GeyserResources.DEFAULT);
+        BuiltInJavaRegistries.bootstrap();
+        BuiltInJavaRegistries.freeze();
     }
 }

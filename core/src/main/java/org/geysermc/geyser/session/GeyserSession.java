@@ -117,7 +117,6 @@ import org.geysermc.cumulus.form.Form;
 import org.geysermc.cumulus.form.util.FormBuilder;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
-import org.geysermc.geyser.api.bedrock.camera.CameraShake;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
@@ -139,7 +138,6 @@ import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
-import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.erosion.AbstractGeyserboundPacketHandler;
@@ -178,6 +176,7 @@ import org.geysermc.geyser.session.cache.BookEditCache;
 import org.geysermc.geyser.session.cache.BundleCache;
 import org.geysermc.geyser.session.cache.ChunkCache;
 import org.geysermc.geyser.session.cache.ComponentCache;
+import org.geysermc.geyser.session.cache.CustomBiomeCache;
 import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.EntityEffectCache;
 import org.geysermc.geyser.session.cache.FormCache;
@@ -201,6 +200,7 @@ import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
+import org.geysermc.geyser.translator.text.TextTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.CooldownUtils;
 import org.geysermc.geyser.util.EntityUtils;
@@ -268,7 +268,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Getter
-public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider {
+public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider, TextTranslator {
     private static final String UNKNOWN_LOG_NAME = "This account";
 
     private final GeyserImpl geyser;
@@ -306,6 +306,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final BookEditCache bookEditCache;
     private final BundleCache bundleCache;
     private final ChunkCache chunkCache;
+    private final CustomBiomeCache customBiomeCache;
     private final EntityCache entityCache;
     private final EntityEffectCache effectCache;
     private final FormCache formCache;
@@ -887,6 +888,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.bookEditCache = new BookEditCache(this);
         this.bundleCache = new BundleCache(this);
         this.chunkCache = new ChunkCache(this);
+        this.customBiomeCache = new CustomBiomeCache(this);
         this.entityCache = new EntityCache(this);
         this.effectCache = new EntityEffectCache();
         this.formCache = new FormCache(this);
@@ -981,7 +983,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     private void sendRegistryDefinitions() {
         BiomeDefinitionListPacket biomeDefinitionListPacket = new BiomeDefinitionListPacket();
-        biomeDefinitionListPacket.setBiomes(Registries.BIOMES.get());
+        biomeDefinitionListPacket.setBiomes(customBiomeCache.loginDefinitions());
         upstream.sendPacket(biomeDefinitionListPacket);
 
         AvailableEntityIdentifiersPacket entityPacket = new AvailableEntityIdentifiersPacket();
@@ -1731,7 +1733,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Override
     public void requestOffhandSwap() {
-        ServerboundPlayerActionPacket swapHandsPacket = new ServerboundPlayerActionPacket(PlayerAction.SWAP_HANDS, Vector3i.ZERO,
+        ServerboundPlayerActionPacket swapHandsPacket = new ServerboundPlayerActionPacket(PlayerAction.SWAP_ITEM_WITH_OFFHAND, Vector3i.ZERO,
             Direction.DOWN, 0);
         sendDownstreamGamePacket(swapHandsPacket);
     }
@@ -2591,6 +2593,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     @Override
+    public String convertText(Component component) {
+        return MessageTranslator.convertMessage(component, locale);
+    }
+
+    @Override
     public @NonNull String bedrockUsername() {
         return authData != null ? authData.name() : "unknown (pre-login)";
     }
@@ -2711,31 +2718,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Override
     public @NonNull EntityData entities() {
         return this.entityData;
-    }
-
-    @Override
-    public void shakeCamera(float intensity, float duration, @NonNull CameraShake type) {
-        this.cameraData.shakeCamera(intensity, duration, type);
-    }
-
-    @Override
-    public void stopCameraShake() {
-        this.cameraData.stopCameraShake();
-    }
-
-    @Override
-    public void sendFog(String... fogNameSpaces) {
-        this.cameraData.sendFog(fogNameSpaces);
-    }
-
-    @Override
-    public void removeFog(String... fogNameSpaces) {
-        this.cameraData.removeFog(fogNameSpaces);
-    }
-
-    @Override
-    public @NonNull Set<String> fogEffects() {
-        return this.cameraData.fogEffects();
     }
 
     @Override

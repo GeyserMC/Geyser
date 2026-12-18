@@ -23,7 +23,21 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-@NullMarked
-package org.geysermc.geyser.api.event.downstream;
+package org.geysermc.geyser.registry.populator.conversion;
 
-import org.jspecify.annotations.NullMarked;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.item.type.Item;
+
+@FunctionalInterface
+public interface JavaItemRemapper {
+
+    @Nullable Item remapItem(Item item);
+
+    default boolean isJavaOnly(Item item) {
+        return remapItem(item) != null;
+    }
+
+    static JavaItemRemapper identity() {
+        return item -> item;
+    }
+}

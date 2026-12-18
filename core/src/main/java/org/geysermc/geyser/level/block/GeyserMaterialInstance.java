@@ -72,11 +72,6 @@ public class GeyserMaterialInstance implements MaterialInstance {
     }
 
     @Override
-    public boolean ambientOcclusion() {
-        return ambientOcclusionExponent > 0.0F;
-    }
-
-    @Override
     public float ambientOcclusionExponent() {
         return ambientOcclusionExponent;
     }
@@ -128,11 +123,6 @@ public class GeyserMaterialInstance implements MaterialInstance {
         public Builder faceDimming(boolean faceDimming) {
             this.faceDimming = faceDimming;
             return this;
-        }
-
-        @Override
-        public Builder ambientOcclusion(boolean ambientOcclusion) {
-            return ambientOcclusionExponent(ambientOcclusion ? 1.0F : 0.0F);
         }
 
         @Override

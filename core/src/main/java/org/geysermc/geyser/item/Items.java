@@ -77,6 +77,18 @@ public final class Items {
     public static final Item COBBLED_DEEPSLATE = register(new BlockItem(builder(), Blocks.COBBLED_DEEPSLATE));
     public static final Item POLISHED_DEEPSLATE = register(new BlockItem(builder(), Blocks.POLISHED_DEEPSLATE));
     public static final Item CALCITE = register(new BlockItem(builder(), Blocks.CALCITE));
+    public static final Item CALCITE_PILLAR = register(new BlockItem(builder(), Blocks.CALCITE_PILLAR));
+    public static final Item CALCITE_SLAB = register(new BlockItem(builder(), Blocks.CALCITE_SLAB));
+    public static final Item CALCITE_STAIRS = register(new BlockItem(builder(), Blocks.CALCITE_STAIRS));
+    public static final Item CALCITE_WALL = register(new BlockItem(builder(), Blocks.CALCITE_WALL));
+    public static final Item POLISHED_CALCITE = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE));
+    public static final Item POLISHED_CALCITE_SLAB = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_SLAB));
+    public static final Item POLISHED_CALCITE_STAIRS = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_STAIRS));
+    public static final Item POLISHED_CALCITE_WALL = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_WALL));
+    public static final Item POLISHED_CALCITE_BRICKS = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_BRICKS));
+    public static final Item POLISHED_CALCITE_BRICK_SLAB = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_BRICK_SLAB));
+    public static final Item POLISHED_CALCITE_BRICK_STAIRS = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_BRICK_STAIRS));
+    public static final Item POLISHED_CALCITE_BRICK_WALL = register(new BlockItem(builder(), Blocks.POLISHED_CALCITE_BRICK_WALL));
     public static final Item TUFF = register(new BlockItem(builder(), Blocks.TUFF));
     public static final Item TUFF_SLAB = register(new BlockItem(builder(), Blocks.TUFF_SLAB));
     public static final Item TUFF_STAIRS = register(new BlockItem(builder(), Blocks.TUFF_STAIRS));
@@ -478,6 +490,10 @@ public final class Items {
     public static final Item SNOW = register(new BlockItem(builder(), Blocks.SNOW));
     public static final Item ICE = register(new BlockItem(builder(), Blocks.ICE));
     public static final Item SNOW_BLOCK = register(new BlockItem(builder(), Blocks.SNOW_BLOCK));
+    public static final Item SNOW_BRICKS = register(new BlockItem(builder(), Blocks.SNOW_BRICKS));
+    public static final Item SNOW_BRICK_STAIRS = register(new BlockItem(builder(), Blocks.SNOW_BRICK_STAIRS));
+    public static final Item SNOW_BRICK_SLAB = register(new BlockItem(builder(), Blocks.SNOW_BRICK_SLAB));
+    public static final Item SNOW_BRICK_WALL = register(new BlockItem(builder(), Blocks.SNOW_BRICK_WALL));
     public static final Item CACTUS = register(new BlockItem(builder(), Blocks.CACTUS));
     public static final Item CACTUS_FLOWER = register(new BlockItem(builder(), Blocks.CACTUS_FLOWER));
     public static final Item CLAY = register(new BlockItem(builder(), Blocks.CLAY));
@@ -572,6 +588,7 @@ public final class Items {
     public static final Item SCULK_VEIN = register(new BlockItem(builder(), Blocks.SCULK_VEIN));
     public static final Item SCULK_CATALYST = register(new BlockItem(builder(), Blocks.SCULK_CATALYST));
     public static final Item SCULK_SHRIEKER = register(new BlockItem(builder(), Blocks.SCULK_SHRIEKER));
+    public static final Item CHISELED_SOULSHALE = register(new BlockItem(builder(), Blocks.CHISELED_SOULSHALE));
     public static final Item ENCHANTING_TABLE = register(new BlockItem(builder(), Blocks.ENCHANTING_TABLE));
     public static final Item END_PORTAL_FRAME = register(new BlockItem(builder(), Blocks.END_PORTAL_FRAME));
     public static final Item END_STONE = register(new BlockItem(builder(), Blocks.END_STONE));
@@ -663,6 +680,11 @@ public final class Items {
     public static final Item BLACK_CARPET = register(new BlockItem(builder(), Blocks.BLACK_CARPET));
     public static final Item TERRACOTTA = register(new BlockItem(builder(), Blocks.TERRACOTTA));
     public static final Item PACKED_ICE = register(new BlockItem(builder(), Blocks.PACKED_ICE));
+    public static final Item PACKED_ICE_BRICKS = register(new BlockItem(builder(), Blocks.PACKED_ICE_BRICKS));
+    public static final Item PACKED_ICE_BRICK_SLAB = register(new BlockItem(builder(), Blocks.PACKED_ICE_BRICK_SLAB));
+    public static final Item PACKED_ICE_BRICK_STAIRS = register(new BlockItem(builder(), Blocks.PACKED_ICE_BRICK_STAIRS));
+    public static final Item PACKED_ICE_BRICK_WALL = register(new BlockItem(builder(), Blocks.PACKED_ICE_BRICK_WALL));
+    public static final Item CHISELED_PACKED_ICE = register(new BlockItem(builder(), Blocks.CHISELED_PACKED_ICE));
     public static final Item DIRT_PATH = register(new BlockItem(builder(), Blocks.DIRT_PATH));
     public static final Item SUNFLOWER = register(new BlockItem(builder(), Blocks.SUNFLOWER));
     public static final Item LILAC = register(new BlockItem(builder(), Blocks.LILAC));
@@ -852,6 +874,7 @@ public final class Items {
     public static final Item DEAD_FIRE_CORAL_FAN = register(new BlockItem(builder(), Blocks.DEAD_FIRE_CORAL_FAN, Blocks.DEAD_FIRE_CORAL_WALL_FAN));
     public static final Item DEAD_HORN_CORAL_FAN = register(new BlockItem(builder(), Blocks.DEAD_HORN_CORAL_FAN, Blocks.DEAD_HORN_CORAL_WALL_FAN));
     public static final Item BLUE_ICE = register(new BlockItem(builder(), Blocks.BLUE_ICE));
+    public static final Item BRITTLE_ICE = register(new BlockItem(builder(), Blocks.BRITTLE_ICE));
     public static final Item CONDUIT = register(new BlockItem(builder(), Blocks.CONDUIT));
     public static final Item POLISHED_GRANITE_STAIRS = register(new BlockItem(builder(), Blocks.POLISHED_GRANITE_STAIRS));
     public static final Item SMOOTH_RED_SANDSTONE_STAIRS = register(new BlockItem(builder(), Blocks.SMOOTH_RED_SANDSTONE_STAIRS));
@@ -1198,6 +1221,7 @@ public final class Items {
     public static final Item LAVA_BUCKET = register(new Item("lava_bucket", builder()));
     public static final Item POWDER_SNOW_BUCKET = register(new BlockItem("powder_snow_bucket", builder(), Blocks.POWDER_SNOW));
     public static final Item SNOWBALL = register(new Item("snowball", builder()));
+    public static final Item ICE_BALL = register(new Item("ice_ball", builder()));
     public static final Item LEATHER = register(new Item("leather", builder()));
     public static final Item MILK_BUCKET = register(new Item("milk_bucket", builder()));
     public static final Item PUFFERFISH_BUCKET = register(new Item("pufferfish_bucket", builder()));
@@ -1391,6 +1415,7 @@ public final class Items {
     public static final Item BOGGED_SPAWN_EGG = register(new SpawnEggItem("bogged_spawn_egg", builder()));
     public static final Item CAMEL_HUSK_SPAWN_EGG = register(new SpawnEggItem("camel_husk_spawn_egg", builder()));
     public static final Item DROWNED_SPAWN_EGG = register(new SpawnEggItem("drowned_spawn_egg", builder()));
+    public static final Item FROSTBITE_SPAWN_EGG = register(new SpawnEggItem("frostbite_spawn_egg", builder()));
     public static final Item HUSK_SPAWN_EGG = register(new SpawnEggItem("husk_spawn_egg", builder()));
     public static final Item PARCHED_SPAWN_EGG = register(new SpawnEggItem("parched_spawn_egg", builder()));
     public static final Item SKELETON_SPAWN_EGG = register(new SpawnEggItem("skeleton_spawn_egg", builder()));
@@ -1533,6 +1558,7 @@ public final class Items {
     public static final Item MUSIC_DISC_CREATOR = register(new Item("music_disc_creator", builder()));
     public static final Item MUSIC_DISC_CREATOR_MUSIC_BOX = register(new Item("music_disc_creator_music_box", builder()));
     public static final Item MUSIC_DISC_FAR = register(new Item("music_disc_far", builder()));
+    public static final Item MUSIC_DISC_FLURRY = register(new Item("music_disc_flurry", builder()));
     public static final Item MUSIC_DISC_LAVA_CHICKEN = register(new Item("music_disc_lava_chicken", builder()));
     public static final Item MUSIC_DISC_MALL = register(new Item("music_disc_mall", builder()));
     public static final Item MUSIC_DISC_MELLOHI = register(new Item("music_disc_mellohi", builder()));
@@ -1636,6 +1662,8 @@ public final class Items {
     public static final Item MEDIUM_AMETHYST_BUD = register(new BlockItem(builder(), Blocks.MEDIUM_AMETHYST_BUD));
     public static final Item LARGE_AMETHYST_BUD = register(new BlockItem(builder(), Blocks.LARGE_AMETHYST_BUD));
     public static final Item AMETHYST_CLUSTER = register(new BlockItem(builder(), Blocks.AMETHYST_CLUSTER));
+    public static final Item ICE_CRYSTAL = register(new BlockItem(builder(), Blocks.ICE_CRYSTAL));
+    public static final Item ICICLE = register(new BlockItem(builder(), Blocks.ICICLE));
     public static final Item POINTED_DRIPSTONE = register(new BlockItem(builder(), Blocks.POINTED_DRIPSTONE));
     public static final Item SULFUR_SPIKE = register(new BlockItem(builder(), Blocks.SULFUR_SPIKE));
     public static final Item OCHRE_FROGLIGHT = register(new BlockItem(builder(), Blocks.OCHRE_FROGLIGHT));
