@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -119,7 +119,11 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                     }
                     javaToBedrockRecipeIds.put(contents.id(), List.copyOf(bedrockRecipeIds));
                 }
-                case SmithingRecipeDisplay smithingRecipe -> netId += session.getTrimRecipes().addSmithingRecipe(contents, smithingRecipe, netId).addToPacket(session, craftingDataPacket);
+                case SmithingRecipeDisplay smithingRecipe -> {
+                    netId += session.getTrimRecipes().addSmithingRecipe(contents, smithingRecipe, netId).addToPacket(session, craftingDataPacket);
+                    // Smithing recipes can't be locked on Bedrock; this only stops a repeated unlock from adding it twice
+                    javaToBedrockRecipeIds.put(contents.id(), List.of());
+                }
                 default -> GeyserImpl.getInstance().getLogger().debug("Ignoring unknown recipe display type! " + entry);
             }
         }
@@ -130,6 +134,9 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             // accidentally get refactored out during Java 1.21.3. :)
             session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
+        } else if (!craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
+            // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a packet of its own
+            session.sendUpstreamPacket(craftingDataPacket);
         }
         session.getLastRecipeNetId().set(netId);
     }
