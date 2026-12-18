@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -35,6 +35,7 @@ import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.protocol.bedrock.data.biome.BiomeDefinitions;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.biome.custom.CustomBiomeDefinition;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.waypoint.CustomWaypointStyle;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
@@ -54,6 +55,7 @@ import org.geysermc.geyser.registry.loader.SoundRegistryLoader;
 import org.geysermc.geyser.registry.loader.SoundTranslatorRegistryLoader;
 import org.geysermc.geyser.registry.loader.WaypointStyleLoader;
 import org.geysermc.geyser.registry.mappings.MappingsType;
+import org.geysermc.geyser.registry.populator.CustomBiomeRegistryPopulator;
 import org.geysermc.geyser.registry.populator.DataComponentRegistryPopulator;
 import org.geysermc.geyser.registry.populator.ItemRegistryPopulator;
 import org.geysermc.geyser.registry.populator.PacketRegistryPopulator;
@@ -112,16 +114,22 @@ public final class Registries {
     public static final SimpleDeferredRegistry<NbtMap> BIOMES_NBT = SimpleDeferredRegistry.create("bedrock/biome_definitions.dat", RegistryLoaders.NBT);
 
     /**
-     * A registry holding biome data for all known biomes.
+     * A registry holding the vanilla Bedrock biome definitions.
      */
     public static final SimpleDeferredRegistry<BiomeDefinitions> BIOMES = SimpleDeferredRegistry.create("bedrock/stripped_biome_definitions.json", RegistryLoaders.BIOME_LOADER);
 
     /**
-     * A mapped registry which stores Java biome identifiers and their Bedrock biome identifier.
+     * A mapped registry which stores each Java biome identifier and the numeric ID of the
+     * vanilla Bedrock biome it maps to.
      */
     public static final SimpleDeferredRegistry<Object2IntMap<String>> BIOME_IDENTIFIERS = SimpleDeferredRegistry.create("mappings/biomes.json", BiomeIdentifierRegistryLoader::new);
 
     public static final SimpleMappedDeferredRegistry<Key, Key> DECORATED_POT_ASSETS = SimpleMappedDeferredRegistry.create("mappings/decorated_pot_patterns.json", PotPatternRegistryLoader::new);
+
+    /**
+     * A mapped registry which stores Java biome identifiers to the custom biome definitions registered for them.
+     */
+    public static final SimpleMappedRegistry<Identifier, CustomBiomeDefinition> CUSTOM_BIOMES = SimpleMappedRegistry.create(RegistryLoaders.empty(Object2ObjectOpenHashMap::new));
 
     /**
      * A mapped registry which stores a block entity identifier to its {@link BlockEntityTranslator}.
@@ -270,5 +278,8 @@ public final class Registries {
 
         // Freeze registries holding built-in Java Edition content (populators may have registered custom content)
         BuiltInJavaRegistries.freeze();
+
+        // Reads the server's registries, which build on the frozen built-in ones
+        CustomBiomeRegistryPopulator.populate();
     }
 }
