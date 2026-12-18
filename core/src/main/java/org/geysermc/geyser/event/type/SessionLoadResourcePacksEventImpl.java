@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -33,7 +33,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackStackPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePacksInfoPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.network.bedrock.nethernet.NetherNetServer;
 import org.geysermc.geyser.api.event.bedrock.SessionLoadResourcePacksEvent;
+import org.geysermc.geyser.api.pack.PathPackCodec;
 import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.api.pack.ResourcePackManifest;
 import org.geysermc.geyser.api.pack.UrlPackCodec;
@@ -215,18 +217,28 @@ public class SessionLoadResourcePacksEventImpl extends SessionLoadResourcePacksE
         List<ResourcePacksInfoPacket.Entry> entries = new ArrayList<>();
 
         boolean anyCdn = packs.values().stream().anyMatch(holder -> holder.codec() instanceof UrlPackCodec);
+        // Every pack needs a URL, or the client downloads none of them
+        NetherNetServer netherNet = GeyserImpl.getInstance().getNetherNetServer();
+        boolean serve = netherNet != null && packs.values().stream()
+            .allMatch(holder -> holder.codec() instanceof UrlPackCodec || holder.codec() instanceof PathPackCodec);
         boolean warned = false;
 
         for (ResourcePackHolder holder : packs.values()) {
-            if (!warned && anyCdn && !(holder.codec() instanceof UrlPackCodec)) {
+            GeyserResourcePack pack = holder.pack();
+            ResourcePackManifest.Header header = pack.manifest().header();
+
+            String url = cdnUrl(pack);
+            if (serve && url.isEmpty() && holder.codec() instanceof PathPackCodec path) {
+                url = Objects.requireNonNullElse(netherNet.packUrl(session, header.uuid(), header.version().toString(), path.path()), "");
+            }
+            if (!warned && anyCdn && url.isEmpty()) {
                 GeyserImpl.getInstance().getLogger().warning("Mixing pack codecs will result in all UrlPackCodec delivered packs to fall back to non-cdn delivery!");
                 warned = true;
             }
-            GeyserResourcePack pack = holder.pack();
-            ResourcePackManifest.Header header = pack.manifest().header();
+
             entries.add(new ResourcePacksInfoPacket.Entry(
                 header.uuid(), header.version().toString(), pack.codec().size(), pack.contentKey(),
-                subpackName(pack), header.uuid().toString(), false, false, false, cdnUrl(pack))
+                subpackName(pack), header.uuid().toString(), false, false, false, url)
             );
         }
 
