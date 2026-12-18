@@ -62,15 +62,16 @@ public class GeyserMain {
             helpStream = GeyserMain.class.getClassLoader().getResourceAsStream("languages/run-help/en_US.txt");
         }
 
-        Scanner help = new Scanner(Objects.requireNonNull(helpStream), StandardCharsets.UTF_8).useDelimiter("\\Z");
-        String line;
-        while (help.hasNext()) {
-            line = help.next();
+        try (Scanner help = new Scanner(Objects.requireNonNull(helpStream), StandardCharsets.UTF_8).useDelimiter("\\Z")) {
+            String line;
+            while (help.hasNext()) {
+                line = help.next();
 
-            line = line.replace("${plugin_type}", this.getPluginType());
-            line = line.replace("${plugin_folder}", this.getPluginFolder());
+                line = line.replace("${plugin_type}", this.getPluginType());
+                line = line.replace("${plugin_folder}", this.getPluginFolder());
 
-            message.append(line).append("\n");
+                message.append(line).append("\n");
+            }
         }
 
         return message.toString();
