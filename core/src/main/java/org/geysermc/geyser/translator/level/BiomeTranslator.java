@@ -60,6 +60,7 @@ public class BiomeTranslator {
      * {@link #bedrockBiomeId(GeyserSession, JavaRegistryLookup, int)}.
      */
     public static final int UNKNOWN_BIOME = -1;
+    private static final int JAVA_BIOME_CELLS = 4096;
 
     public static JavaBiome loadServerBiome(RegistryEntryContext entry) {
         NbtMap data = entry.dataAsMap();
@@ -168,8 +169,6 @@ public class BiomeTranslator {
             return storage;
         }
     }
-
-    private static final int JAVA_BIOME_CELLS = 4096;
 
     /**
      * Converts a Java biome index (YZX order) into the Bedrock storage index (XZY order).
