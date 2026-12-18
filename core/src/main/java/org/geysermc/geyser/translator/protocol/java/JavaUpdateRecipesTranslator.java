@@ -39,6 +39,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemDescripto
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TrimDataPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.recipe.GeyserStonecutterData;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
@@ -50,6 +51,7 @@ import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
@@ -106,6 +108,10 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             session.getCraftingRecipes().clear();
             session.getJavaToBedrockRecipeIds().clear();
             session.getTrimRecipes().clearSmithingRecipes();
+
+            // Recipes learned from a crafting result aren't in the recipe book, so learn the open grid's result again
+            InventoryHolder<?> holder = Objects.requireNonNullElse(session.getInventoryHolder(), session.getPlayerInventoryHolder());
+            JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
         }
 
         // As we now populate recipes that can differ,
