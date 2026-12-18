@@ -166,18 +166,7 @@ public interface GeyserEntity {
      * @since 2.9.0
      */
     default <T> void updateProperty(GeyserEntityProperty<T> property, @Nullable T value) {
-        this.updatePropertiesBatched(consumer -> consumer.update(property, value));
-    }
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.11.0: use {@link #updateProperty(GeyserEntityProperty, Object)} instead
-     * @since 2.9.0
-     */
-    @Deprecated(since = "2.11.0", forRemoval = true)
-    default void updatePropertiesBatched(Consumer<BatchPropertyUpdater> consumer) {
-        this.updatePropertiesBatched(consumer, false);
+        this.updatePropertiesBatched(consumer -> consumer.update(property, value), false);
     }
 
     /**

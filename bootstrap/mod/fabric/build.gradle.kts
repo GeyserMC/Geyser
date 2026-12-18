@@ -50,8 +50,10 @@ dependencies {
     shadowBundle(projects.api)
     shadowBundle(projects.common)
 
-    implementation(libs.cloud.fabric)
-    include(libs.cloud.fabric)
+    // implementation(libs.cloud.fabric)
+    // include(libs.cloud.fabric)
+    implementation(libs.mini.cloud.fabric)
+    include(libs.mini.cloud.fabric)
     include(libs.fabric.permissions.api)
 }
 

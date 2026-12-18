@@ -87,7 +87,7 @@ public final class GameProtocol {
         register(Bedrock_v2169.CODEC, "26.45");
         register(Bedrock_v2193.CODEC, "26.50", "26.51", "26.52");
         register(Bedrock_v2225.CODEC, "26.60", "26.61", "26.62", "26.63", "26.64", "26.65", "26.66");
-        register(Bedrock_v2259.CODEC, "26.70");
+        register(Bedrock_v2259.CODEC, "26.70", "26.71");
 
         MinecraftVersion latestBedrock = SUPPORTED_BEDROCK_VERSIONS.getLast();
         DEFAULT_BEDROCK_VERSION = latestBedrock.versionString();

@@ -239,6 +239,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<MinecartEntity> HOPPER_MINECART;
     public static final VanillaEntityType<HorseEntity> HORSE;
     public static final VanillaEntityType<ZombieEntity> HUSK;
+    public static final VanillaEntityType<ThrowableItemEntity> ICE_BALL;
     public static final VanillaEntityType<SpellcasterIllagerEntity> ILLUSIONER; // Not present on Bedrock
     public static final VanillaEntityType<InteractionEntity> INTERACTION;
     public static final VanillaEntityType<IronGolemEntity> IRON_GOLEM;
@@ -336,7 +337,7 @@ public final class VanillaEntities {
     /**
      * Is not sent over the network
      */
-    public static final VanillaEntityType<EnderDragonPartEntity> ENDER_DRAGON_PART;
+    public static final UntypedEntityType<EnderDragonPartEntity> ENDER_DRAGON_PART;
 
     public static final float PLAYER_ENTITY_OFFSET;
 
@@ -512,6 +513,10 @@ public final class VanillaEntities {
                     .heightAndWidth(0.25f)
                     .bedrockIdentifier("minecraft:xp_bottle")
                     .build();
+            ICE_BALL = VanillaEntityType.inherited(ThrowableItemEntity::new, throwableItemBase)
+                .type(EntityType.ICE_BALL)
+                .heightAndWidth(0.25f)
+                .build();
             SPLASH_POTION = VanillaEntityType.inherited(ThrownPotionEntity::new, throwableItemBase)
                     .type(EntityType.SPLASH_POTION)
                     .heightAndWidth(0.25f)
@@ -629,7 +634,7 @@ public final class VanillaEntities {
                     .build();
 
             // Bedrock exclusive entity
-            Identifier dangerousSkull = Identifier.of("wither_skull_dangerous");
+            Identifier dangerousSkull = WitherSkullEntity.DANGEROUS_SKULL;
             BedrockEntityDefinition bedrockDefinition = BedrockEntityDefinition.builder()
                 .identifier(dangerousSkull)
                 .build();
@@ -894,7 +899,12 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setZombieBaby)
                     .addTranslator(null) // "set special type", doesn't do anything
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToDrowned)
+                    .addTranslator(null) // Convertion to frostbite, FIXME 26.4
                     .build();
+            FROSTBITE = VanillaEntityType.inherited(ZombieEntity::new, ZOMBIE)
+                .type(EntityType.FROSTBITE)
+                .height(1.95f).width(0.6f)
+                .build();
             ZOMBIE_VILLAGER = VanillaEntityType.inherited(ZombieVillagerEntity::new, ZOMBIE)
                     .type(EntityType.ZOMBIE_VILLAGER)
                     .height(1.8f).width(0.6f)
@@ -1168,9 +1178,9 @@ public final class VanillaEntities {
                     .addTranslator(null) // From bucket
                     .build();
 
-            VanillaEntityType<AbstractMerchantEntity> abstractVillagerEntityBase = VanillaEntityType.inherited(AbstractMerchantEntity::new, ageableEntityBase)
+            EntityTypeBase<AbstractMerchantEntity> abstractVillagerEntityBase = EntityTypeBase.baseInherited(AbstractMerchantEntity.class, ageableEntityBase)
                     .addTranslator(null) // Unhappy ticks
-                    .build(false);
+                    .build();
             VILLAGER = VanillaEntityType.inherited(VillagerEntity::new, abstractVillagerEntityBase)
                     .type(EntityType.VILLAGER)
                     .height(1.8f).width(0.6f)
@@ -1178,7 +1188,7 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.VILLAGER_DATA, VillagerEntity::setVillagerData)
                     .addTranslator(null) // Villager data finalized
                     .build();
-            WANDERING_TRADER = VanillaEntityType.inherited(abstractVillagerEntityBase.factory(), abstractVillagerEntityBase)
+            WANDERING_TRADER = VanillaEntityType.inherited(AbstractMerchantEntity::new, abstractVillagerEntityBase)
                     .type(EntityType.WANDERING_TRADER)
                     .height(1.8f).width(0.6f)
                     .build();
@@ -1302,9 +1312,7 @@ public final class VanillaEntities {
                 .build();
 
         // As of 1.18 these don't track entity data at all
-        ENDER_DRAGON_PART = VanillaEntityType.<EnderDragonPartEntity>builder(null)
-                .bedrockDefinition(BedrockEntityDefinitions.ARMOR_STAND) // Emulated
-                .build(false); // Never sent over the network
+        ENDER_DRAGON_PART = new UntypedEntityType<>(BedrockEntityDefinitions.ARMOR_STAND); // Emulated
 
         PLAYER_ENTITY_OFFSET = PLAYER.offset();
     }

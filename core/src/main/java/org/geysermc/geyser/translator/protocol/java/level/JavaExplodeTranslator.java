@@ -30,11 +30,9 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventGenericPacket;
-import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
-import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
+import org.geysermc.geyser.level.particle.ParticleMapping;
 import org.geysermc.geyser.level.particle.ParticleRandomization;
 import org.geysermc.geyser.registry.Registries;
-import org.geysermc.geyser.level.particle.ParticleMapping;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -70,7 +68,7 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
         float pitch = (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f; // As of 1.21, Explosion#finalizeExplosion
         SoundUtils.playSound(session, packet.getExplosionSound(), vector, 4.0f, pitch);
 
-        if (packet.getPlayerKnockback() != null) {
+        /*if (packet.getPlayerKnockback() != null) {
             SessionPlayerEntity entity = session.getPlayerEntity();
             entity.setMotion(entity.getMotion().add(packet.getPlayerKnockback().toFloat()));
 
@@ -78,6 +76,6 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
             motionPacket.setRuntimeEntityId(entity.geyserId());
             motionPacket.setMotion(entity.getMotion());
             session.sendUpstreamPacket(motionPacket);
-        }
+        }*/ // TODO 26.4 new packet
     }
 }

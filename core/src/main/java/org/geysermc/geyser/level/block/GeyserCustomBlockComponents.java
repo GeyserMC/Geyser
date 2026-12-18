@@ -56,13 +56,7 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         this.selectionBox = builder.selectionBox;
         this.collisionBoxes = builder.collisionBoxes;
         this.displayName = builder.displayName;
-        GeometryComponent geo = builder.geometry;
-        if (builder.unitCube && geo == null) {
-            geo = GeometryComponent.builder()
-                .identifier("minecraft:geometry.full_block")
-                .build();
-        }
-        this.geometry = geo;
+        this.geometry = builder.geometry;
         if (builder.materialInstances.isEmpty()) {
             this.materialInstances = Object2ObjectMaps.emptyMap();
         } else {
@@ -85,21 +79,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     @Override
     public @Nullable BoxComponent selectionBox() {
         return selectionBox;
-    }
-
-    @Override
-    public @Nullable BoxComponent collisionBox() {
-        if (collisionBoxes.isEmpty()) {
-            return null;
-        }
-
-        for (BoxComponent box : collisionBoxes) {
-            if (!box.isEmpty()) {
-                return box;
-            }
-        }
-
-        return null;
     }
 
     @Override
@@ -153,11 +132,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     }
 
     @Override
-    public boolean unitCube() {
-        return geometry.identifier().equals("minecraft:geometry.full_block");
-    }
-
-    @Override
     public boolean placeAir() {
         return placeAir;
     }
@@ -179,7 +153,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         protected Integer lightEmission;
         protected Integer lightDampening;
         protected TransformationComponent transformation;
-        protected boolean unitCube = false;
         protected boolean placeAir = false;
         protected Set<String> tags = new HashSet<>();
 
@@ -212,13 +185,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         public Builder selectionBox(@Nullable BoxComponent selectionBox) {
             validateBox(selectionBox, false);
             this.selectionBox = selectionBox;
-            return this;
-        }
-
-        @Override
-        public Builder collisionBox(@Nullable BoxComponent collisionBox) {
-            validateBox(collisionBox, true);
-            this.collisionBoxes = collisionBox == null ? Collections.emptySet() : Collections.singleton(collisionBox);
             return this;
         }
 
@@ -342,12 +308,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
                 throw new IllegalArgumentException("Rotation of transformation must be a multiple of 90 degrees.");
             }
             this.transformation = transformation;
-            return this;
-        }
-
-        @Override
-        public Builder unitCube(boolean unitCube) {
-            this.unitCube = unitCube;
             return this;
         }
 

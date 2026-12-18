@@ -72,6 +72,7 @@ final class Bedrock26_60 extends ConversionHelper {
         addBlock(Blocks.CHISELED_SOULSHALE, Blocks.WARPED_PLANKS);
 
         addItem(Items.MUSIC_DISC_FLURRY, Items.MUSIC_DISC_WAIT);
+        addItem(Items.ICE_BALL, Items.SNOWBALL);
 
         // New block states in Bedrock
         addBlockCustom("minecraft:unpowered_repeater", tag -> removeStates(tag, "locked"));

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -34,15 +34,19 @@ import org.geysermc.geyser.api.predicate.PredicateStrategy;
 import org.geysermc.geyser.api.predicate.context.item.ChargedProjectile;
 import org.geysermc.geyser.api.util.CreativeCategory;
 import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.item.exception.InvalidCustomMappingsFileException;
 import org.geysermc.geyser.registry.mappings.definition.ItemDefinitionReaders;
 import org.geysermc.geyser.registry.mappings.predicate.ItemConditionProperty;
 import org.geysermc.geyser.registry.mappings.predicate.ItemMatchProperty;
 import org.geysermc.geyser.registry.mappings.predicate.ItemRangeDispatchProperty;
 
+import java.awt.Color;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 @FunctionalInterface
@@ -107,15 +111,38 @@ public interface NodeReader<T> {
 
     NodeReader<String> NON_EMPTY_STRING = STRING.validate(s -> !s.isEmpty(), "string must not be empty");
 
+    NodeReader<UUID> UUID = NON_EMPTY_STRING.andThen(s -> {
+        try {
+            return java.util.UUID.fromString(s);
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidCustomMappingsFileException("expected a UUID such as 01234567-89ab-cdef-0123-456789abcdef");
+        }
+    });
+
+    // Reads an opaque color; the alpha in #aarrggbb values is accepted and ignored
+    NodeReader<Color> COLOR = node -> {
+        if (node.isNumber()) {
+            return new Color(INT.read(node));
+        }
+        String string = node.getAsString();
+        try {
+            if ((string.length() == 7 || string.length() == 9) && string.startsWith("#")) {
+                return new Color(Integer.parseUnsignedInt(string.substring(1), 16));
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        throw new InvalidCustomMappingsFileException("expected color to be an integer or a #rrggbb / #aarrggbb string");
+    };
+
     // General API readers
 
-    NodeReader<Identifier> IDENTIFIER = NON_EMPTY_STRING.andThen(Identifier::of);
+    NodeReader<Identifier> IDENTIFIER = NON_EMPTY_STRING.andThen(IdentifierImpl::parse);
 
     NodeReader<Identifier> GEYSER_IDENTIFIER = NON_EMPTY_STRING.validate(s -> !s.startsWith("minecraft:"), "namespace cannot be minecraft")
-        .andThen(Identifier::of)
+        .andThen(IdentifierImpl::parse)
         .andThen(identifier -> {
             if (identifier.namespace().equals(Identifier.DEFAULT_NAMESPACE)) {
-                return Identifier.of(Constants.GEYSER_CUSTOM_NAMESPACE, identifier.path());
+                return IdentifierImpl.of(Constants.GEYSER_CUSTOM_NAMESPACE, identifier.path());
             }
             return identifier;
         });
@@ -125,7 +152,7 @@ public interface NodeReader<T> {
             return s.replaceFirst("#", "");
         }
         throw new InvalidCustomMappingsFileException("tag must start with a #");
-    }).andThen(Identifier::of);
+    }).andThen(IdentifierImpl::parse);
 
     // Item readers
 
@@ -152,22 +179,22 @@ public interface NodeReader<T> {
     NodeReader<GeyserDefineCustomSkullsEvent.SkullTextureType> SKULL_TEXTURE_TYPE = ofEnum(GeyserDefineCustomSkullsEvent.SkullTextureType.class);
 
     static <E extends Enum<E>> NodeReader<E> ofEnum(Class<E> clazz) {
-        return NON_EMPTY_STRING.andThen(String::toUpperCase).andThen(s -> {
+        return NON_EMPTY_STRING.andThen(s -> s.toUpperCase(Locale.ROOT)).andThen(s -> {
             try {
                 return Enum.valueOf(clazz, s);
             } catch (IllegalArgumentException exception) {
                 throw new InvalidCustomMappingsFileException("unknown element in enum " + clazz.getSimpleName() + ", must be one of ["
-                    + String.join(", ", Arrays.stream(clazz.getEnumConstants()).map(E::toString).toArray(String[]::new)).toLowerCase() + "]");
+                    + String.join(", ", Arrays.stream(clazz.getEnumConstants()).map(E::toString).toArray(String[]::new)).toLowerCase(Locale.ROOT) + "]");
             }
         });
     }
 
     static <T> NodeReader<T> ofMap(Map<String, T> map) {
-        return NON_EMPTY_STRING.andThen(String::toLowerCase).andThen(s -> {
+        return NON_EMPTY_STRING.andThen(s -> s.toLowerCase(Locale.ROOT)).andThen(s -> {
             T value = map.get(s);
             if (value == null) {
                 throw new InvalidCustomMappingsFileException("unknown element, must be one of ["
-                    + String.join(", ", map.keySet()).toLowerCase() + "]");
+                    + String.join(", ", map.keySet()).toLowerCase(Locale.ROOT) + "]");
             }
             return value;
         });

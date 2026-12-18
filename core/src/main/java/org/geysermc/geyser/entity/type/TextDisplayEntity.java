@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -76,6 +76,11 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      * 10% of its height below the top and scales from there.
      */
     private static final float BEDROCK_ANCHOR_OFFSET = JAVA_LINE_HEIGHT * 0.1f;
+
+    /**
+     * How far up Bedrock moves primitive text for every line after the first, in blocks.
+     */
+    private static final float BEDROCK_EXTRA_LINE_OFFSET = 0.125f;
 
     private static final Color DEFAULT_BACKGROUND = new Color(0, 0, 0, 64);
 
@@ -275,7 +280,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
         }
 
-        if (getBillboard() != Billboard.CENTER && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (getBillboard() == Billboard.FIXED && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -288,7 +293,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveAbsoluteRaw(position.down(LINE_HEIGHT_OFFSET), yaw, pitch, headYaw, isOnGround, teleported);
         }
 
-        if (getBillboard() != Billboard.CENTER && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (getBillboard() == Billboard.FIXED && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -353,7 +358,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         } else {
             text.setAttachedToEntityId(geyserId);
         }
-        text.setUseRotation(!getBillboard().equals(Billboard.CENTER));
+        // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL and HORIZONTAL than a fixed rotation
+        text.setUseRotation(getBillboard() == Billboard.FIXED);
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
         text.setBackgroundColor(defaultBackground ? DEFAULT_BACKGROUND : backgroundColor);
@@ -435,11 +441,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         Vector4f anchor = matrix.transform(0, JAVA_LINE_HEIGHT * lines - BEDROCK_ANCHOR_OFFSET, 0, 1);
         Vector3f translation = Vector3f.from(anchor.getX(), anchor.getY(), anchor.getZ());
 
-        // Bedrock moves the text up by half of an unscaled line for every extra line, so undo that along the text's up axis
-        if (lines > 1 && sy != 0) {
-            Vector4f up = matrix.transform(0, 1, 0, 0).normalize().mul(BEDROCK_LINE_HEIGHT * (lines - 1) / 2);
-            translation = translation.sub(up.getX(), up.getY(), up.getZ());
-        }
+        // Bedrock moves the text straight up for every extra line, ignoring scale and rotation
+        translation = translation.down(BEDROCK_EXTRA_LINE_OFFSET * (lines - 1));
 
         text.setPosition(translation.add(getBaseTranslation()));
     }

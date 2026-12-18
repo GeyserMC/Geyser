@@ -27,7 +27,6 @@ package org.geysermc.geyser.session.cache;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import it.unimi.dsi.fastutil.Pair;
 import lombok.Getter;
 import lombok.Setter;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -147,7 +146,7 @@ public class BlockBreakHandler {
      * See {@link JavaBlockDestructionTranslator} for usage and explanation
      */
     @Getter
-    private final Cache<Vector3i, Pair<Long, BlockBreakStage>> destructionStageCache = CacheBuilder.newBuilder()
+    private final Cache<Vector3i, DestructionProgress> destructionStageCache = CacheBuilder.newBuilder()
         .maximumSize(200)
         .expireAfterWrite(3, TimeUnit.MINUTES)
         .build();
@@ -258,6 +257,12 @@ public class BlockBreakHandler {
                     // so reset it and return since we've already broken the block
                     if (Objects.equals(lastMinedPosition, position)) {
                         lastMinedPosition = null;
+                        // Our break's pending server answer corrects this prediction. Once answered, nothing else would:
+                        // a client mining slower than we calculated (typical for custom items, which Bedrock mines at
+                        // speed 1) predicts after the answer, leaving an invisible block if the server kept it.
+                        if (session.isEmulatePost1_18Logic() && !session.getWorldCache().hasUnverifiedPrediction(position)) {
+                            BlockUtils.restoreCorrectBlock(session, position, session.getPlayerInventory().getHeldItemSlot());
+                        }
                         continue;
                     }
 
@@ -313,7 +318,7 @@ public class BlockBreakHandler {
         Vector3i fireBlockPos = BlockUtils.getBlockPosition(position, blockFace);
         Block possibleFireBlock = session.getGeyser().getWorldManager().blockAt(session, fireBlockPos).block();
         if (possibleFireBlock == Blocks.FIRE || possibleFireBlock == Blocks.SOUL_FIRE) {
-            ServerboundPlayerActionPacket startBreakingPacket = new ServerboundPlayerActionPacket(PlayerAction.START_DIGGING, fireBlockPos,
+            ServerboundPlayerActionPacket startBreakingPacket = new ServerboundPlayerActionPacket(PlayerAction.START_DESTROY_BLOCK, fireBlockPos,
                 blockFace.mcpl(), session.getWorldCache().nextPredictionSequence());
             session.sendDownstreamGamePacket(startBreakingPacket);
         }
@@ -355,7 +360,7 @@ public class BlockBreakHandler {
             // but also #continueDestroyBlock in the same tick to advance the break progress.
             this.currentProgress = breakProgress;
 
-            session.sendDownstreamGamePacket(new ServerboundPlayerActionPacket(PlayerAction.START_DIGGING, position,
+            session.sendDownstreamGamePacket(new ServerboundPlayerActionPacket(PlayerAction.START_DESTROY_BLOCK, position,
                 blockFace.mcpl(), session.getWorldCache().nextPredictionSequence()));
         }
     }
@@ -426,7 +431,7 @@ public class BlockBreakHandler {
         // Bedrock edition "confirms" it stopped breaking blocks by sending an abort packet
         // We don't forward those as a Java client wouldn't send those either
         if (currentBlockPos != null) {
-            ServerboundPlayerActionPacket abortBreakingPacket = new ServerboundPlayerActionPacket(PlayerAction.CANCEL_DIGGING, currentBlockPos,
+            ServerboundPlayerActionPacket abortBreakingPacket = new ServerboundPlayerActionPacket(PlayerAction.ABORT_DESTROY_BLOCK, currentBlockPos,
                 Direction.DOWN.mcpl(), 0);
             session.sendDownstreamGamePacket(abortBreakingPacket);
         }
@@ -563,7 +568,7 @@ public class BlockBreakHandler {
 
     protected void destroyBlock(BlockState state, Vector3i vector, Direction direction, boolean instamine) {
         // Send java packet
-        session.sendDownstreamGamePacket(new ServerboundPlayerActionPacket(instamine ? PlayerAction.START_DIGGING : PlayerAction.FINISH_DIGGING,
+        session.sendDownstreamGamePacket(new ServerboundPlayerActionPacket(instamine ? PlayerAction.START_DESTROY_BLOCK : PlayerAction.STOP_DESTROY_BLOCK,
             vector, direction.mcpl(), session.getWorldCache().nextPredictionSequence()));
         session.getWorldCache().markPositionInSequence(vector);
 
@@ -644,6 +649,9 @@ public class BlockBreakHandler {
         clearCurrentVariables();
         this.lastMinedPosition = null;
         this.destructionStageCache.invalidateAll();
+    }
+
+    public record DestructionProgress(long tick, BlockBreakStage stage, double displayedProgress, int rate) {
     }
 
     private static class BlockPredicateCache {

@@ -25,15 +25,15 @@
 
 package org.geysermc.geyser.entity.type.living.animal;
 
-import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.type.EnumProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.registry.java.reader.KeyDependentJavaRegistryReader;
 
 public abstract class TemperatureVariantAnimal extends AnimalEntity implements VariantHolder<TemperatureVariantAnimal.BuiltInVariant> {
 
     public static final EnumProperty<BuiltInVariant> TEMPERATE_VARIANT_PROPERTY = new EnumProperty<>(
-        Identifier.of("climate_variant"),
+        IdentifierImpl.parse("climate_variant"),
         BuiltInVariant.class,
         BuiltInVariant.TEMPERATE
     );

@@ -23,7 +23,22 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-@NullMarked
-package org.geysermc.geyser.api.event.downstream;
+package org.geysermc.geyser.level;
 
-import org.jspecify.annotations.NullMarked;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.biome.custom.CustomBiomeAppearance;
+
+/**
+ * Represents the information we store from a Java biome.
+ *
+ * @param bedrockId the vanilla Bedrock biome ID of this biome, or -1 when there is none. A
+ *                  custom biome mapped for the session takes precedence over it.
+ * @param temperature the biome's base temperature.
+ * @param downfall the biome's base downfall.
+ * @param hasPrecipitation whether rain or snow falls in this biome.
+ * @param appearance the colors and fog of a biome without a vanilla Bedrock biome, read from
+ *                   its registry data, or null for other biomes and when it sets none.
+ */
+public record JavaBiome(int bedrockId, float temperature, float downfall, boolean hasPrecipitation,
+                        @Nullable CustomBiomeAppearance appearance) {
+}

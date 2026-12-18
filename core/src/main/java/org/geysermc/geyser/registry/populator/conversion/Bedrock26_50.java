@@ -42,7 +42,7 @@ final class Bedrock26_50 extends ConversionHelper {
         });
 
         addItem(Items.FROSTBITE_SPAWN_EGG, Items.ZOMBIE_SPAWN_EGG);
-        addItem(Items.ICE_BALL, Items.SNOWBALL);
+        addItem(Items.ICICLE, Items.POINTED_DRIPSTONE);
 
         // New block states in Bedrock
         addBlockCustom("minecraft:fire", tag -> removeStates(tag,

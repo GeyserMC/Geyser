@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,18 +23,25 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.api.event.lifecycle;
+package org.geysermc.geyser.api.biome.custom;
 
-import org.geysermc.event.Event;
+import org.jetbrains.annotations.ApiStatus;
 
-import java.nio.file.Path;
-import java.util.List;
+import java.io.Serial;
 
 /**
- * This record is deprecated for removal and will be removed in Geyser 2.13.0.
+ * Thrown when there was an error registering the custom biome definition. The exception message will have details as to what went wrong.
  *
- * @deprecated since 2.6.2: use the {@link GeyserDefineResourcePacksEvent} instead.
+ * @since 2.13.0
  */
-@Deprecated(since = "2.6.2", forRemoval = true)
-public record GeyserLoadResourcePacksEvent(List<Path> resourcePacks) implements Event {
+@ApiStatus.NonExtendable
+public class CustomBiomeDefinitionRegisterException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    @ApiStatus.Internal
+    public CustomBiomeDefinitionRegisterException(String message) {
+        super(message);
+    }
 }

@@ -37,13 +37,14 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.command.CommandRegistry;
 import org.geysermc.geyser.command.CommandSourceConverter;
 import org.geysermc.geyser.command.GeyserCommandSource;
+import org.geysermc.geyser.level.WorldManager;
 import org.geysermc.geyser.platform.mod.GeyserModBootstrap;
 import org.geysermc.geyser.platform.mod.GeyserModUpdateListener;
 import org.geysermc.geyser.platform.mod.command.ModCommandSource;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
+import org.geysermc.mcm.fabric.FabricMCMCommandManager;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.execution.ExecutionCoordinator;
-import org.incendo.cloud.fabric.FabricServerCommandManager;
 
 public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModInitializer {
 
@@ -77,7 +78,7 @@ public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModIn
                 () -> getServer().createCommandSourceStack(), // NPE if method reference is used, since server is not available yet
                 ModCommandSource::new
         );
-        CommandManager<GeyserCommandSource> cloud = new FabricServerCommandManager<>(
+        CommandManager<GeyserCommandSource> cloud = new FabricMCMCommandManager<>(
             ExecutionCoordinator.simpleCoordinator(),
             sourceConverter
         );
@@ -85,6 +86,12 @@ public class GeyserGameTestBootstrap extends GeyserModBootstrap implements ModIn
 
         // Have to manually start Geyser for game test environment
         GeyserImpl.start();
+    }
+
+    @Override
+    public WorldManager getWorldManager() {
+        // Geyser is started before the server exists here, so the mod world manager is never created
+        return DEFAULT_CHUNK_MANAGER;
     }
 
     @Override

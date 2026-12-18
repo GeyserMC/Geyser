@@ -43,9 +43,9 @@ import org.geysermc.geyser.command.GeyserCommandSource;
 import org.geysermc.geyser.platform.mod.GeyserModBootstrap;
 import org.geysermc.geyser.platform.mod.GeyserModUpdateListener;
 import org.geysermc.geyser.platform.mod.command.ModCommandSource;
+import org.geysermc.mcm.neoforge.NeoForgeMCMCommandManager;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.execution.ExecutionCoordinator;
-import org.incendo.cloud.neoforge.NeoForgeServerCommandManager;
 
 import java.util.Objects;
 
@@ -76,7 +76,7 @@ public class GeyserNeoForgeBootstrap extends GeyserModBootstrap {
                 () -> getServer().createCommandSourceStack(),
                 ModCommandSource::new
         );
-        CommandManager<GeyserCommandSource> cloud = new NeoForgeServerCommandManager<>(
+        CommandManager<GeyserCommandSource> cloud = new NeoForgeMCMCommandManager<>(
                 ExecutionCoordinator.simpleCoordinator(),
                 sourceConverter
         );
