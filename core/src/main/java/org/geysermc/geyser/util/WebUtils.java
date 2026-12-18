@@ -125,8 +125,9 @@ public class WebUtils {
             HttpURLConnection con = (HttpURLConnection) new URL(reqURL).openConnection();
             con.setRequestProperty("User-Agent", getUserAgent());
             checkResponseCode(con);
-            InputStream in = con.getInputStream();
-            Files.copy(in, path, StandardCopyOption.REPLACE_EXISTING);
+            try (InputStream in = con.getInputStream()) {
+                Files.copy(in, path, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (Exception e) {
             throw new RuntimeException("Unable to download and save file: " + path.toAbsolutePath() + " (" + reqURL + ")", e);
         }
@@ -280,9 +281,9 @@ public class WebUtils {
         con.setRequestProperty("User-Agent", getUserAgent());
         con.setDoOutput(true);
 
-        OutputStream out = con.getOutputStream();
-        out.write(postContent.getBytes(StandardCharsets.UTF_8));
-        out.close();
+        try (OutputStream out = con.getOutputStream()) {
+            out.write(postContent.getBytes(StandardCharsets.UTF_8));
+        }
 
         return connectionToString(con);
     }
