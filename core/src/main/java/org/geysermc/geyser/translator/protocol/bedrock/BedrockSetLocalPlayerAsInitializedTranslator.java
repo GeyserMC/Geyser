@@ -72,7 +72,7 @@ public class BedrockSetLocalPlayerAsInitializedTranslator extends PacketTranslat
                     // What am I to expect - as of Bedrock 1.18
                     session.getFormCache().resendAllForms();
 
-                    GeyserImpl.getInstance().eventBus().fire(new SessionJoinEvent(session));
+                    GeyserImpl.getInstance().eventBus().fire(new SessionJoinEvent(session, session.getUpstream().connectionInfo()));
                     session.sendDownstreamGamePacket(ServerboundPlayerLoadedPacket.INSTANCE);
                 }
             }
