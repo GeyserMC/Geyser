@@ -50,6 +50,7 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     Integer lightDampening;
     TransformationComponent transformation;
     boolean placeAir;
+    boolean interactable;
     Set<String> tags;
 
     private GeyserCustomBlockComponents(Builder builder) {
@@ -75,6 +76,7 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         this.lightDampening = builder.lightDampening;
         this.transformation = builder.transformation;
         this.placeAir = builder.placeAir;
+        this.interactable = builder.interactable;
         if (builder.tags.isEmpty()) {
             this.tags = Set.of();
         } else {
@@ -163,6 +165,11 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     }
 
     @Override
+    public boolean interactable() {
+        return interactable;
+    }
+
+    @Override
     public @NonNull Set<String> tags() {
         return tags;
     }
@@ -181,6 +188,7 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         protected TransformationComponent transformation;
         protected boolean unitCube = false;
         protected boolean placeAir = false;
+        protected boolean interactable = false;
         protected Set<String> tags = new HashSet<>();
 
         private void validateBox(@Nullable BoxComponent box, boolean collision) {
@@ -354,6 +362,12 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         @Override
         public Builder placeAir(boolean placeAir) {
             this.placeAir = placeAir;
+            return this;
+        }
+
+        @Override
+        public Builder interactable(boolean interactable) {
+            this.interactable = interactable;
             return this;
         }
 

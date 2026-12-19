@@ -176,6 +176,16 @@ public interface CustomBlockComponents {
     boolean placeAir();
 
     /**
+     * Gets if the block can be interacted with, such as a door or a button.
+     * Equivalent to a custom component with an "onPlayerInteract" event, which lets
+     * the client predict the interaction and swing the player's arm.
+     *
+     * @return if the block can be interacted with
+     * @since 2.13.0
+     */
+    boolean interactable();
+
+    /**
      * Gets the set of tags
      * Equivalent to "tag:some_tag"
      *
@@ -350,6 +360,17 @@ public interface CustomBlockComponents {
          * @since 2.2.0
          */
         @This Builder placeAir(boolean placeAir);
+
+        /**
+         * Sets if the block can be interacted with, such as a door or a button.
+         *
+         * @see CustomBlockComponents#interactable()
+         * @param interactable if the block can be interacted with
+         * @return this builder
+         * @since 2.13.0
+         */
+        @This
+        Builder interactable(boolean interactable);
 
         /**
          * Sets the set of tags for the block.
