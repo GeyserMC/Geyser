@@ -116,7 +116,7 @@ public final class TrimRecipes {
 
             GeyserSmithingRecipe.Trim trimRecipe = new GeyserSmithingRecipe.Trim(
                 ThreadLocalRandom.current().nextInt(),
-                session.getLastRecipeNetId().incrementAndGet(),
+                session.getLastRecipeNetId().getAndIncrement(),
                 template.asIngredient(),
                 input.asIngredient(),
                 material.asIngredient()
@@ -133,7 +133,7 @@ public final class TrimRecipes {
 
             GeyserSmithingRecipe.Transform transformRecipe = new GeyserSmithingRecipe.Transform(
                 ThreadLocalRandom.current().nextInt(),
-                session.getLastRecipeNetId().incrementAndGet(),
+                session.getLastRecipeNetId().getAndIncrement(),
                 template.asIngredient(),
                 input.asIngredient(),
                 material.asIngredient(),

@@ -153,7 +153,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                 return;
             }
 
-            int newRecipeId = session.getLastRecipeNetId().incrementAndGet();
+            int newRecipeId = session.getLastRecipeNetId().getAndIncrement();
 
             ItemData[] ingredients = new ItemData[height * width];
             //construct ingredient list and clear slots on client
