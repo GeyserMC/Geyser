@@ -44,6 +44,9 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.living.animal.tameable.ParrotEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.level.physics.Axis;
+import org.geysermc.geyser.level.physics.BoundingBox;
+import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.util.GliderUtils;
 import org.geysermc.geyser.util.PlayerListUtils;
 import org.geysermc.mcprotocollib.auth.GameProfile;
@@ -76,6 +79,8 @@ public class PlayerEntity extends AvatarEntity implements GeyserPlayerEntity {
      * Whether this player is currently listed.
      */
     private boolean listed = false;
+
+    private boolean spectator;
 
     public PlayerEntity(EntitySpawnContext context, GameProfile profile) {
         super(context, profile.getName());
@@ -241,6 +246,41 @@ public class PlayerEntity extends AvatarEntity implements GeyserPlayerEntity {
                 }
             }
         }
+    }
+
+    /**
+     * Java's RemotePlayer pushes the local player after interpolating its position.
+     * Bedrock doesn't apply that impulse for us.
+     */
+    public Vector3f addPushToSessionPlayer(Vector3f push, BoundingBox box) {
+        if (this == session.getPlayerEntity() || spectator || !isAlive() || bedPosition != null) {
+            return push;
+        }
+
+        double dx = box.getMiddleX() - position.getX();
+        double dz = box.getMiddleZ() - position.getZ();
+        double width = getBoundingBoxWidth() * attributeScale;
+        if (Math.abs(dx) * 2 >= box.getSizeX() + width || Math.abs(dz) * 2 >= box.getSizeZ() + width
+            || position.getY() >= box.getMax(Axis.Y)
+            || position.getY() + getBoundingBoxHeight() * attributeScale <= box.getMin(Axis.Y)) {
+            return push;
+        }
+
+        // Entity#push uses the largest horizontal component, not the Euclidean distance.
+        double distance = Math.max(Math.abs(dx), Math.abs(dz));
+        if (distance < 0.01F) {
+            return push;
+        }
+
+        var scoreboard = session.getWorldCache().getScoreboard();
+        Team localTeam = scoreboard.getTeamFor(session.getPlayerEntity().getUsername());
+        if (!Team.canCollide(localTeam, scoreboard.getTeamFor(username))) {
+            return push;
+        }
+
+        double root = Math.sqrt(distance);
+        double strength = 0.05F * Math.min(1, 1 / root) / root;
+        return push.add(dx * strength, 0, dz * strength);
     }
 
     @Override

@@ -33,6 +33,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.translator.text.MessageTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.CollisionRule;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.NameTagVisibility;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamColor;
 
@@ -49,6 +50,7 @@ public final class Team {
     private final Set<String> entities;
     private final Set<Entity> managedEntities;
     private @NonNull NameTagVisibility nameTagVisibility = NameTagVisibility.ALWAYS;
+    private CollisionRule collisionRule = CollisionRule.ALWAYS;
     private @Nullable TeamColor color;
 
     private String prefix;
@@ -62,6 +64,7 @@ public final class Team {
         Component prefix,
         Component suffix,
         NameTagVisibility visibility,
+        CollisionRule collisionRule,
         @Nullable TeamColor color
     ) {
         this.scoreboard = scoreboard;
@@ -71,7 +74,7 @@ public final class Team {
         this.lastUpdate = LAST_UPDATE_DEFAULT;
 
         // doesn't call entity update
-        updateProperties(prefix, suffix, visibility, color);
+        updateProperties(prefix, suffix, visibility, collisionRule, color);
         // calls entity update
         addEntities(players);
         lastUpdate = LAST_UPDATE_DEFAULT;
@@ -141,7 +144,28 @@ public final class Team {
         };
     }
 
-    public void updateProperties(Component prefix, Component suffix, NameTagVisibility visibility, @Nullable TeamColor color) {
+    public static boolean canCollide(@Nullable Team first, @Nullable Team second) {
+        boolean sameTeam = first != null && first == second;
+        return (first == null || first.allowsCollision(sameTeam)) && (second == null || second.allowsCollision(sameTeam));
+    }
+
+    private boolean allowsCollision(boolean sameTeam) {
+        // Java's EntitySelector#pushableBy excludes the group named by the rule.
+        return switch (collisionRule) {
+            case ALWAYS -> true;
+            case NEVER -> false;
+            case PUSH_OWN_TEAM -> !sameTeam;
+            case PUSH_OTHER_TEAMS -> sameTeam;
+        };
+    }
+
+    public void updateProperties(
+        Component prefix,
+        Component suffix,
+        NameTagVisibility visibility,
+        CollisionRule collisionRule,
+        @Nullable TeamColor color
+    ) {
         // this shouldn't happen but hey!
         if (lastUpdate == LAST_UPDATE_REMOVE) {
             return;
@@ -158,6 +182,9 @@ public final class Team {
         // instead the visibility is not altered
         if (visibility != null) {
             this.nameTagVisibility = visibility;
+        }
+        if (collisionRule != null) {
+            this.collisionRule = collisionRule;
         }
         this.color = color;
 
