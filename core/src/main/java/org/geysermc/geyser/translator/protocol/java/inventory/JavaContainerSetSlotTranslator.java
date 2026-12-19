@@ -96,7 +96,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
     /**
      * Checks for a changed output slot in the crafting grid, and ensures Bedrock sees the recipe.
      */
-    private static void updateCraftingGrid(int slot, ItemStack item, InventoryHolder<? extends Inventory> holder) {
+    public static void updateCraftingGrid(int slot, ItemStack item, InventoryHolder<? extends Inventory> holder) {
         // Check if it's the crafting grid result slot.
         if (slot != 0) {
             return;

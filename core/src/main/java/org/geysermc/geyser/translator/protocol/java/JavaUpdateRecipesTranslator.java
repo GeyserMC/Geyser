@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -39,9 +39,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemDescripto
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TrimDataPacket;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
-import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
-import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
+import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.recipe.GeyserStonecutterData;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
@@ -53,6 +51,7 @@ import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
@@ -105,14 +104,15 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             craftingDataPacket.setCleanRecipes(true);
             craftingDataPacket.getMultiData().addAll(CARTOGRAPHY_RECIPES);
 
-            for (GeyserRecipe recipe : session.getCraftingRecipes().values()) {
-                if (recipe instanceof GeyserShapedRecipe shapedRecipe) {
-                    craftingDataPacket.getShapedData().addAll(shapedRecipe.asRecipeData(session));
-                } else if (recipe instanceof GeyserShapelessRecipe shapelessRecipe) {
-                    craftingDataPacket.getShapelessData().addAll(shapelessRecipe.asRecipeData(session));
-                }
+            // Java follows up with the full recipe book, where the same recipe may have a different ID than before
+            session.getCraftingRecipes().clear();
+            session.getJavaToBedrockRecipeIds().clear();
+            session.getTrimRecipes().clearSmithingRecipes();
+
+            // Recipes learned from a crafting result aren't in the recipe book, so learn the open grid's result again
+            if (session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
+                JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
             }
-            session.getTrimRecipes().addAllSmithingRecipes(session, craftingDataPacket);
         }
 
         // As we now populate recipes that can differ,
