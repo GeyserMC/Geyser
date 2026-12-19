@@ -266,6 +266,7 @@ public class MessageTranslator {
         // Without colors, the serializer ends a style with a reset instead of repeating the color, which Bedrock can't show here
         String legacy = NO_COLOR_SERIALIZER.serialize(withoutColor(message));
         // On Java a legacy color code also ends bold, italic and obfuscated text, Bedrock needs a reset for that
+        // https://mcsrc.dev/2/26.3/net/minecraft/network/chat/Style#applyLegacyFormat(net.minecraft.ChatFormatting)
         return LEGACY_COLOR.matcher(legacy).replaceAll("\u00a7r\u00a7");
     }
 
