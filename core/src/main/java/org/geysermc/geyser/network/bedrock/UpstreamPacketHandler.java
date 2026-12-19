@@ -134,10 +134,8 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
                 finishedResourcePackSending = true;
                 if (geyser.config().java().authType() != AuthType.ONLINE) {
                     session.authenticate(session.getAuthData().name());
-                } else if (!couldLoginUserByName(session.getAuthData().name())) {
-                    // We must spawn the white world
-                    session.connect();
                 }
+                attemptLoginUserByName(session.getAuthData().name());
                 geyser.getLogger().info(GeyserLocale.getLocaleStringLog("geyser.network.connect", session.getAuthData().name() +
                     " (" + session.protocolVersion() + ")"));
             }
@@ -194,21 +192,19 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
         return PacketSignal.HANDLED;
     }
 
-    private boolean couldLoginUserByName(String bedrockUsername) {
+    private void attemptLoginUserByName(String bedrockUsername) {
         if (geyser.config().savedUserLogins().contains(bedrockUsername)) {
             String authChain = geyser.authChainFor(bedrockUsername);
             if (authChain != null) {
                 geyser.getLogger().info(GeyserLocale.getLocaleStringLog("geyser.auth.stored_credentials", session.getAuthData().name()));
                 session.authenticateWithAuthChain(authChain);
-                return true;
+                return;
             }
         }
         PendingMicrosoftAuthentication.AuthenticationTask task = geyser.getPendingMicrosoftAuthentication().getTask(session.getAuthData().xuid());
         if (task != null) {
-            return task.getAuthentication().isDone() && session.onMicrosoftLoginComplete(task);
+            session.onMicrosoftLoginComplete(task);
         }
-
-        return false;
     }
 
     @Override

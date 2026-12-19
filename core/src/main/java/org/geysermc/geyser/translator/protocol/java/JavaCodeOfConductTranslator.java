@@ -48,7 +48,6 @@ public class JavaCodeOfConductTranslator extends PacketTranslator<ClientboundCod
     }
 
     private static void showCodeOfConductForm(GeyserSession session, String codeOfConduct) {
-        session.prepareForConfigurationForm();
         session.sendForm(CustomForm.builder()
             .translator(MinecraftLocale::getLocaleString, session.locale())
             .title("multiplayer.codeOfConduct.title")

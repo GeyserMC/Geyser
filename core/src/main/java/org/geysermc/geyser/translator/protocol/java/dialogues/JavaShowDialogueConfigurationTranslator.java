@@ -36,7 +36,6 @@ public class JavaShowDialogueConfigurationTranslator extends PacketTranslator<Cl
 
     @Override
     public void translate(GeyserSession session, ClientboundShowDialogConfigurationPacket packet) {
-        session.prepareForConfigurationForm();
         session.getDialogManager().openDialog(Holder.ofCustom(packet.getDialog()));
     }
 }
