@@ -29,6 +29,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.PotionMixData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.RecipeUnlockingRequirement;
@@ -37,6 +38,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.Smithing
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.DefaultDescriptor;
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemDescriptorWithCount;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
+import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TrimDataPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.InventoryHolder;
@@ -51,7 +53,6 @@ import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
-import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
@@ -109,9 +110,18 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             session.getJavaToBedrockRecipeIds().clear();
             session.getTrimRecipes().clearSmithingRecipes();
 
-            // Recipes learned from a crafting result aren't in the recipe book, so learn the open grid's result again
-            if (session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
-                JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
+            // The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes frees,
+            // and it uses that recipe again on its next change. So empty the grid until the recipe book has sent the recipes again.
+            if (session.getInventoryHolder() instanceof InventoryHolder<?> holder && holder.translator().getGridSize() != -1) {
+                int offset = holder.translator().getGridSize() == 4 ? 28 : 32;
+                for (int i = 0; i < holder.translator().getGridSize(); i++) {
+                    InventorySlotPacket slotPacket = new InventorySlotPacket();
+                    slotPacket.setContainerId(ContainerId.UI);
+                    slotPacket.setSlot(offset + i);
+                    slotPacket.setItem(ItemData.AIR);
+                    session.sendUpstreamPacket(slotPacket);
+                }
+                session.setCraftingGridHidden(true);
             }
         }
 

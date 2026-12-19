@@ -201,7 +201,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
         }, 150, TimeUnit.MILLISECONDS));
     }
 
-    static void updateSmithingTableOutput(int slot, ItemStack output, InventoryHolder<?> holder) {
+    public static void updateSmithingTableOutput(int slot, ItemStack output, InventoryHolder<?> holder) {
         if (slot != SmithingInventoryTranslator.OUTPUT) {
             return;
         }
