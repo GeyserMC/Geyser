@@ -561,6 +561,14 @@ public class CustomBlockRegistryPopulator {
                     .build());
         }
 
+        // Matches what BDS sends for a block with a custom component that has an onPlayerInteract event
+        // This lets the client predict the interaction, so the player's arm swings
+        if (components.interactable()) {
+            builder.putCompound("minecraft:custom_components", NbtMap.builder()
+                    .putByte("hasPlayerInteract", (byte) 1)
+                    .build());
+        }
+
         if (!components.tags().isEmpty()) {
             components.tags().forEach(tag -> builder.putCompound("tag:" + tag, NbtMap.EMPTY));
         }

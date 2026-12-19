@@ -344,6 +344,12 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
         }
         builder.placeAir(placeAir);
 
+        boolean interactable = false;
+        if (node.has("interactable")) {
+            interactable = node.get("interactable").getAsBoolean();
+        }
+        builder.interactable(interactable);
+
         if (node.has("transformation")) {
             JsonObject transformation = node.getAsJsonObject("transformation");
 
