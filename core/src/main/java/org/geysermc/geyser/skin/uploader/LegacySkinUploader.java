@@ -23,37 +23,39 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.skin;
+package org.geysermc.geyser.skin.uploader;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
-import java.nio.charset.StandardCharsets;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedList;
-import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLException;
 import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
-import org.geysermc.floodgate.pluginmessage.PluginMessageChannels;
 import org.geysermc.floodgate.util.WebsocketEventType;
 import org.geysermc.geyser.Constants;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.skin.ConvertedSkin;
 import org.geysermc.geyser.util.JsonUtils;
-import org.geysermc.geyser.util.PluginMessageUtils;
 import org.java_websocket.client.WebSocketClient;
-import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.handshake.ServerHandshake;
 
-public final class FloodgateSkinUploader {
+/**
+ * The skin uploader that older Geyser versions use. It's used until the global api supports the skin conversion api.
+ */
+final class LegacySkinUploader implements SkinUploader {
     private static final int MAX_QUEUED_ENTRIES = 500;
+    /**
+     * The global api closes the connection with this code once it supports the skin conversion api
+     */
+    private static final int CONVERSION_AVAILABLE_CLOSE_CODE = 4003;
 
     private final GeyserLogger logger;
     private final WebSocketClient client;
@@ -80,11 +82,9 @@ public final class FloodgateSkinUploader {
     @Getter private boolean allowSubscribers = false;
     private int subscribersCount;
 
-    private int protocolErrorCount = 0;
-
-    public FloodgateSkinUploader(GeyserImpl geyser) {
+    public LegacySkinUploader(GeyserImpl geyser, Runnable conversionAvailableHandler) {
         this.logger = geyser.getLogger();
-        this.client = new WebSocketClient(Constants.GLOBAL_API_WS_URI) {
+        this.client = new WebSocketClient(Constants.SKIN_CONVERT_LEGACY_WS_URI) {
             @Override
             public void onOpen(ServerHandshake handshake) {
                 setConnectionLostTimeout(11);
@@ -155,12 +155,7 @@ public final class FloodgateSkinUploader {
                                 String value = data.get("value").getAsString();
                                 String signature = data.get("signature").getAsString();
 
-                                byte[] bytes = (value + '\0' + signature)
-                                        .getBytes(StandardCharsets.UTF_8);
-                                // Wait until the session is actually spawned before sending, otherwise
-                                // the plugin message can land during the proxy's null-connection window
-                                // on initial join and be silently dropped by Velocity.
-                                sendSkinWhenSpawned(geyser, session, bytes, 0);
+                                session.sendFloodgateSkin(new ConvertedSkin(value, signature));
                             }
                             break;
                         case LOG_MESSAGE:
@@ -184,20 +179,11 @@ public final class FloodgateSkinUploader {
             public void onClose(int code, String reason, boolean remote) {
                 allowSubscribers = false;
 
-                // If we seem to get protocol errors quite a bit, try our alternative url.
-                // But if that one fails too for a few times, just revert back to our main url.
-                if (code == CloseFrame.PROTOCOL_ERROR) {
-                    boolean shouldSwitch = false;
-                    if (protocolErrorCount < 5) {
-                        shouldSwitch = ++protocolErrorCount == 5;
-                    }
-                    if (protocolErrorCount >= 5 && Constants.GLOBAL_API_WS_URI_ALT != null) {
-                        if (shouldSwitch) {
-                            uri = Constants.GLOBAL_API_WS_URI_ALT;
-                        } else if (++protocolErrorCount == 10) {
-                            uri = Constants.GLOBAL_API_WS_URI;
-                        }
-                    }
+                if (code == CONVERSION_AVAILABLE_CLOSE_CODE) {
+                    // Skins that are still queued are lost, which is fine for this one-time switch
+                    closed = true;
+                    conversionAvailableHandler.run();
+                    return;
                 }
 
                 if (reason != null && !reason.isEmpty()) {
@@ -240,25 +226,9 @@ public final class FloodgateSkinUploader {
         };
     }
 
-    public void uploadSkin(GeyserSession session) {
-        List<String> chainData = session.getCertChainData();
-        String token = session.getToken();
-        String clientData = session.getClientData().getOriginalString();
-        if ((chainData == null && token == null) || clientData == null) {
-            return;
-        }
-
-        JsonObject node = new JsonObject();
-        if (chainData != null) {
-            JsonArray chainDataNode = new JsonArray();
-            chainData.forEach(chainDataNode::add);
-            node.add("chain_data", chainDataNode);
-        } else {
-            node.addProperty("token", token);
-        }
-        node.addProperty("client_data", clientData);
-
-        String jsonString = node.toString();
+    @Override
+    public void uploadSkin(GeyserSession session, SkinUploadData data) {
+        String jsonString = data.toLegacyJson();
 
         if (client.isOpen()) {
             client.send(jsonString);
@@ -276,19 +246,6 @@ public final class FloodgateSkinUploader {
         }
     }
 
-    private void sendSkinWhenSpawned(GeyserImpl geyser, GeyserSession session, byte[] bytes, int attempt) {
-        if (session.isClosed() || attempt >= 10) {
-            return;
-        }
-        if (session.isSpawned()) {
-            PluginMessageUtils.sendMessage(session, PluginMessageChannels.SKIN, bytes);
-            return;
-        }
-        geyser.getScheduledThread().schedule(
-                () -> sendSkinWhenSpawned(geyser, session, bytes, attempt + 1),
-                500, TimeUnit.MILLISECONDS);
-    }
-
     private void reconnectLater(GeyserImpl geyser) {
         // we can only reconnect when the thread pool is open
         if (geyser.getScheduledThread().isShutdown() || closed) {
@@ -302,11 +259,12 @@ public final class FloodgateSkinUploader {
                 .schedule(client::reconnect, 8 + additionalTime, TimeUnit.SECONDS);
     }
 
-    public FloodgateSkinUploader start() {
+    public LegacySkinUploader start() {
         client.connect();
         return this;
     }
 
+    @Override
     public void close() {
         if (!closed) {
             closed = true;
