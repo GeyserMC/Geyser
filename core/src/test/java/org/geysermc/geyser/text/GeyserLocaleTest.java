@@ -58,6 +58,18 @@ class GeyserLocaleTest {
     }
 
     @Test
+    void testPrefersTheLanguagesOwnCountry() {
+        withDefaultLocale(Locale.forLanguageTag("fr-BE"), () -> {
+            GeyserLocale.init(mockBootstrap(Map.of(
+                    "languages/texts/fr_CA.properties", "language.name=Français (Canada)",
+                    "languages/texts/fr_FR.properties", "language.name=Français",
+                    "languages/texts/en_US.properties", "language.name=English")));
+
+            assertEquals("fr_FR", GeyserLocale.getDefaultLocale());
+        });
+    }
+
+    @Test
     void testExistingLocaleIsNotReplaced() {
         withDefaultLocale(Locale.forLanguageTag("es-AR"), () -> {
             GeyserLocale.init(mockBootstrap(Map.of(
