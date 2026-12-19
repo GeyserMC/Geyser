@@ -327,7 +327,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 false,
                                 false,
                                 sequence);
-                        session.sendDownstreamGamePacket(blockPacket);
+                        if (isToolBlockedByOffhandShield(session, blockState)) {
+                            session.getInputCache().sendWithShiftHeld(blockPacket);
+                        } else {
+                            session.sendDownstreamGamePacket(blockPacket);
+                        }
 
                         Item item = session.getPlayerInventory().getItemInHand().asItem();
                         if (packet.getItemInHand() != null) {
@@ -601,6 +605,34 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         float diffY = Math.max(Math.max(minY - playerPosition.getY(), playerPosition.getY() - maxY), 0);
         float diffZ = Math.max(Math.max(minZ - playerPosition.getZ(), playerPosition.getZ() - maxZ), 0);
         return ((diffX * diffX) + (diffY * diffY) + (diffZ * diffZ)) < (additionalRangeCheck * additionalRangeCheck);
+    }
+
+    /**
+     * Java servers do not strip logs, till dirt or make paths when the player holds an item that blocks attacks,
+     * such as a shield, in the offhand and is not sneaking (BlockTransformer#playerHasBlockingItemUseIntent, MC-273378).
+     * A Java client raises the shield instead. Bedrock players raise shields by sneaking, so using a tool while
+     * standing never means they wanted to block. In this case the server has to see the shift key for the tool to work.
+     */
+    private static boolean isToolBlockedByOffhandShield(GeyserSession session, BlockState blockState) {
+        PlayerInventory inventory = session.getPlayerInventory();
+        boolean mayBuild = session.getGameMode() == GameMode.SURVIVAL || session.getGameMode() == GameMode.CREATIVE;
+        // Sneaking skips the block's own interaction, e.g. opening a chest with an axe in hand
+        boolean interactiveBlock = BlockRegistries.INTERACTIVE.get().get(blockState.javaId())
+            || (mayBuild && BlockRegistries.INTERACTIVE_MAY_BUILD.get().get(blockState.javaId()));
+
+        return isToolBlockedByOffhandShield(
+            session.isSneaking(),
+            session.getPlayerEntity().getVehicle() != null,
+            inventory.getItemInHand().getComponent(DataComponentTypes.BLOCK_TRANSFORMER) != null,
+            inventory.getOffhand().getComponent(DataComponentTypes.BLOCKS_ATTACKS) != null,
+            interactiveBlock
+        );
+    }
+
+    static boolean isToolBlockedByOffhandShield(boolean sneaking, boolean riding, boolean toolTransformsBlocks,
+                                                boolean offhandBlocksAttacks, boolean interactiveBlock) {
+        // While riding, the shift key would make the player dismount
+        return !sneaking && !riding && toolTransformsBlocks && offhandBlocksAttacks && !interactiveBlock;
     }
 
     private boolean isIncorrectHeldItem(GeyserSession session, InventoryTransactionPacket packet) {
