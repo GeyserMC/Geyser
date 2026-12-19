@@ -30,6 +30,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.sound.SoundAttachOptions;
 import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
+import org.cloudburstmc.protocol.bedrock.packet.StopSoundPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.registry.Registries;
@@ -43,6 +44,13 @@ public final class SoundUtils {
 
     public static Key getKey(Sound javaSound) {
         return MinecraftKey.key(javaSound.getName());
+    }
+
+    public static StopSoundPacket stopAllSounds() {
+        StopSoundPacket stopSoundPacket = new StopSoundPacket();
+        stopSoundPacket.setStoppingAllSound(true);
+        stopSoundPacket.setSoundName("");
+        return stopSoundPacket;
     }
 
     public static SoundMapping translateSoundEvent(Key javaIdentifier) {

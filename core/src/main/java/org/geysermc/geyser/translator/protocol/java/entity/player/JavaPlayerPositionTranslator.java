@@ -27,9 +27,6 @@ package org.geysermc.geyser.translator.protocol.java.entity.player;
 
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
-import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
-import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
@@ -37,7 +34,6 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.TeleportCache;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
-import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PositionElement;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerPositionPacket;
@@ -76,52 +72,8 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
         // for beds specifically, the Bedrock client doesn't care and has handled it, so we don't translate it, but the backend still expects a response
         // so we call acceptTeleport there as well
 
-        if (!session.isSpawned()) {
-            entity.setPosition(position.toFloat());
-            entity.setYaw(packet.getYRot());
-            entity.setPitch(packet.getXRot());
-            entity.setHeadYaw(packet.getYRot());
-
-            RespawnPacket respawnPacket = new RespawnPacket();
-            respawnPacket.setRuntimeEntityId(0); // Bedrock server behavior
-            respawnPacket.setPosition(entity.bedrockPosition());
-            respawnPacket.setState(RespawnPacket.State.SERVER_READY);
-            session.sendUpstreamPacket(respawnPacket);
-
-            entity.updateBedrockMetadata();
-
-            MovePlayerPacket movePlayerPacket = new MovePlayerPacket();
-            movePlayerPacket.setRuntimeEntityId(entity.geyserId());
-            movePlayerPacket.setPosition(entity.bedrockPosition());
-            movePlayerPacket.setRotation(entity.bedrockRotation());
-            movePlayerPacket.setMode(MovePlayerPacket.Mode.RESPAWN);
-            session.sendUpstreamPacket(movePlayerPacket);
-
-            // Fixes incorrect rotation upon login
-            // Yes, even that's not respected by Bedrock. Try it out in singleplayer!
-            // Log out and back in - and you're looking elsewhere :)
-            entity.updateOwnRotation(entity.getYaw(), entity.getPitch(), entity.getHeadYaw());
-            session.setSpawned(true);
-
-            // Make sure the player moves away from (0, 32767, 0) before accepting movement packets
-            Vector3f entityPosition = entity.position();
-            session.setUnconfirmedTeleport(new TeleportCache(session, entityPosition, packet.getXRot(), packet.getYRot(), packet.getId()));
-
-            if (session.getServerRenderDistance() > 32 && !session.isEmulatePost1_13Logic()) {
-                // See DimensionUtils for an explanation
-                ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
-                chunkRadiusUpdatedPacket.setRadius(session.getServerRenderDistance());
-                session.sendUpstreamPacket(chunkRadiusUpdatedPacket);
-
-                session.setLastChunkPosition(null);
-            }
-
-            ChunkUtils.updateChunkPosition(session, entityPosition.toInt());
-
-            if (session.getGeyser().config().debugMode()) {
-                session.getGeyser().getLogger().debug("Spawned player at " + packet.getPosition());
-            }
-            entity.setPendingBedInteraction(null);
+        if (session.getSpawnState() == GeyserSession.SpawnState.WAITING_FOR_POSITION) {
+            session.finalizeSpawn(packet, position);
             acceptTeleport(session, position, newYaw, newPitch, teleportId);
             return;
         }
