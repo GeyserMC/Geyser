@@ -25,28 +25,55 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
+import org.geysermc.geyser.entity.BedrockEntityDefinition;
+import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.block.type.Block;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
 // A variety of methods to help with re-mapping blocks and items to older versions.
-public abstract class ConversionHelper implements BlockRemapper, JavaItemRemapper {
-    private final @Nullable ConversionHelper parent;
-    private final Map<String, String> blockMappings = new HashMap<>();
-    private final List<CustomBlockMapper> customBlockMappers = new ArrayList<>();
-    private final Set<String> clearBlockStates = new HashSet<>();
+public abstract class ConversionHelper implements BlockRemapper, JavaItemRemapper, EntityRemapper {
+    public static final ConversionHelper NOOP = new ConversionHelper(null) {
 
-    private final Map<Item, Item> itemMappings = new HashMap<>();
+        @Override
+        public NbtMap remapBlock(NbtMap tag) {
+            return tag;
+        }
+
+        @Override
+        public Item remapItem(Item item) {
+            return item;
+        }
+
+        @Override
+        public boolean isJavaOnly(Item item) {
+            return false;
+        }
+
+        @Override
+        public BedrockEntityDefinition remapEntity(EntityTypeDefinition<?> entityType) {
+            return entityType.defaultBedrockDefinition();
+        }
+    };
+
+    private final @Nullable ConversionHelper parent;
+    private final Map<String, String> blockMappings = new Object2ObjectOpenHashMap<>();
+    private final List<CustomBlockMapper> customBlockMappers = new ObjectArrayList<>();
+    private final Set<String> clearBlockStates = new ObjectOpenHashSet<>();
+
+    private final Map<Item, Item> itemMappings = new Reference2ObjectOpenHashMap<>();
+    private final Map<EntityTypeDefinition<?>, BedrockEntityDefinition> entityMappings = new Object2ObjectOpenHashMap<>();
 
     protected ConversionHelper(@Nullable ConversionHelper parent) {
         this.parent = parent;
@@ -92,6 +119,17 @@ public abstract class ConversionHelper implements BlockRemapper, JavaItemRemappe
         return itemMappings.containsKey(item) || (parent != null && parent.isJavaOnly(item));
     }
 
+    @Override
+    public BedrockEntityDefinition remapEntity(EntityTypeDefinition<?> entityType) {
+        BedrockEntityDefinition mapped = entityMappings.get(entityType);
+        if (mapped != null) {
+            return mapped;
+        } else if (parent != null) {
+            return parent.remapEntity(entityType);
+        }
+        return entityType.defaultBedrockDefinition();
+    }
+
     protected final void addBlock(Block newBlock, Block fallback) {
         addBlock(newBlock, fallback, false);
     }
@@ -128,6 +166,16 @@ public abstract class ConversionHelper implements BlockRemapper, JavaItemRemappe
     protected final void addItem(Item newItem, Item fallback) {
         assert !itemMappings.containsKey(newItem) : "duplicate fallback registered for " + newItem;
         itemMappings.put(newItem, fallback);
+    }
+
+    protected final void addEntity(EntityTypeDefinition<?> entityType, EntityTypeDefinition<?> replacement) {
+        assert entityType != replacement : "replacement for an entity must be a different entity";
+        addEntity(entityType, replacement.defaultBedrockDefinition());
+    }
+
+    protected final void addEntity(EntityTypeDefinition<?> entityType, BedrockEntityDefinition replacement) {
+        assert !entityMappings.containsKey(entityType) : "duplicate entity mapping registered for " + entityType;
+        entityMappings.put(entityType, replacement);
     }
 
     protected static NbtMap removeStates(NbtMap map, String firstState, String... otherStates) {

@@ -26,6 +26,7 @@
 package org.geysermc.geyser.registry.populator.conversion;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.level.block.Blocks;
 
@@ -78,5 +79,8 @@ final class Bedrock26_60 extends ConversionHelper {
         addBlockCustom("minecraft:unpowered_repeater", tag -> removeStates(tag, "locked"));
         addBlockCustom("minecraft:powered_repeater", tag -> removeStates(tag, "locked"));
         addBlockCustom("minecraft:scaffolding", tag -> removeStates(tag, "bottom"));
+
+        addEntity(VanillaEntities.FROSTBITE, VanillaEntities.ZOMBIE);
+        addEntity(VanillaEntities.ICE_BALL, VanillaEntities.SNOWBALL);
     }
 }

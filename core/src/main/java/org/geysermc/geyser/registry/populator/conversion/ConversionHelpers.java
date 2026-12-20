@@ -25,10 +25,30 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
+import it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
+import org.cloudburstmc.protocol.bedrock.codec.v2168.Bedrock_v2168;
+import org.cloudburstmc.protocol.bedrock.codec.v2193.Bedrock_v2193;
+import org.cloudburstmc.protocol.bedrock.codec.v2225.Bedrock_v2225;
+
 public final class ConversionHelpers {
-    public static final ConversionHelper TWENTY_SIX_SIXTY = new Bedrock26_60(null);
-    public static final ConversionHelper TWENTY_SIX_FIFTY = new Bedrock26_50(TWENTY_SIX_SIXTY);
-    public static final ConversionHelper TWENTY_SIX_FORTY = new Bedrock26_40(TWENTY_SIX_FIFTY);
+    private static final Int2ObjectMap<ConversionHelper> HELPERS = new Int2ObjectAVLTreeMap<>();
+
+    public static final ConversionHelper TWENTY_SIX_SIXTY = register(Bedrock_v2168.CODEC, new Bedrock26_60(null));
+    public static final ConversionHelper TWENTY_SIX_FIFTY = register(Bedrock_v2193.CODEC, new Bedrock26_50(TWENTY_SIX_SIXTY));
+    public static final ConversionHelper TWENTY_SIX_FORTY = register(Bedrock_v2225.CODEC, new Bedrock26_40(TWENTY_SIX_FIFTY));
 
     private ConversionHelpers() {}
+
+    private static ConversionHelper register(BedrockCodec codec, ConversionHelper helper) {
+        int protocolVersion = codec.getProtocolVersion();
+        assert !HELPERS.containsKey(protocolVersion) : "duplicate conversion helper registered for " + protocolVersion;
+        HELPERS.put(protocolVersion, helper);
+        return helper;
+    }
+
+    public static ConversionHelper getForProtocolVersion(int version) {
+        return HELPERS.getOrDefault(version, ConversionHelper.NOOP);
+    }
 }
