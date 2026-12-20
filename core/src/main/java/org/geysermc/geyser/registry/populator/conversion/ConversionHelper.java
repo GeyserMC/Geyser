@@ -140,7 +140,10 @@ public abstract class ConversionHelper implements BlockRemapper, JavaItemRemappe
 
     protected final void addBlock(String newBlock, String blockFallback, Item newItem, Item itemFallback, boolean clearStates) {
         addBlockOnly(newBlock, blockFallback, clearStates);
-        addItem(newItem, itemFallback);
+        // Explicit item mapping might've already been made
+        if (!itemMappings.containsKey(newItem)) {
+            addItem(newItem, itemFallback);
+        }
     }
 
     protected final void addBlockOnly(String newBlock, String fallback) {
