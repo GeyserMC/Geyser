@@ -56,22 +56,4 @@ public class DimensionUtils {
         }
         return dimension.bedrockId();
     }
-
-    /**
-     * Gets the fake, temporary dimension we send clients to so we aren't switching to the same dimension without an additional
-     * dimension switch.
-     *
-     * @param currentBedrockDimension the current dimension of the player
-     * @param newBedrockDimension the new dimension that the player will be transferred to
-     * @return the Bedrock fake dimension to transfer to
-     */
-    public static int getTemporaryDimension(int currentBedrockDimension, int newBedrockDimension) {
-        if (BedrockDimension.isCustomBedrockNetherId()) {
-            // Prevents rare instances of Bedrock locking up
-            return newBedrockDimension == BedrockDimension.END_ID ? BedrockDimension.OVERWORLD_ID : BedrockDimension.END_ID;
-        }
-        // Check current Bedrock dimension and not just the Java dimension.
-        // Fixes rare instances like https://github.com/GeyserMC/Geyser/issues/3161
-        return currentBedrockDimension == BedrockDimension.OVERWORLD_ID ? BedrockDimension.DEFAULT_NETHER_ID : BedrockDimension.OVERWORLD_ID;
-    }
 }

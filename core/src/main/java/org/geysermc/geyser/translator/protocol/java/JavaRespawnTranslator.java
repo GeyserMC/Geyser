@@ -39,7 +39,7 @@ public class JavaRespawnTranslator extends PacketTranslator<ClientboundRespawnPa
         PlayerSpawnInfo spawnInfo = packet.getCommonPlayerSpawnInfo();
 
         session.despawn(packet.isKeepMetadata(), packet.isKeepAttributeModifiers(),
-            session.needsDimensionSwitch(spawnInfo));
+            session.needsDimensionSwitch(spawnInfo) || !spawnInfo.getWorldName().equals(session.getWorldName()));
         session.spawn(spawnInfo);
     }
 }

@@ -934,7 +934,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     /**
      * Send all necessary packets to load Bedrock into the server
      */
-    public void connect() {
+    private void connect() {
         int minY = BedrockDimension.OVERWORLD.minY();
         int maxY = BedrockDimension.OVERWORLD.maxY();
 
@@ -988,6 +988,17 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         upstream.sendPostStartGamePackets();
     }
 
+    /**
+     * Spawns the player into the world. This method ends the "loading world" screen and places the
+     * player into an empty world, pending a position and chunks from the server.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#FORM_LIMBO} or {@link SpawnState#NOT_SPAWNED}.
+     * If the {@link spawnState} is {@link SpawnState#FORM_LIMBO}, the player is first despawned before spawning into the real world.</p>
+     *
+     * <p>After calling this method, the {@link spawnState} will be set to {@link SpawnState#WAITING_FOR_POSITION}.</p>
+     *
+     * @param spawnInfo the {@link PlayerSpawnInfo} received from the server
+     */
     public void spawn(PlayerSpawnInfo spawnInfo) {
         if (spawnState == SpawnState.FORM_LIMBO) {
             // despawn again before spawning
@@ -996,10 +1007,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             throw new IllegalStateException("spawnState must be NOT_SPAWNED or FORM_LIMBO to call spawn()");
         }
 
+        // Used to keep track of bedrock nether fog
         JavaDimension previousDimension = dimensionType;
-        JavaDimension newDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
-
-        dimensionType = newDimension;
+        dimensionType = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
 
         worldName = spawnInfo.getWorldName();
         gameMode = spawnInfo.getGameMode();
@@ -1008,10 +1018,13 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         playerEntity.updateBedrockMetadata();
 
         if (sentSpawnPacket) {
+            // At this point the player already is in a "loading world" screen, but the destination dimension
+            // might be wrong: if it is, correct it here
             if (needsDimensionSwitch(spawnInfo)) {
-                startDimensionSwitch(newDimension.bedrockId());
+                startDimensionSwitch(dimensionType.bedrockId());
             }
 
+            // Then finish loading the dimension and put the player into the world
             ChunkUtils.loadDimension(this);
             finishDimensionSwitch();
 
@@ -1022,9 +1035,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             sendDownstreamGamePacket(ServerboundPlayerLoadedPacket.INSTANCE);
         } else {
             // The player has yet to spawn so let's do that using some of the information in this Java packet
-            setBedrockDimension(newDimension.bedrockId());
+            setBedrockDimension(dimensionType.bedrockId());
             connect();
             ChunkUtils.loadDimension(this);
+            // Not sending SetPlayerGameTypePacket as connect() takes care of it
             // Not sending ServerboundPlayerLoadedPacket here as Bedrock will send us SetLocalPlayerAsInitializedPacket
         }
 
@@ -1032,12 +1046,20 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         spawnState = SpawnState.WAITING_FOR_POSITION;
     }
 
-    public void spawnForForm() {
+    /**
+     * Spawns the player into a world. This method ends the "loading world" screen and places the
+     * player into a fake, empty "limbo" world, used to display forms to the player, as the client cannot display them in a "loading world" screen.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#NOT_SPAWNED}.</p>
+     *
+     * <p>After calling this method, the {@link spawnState} will be set to {@link SpawnState#FORM_LIMBO}.</p>
+     */
+    private void spawnForForm() {
         if (spawnState != SpawnState.NOT_SPAWNED) {
             throw new IllegalStateException("spawnState must be NOT_SPAWNED to call spawnForForm()");
         }
 
-        // This is the bare minimum necessary for spawning the player in the world after a despawn call
+        // This is the bare minimum necessary for spawning the player in the world when spawnState is NOT_SPAWNED
         if (sentSpawnPacket) {
             finishDimensionSwitch();
         } else {
@@ -1047,11 +1069,24 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         spawnState = SpawnState.FORM_LIMBO;
     }
 
+    /**
+     * @param spawnInfo the {@link PlayerSpawnInfo} the server sent
+     * @return whether the bedrock dimension ID of the {@link PlayerSpawnInfo} is different than the current bedrock dimension of this session
+     */
     public boolean needsDimensionSwitch(PlayerSpawnInfo spawnInfo) {
         JavaDimension newDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
-        return bedrockDimension.bedrockId() != newDimension.bedrockId() || !spawnInfo.getWorldName().equals(worldName);
+        return bedrockDimension.bedrockId() != newDimension.bedrockId();
     }
 
+    /**
+     * Finishes the player spawning procedure, setting the position of the player.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#WAITING_FOR_POSITION}.
+     * After calling this method, the {@link spawnState} will be set to {@link SpawnState#SPAWNED}.</p>
+     *
+     * @param packet the packet that set the player's position
+     * @param position the position calculated from the packet
+     */
     public void finalizeSpawn(ClientboundPlayerPositionPacket packet, Vector3d position) {
         if (spawnState != SpawnState.WAITING_FOR_POSITION) {
             throw new IllegalStateException("spawnState must be WAITING_FOR_POSITION to call finalizeSpawn()");
@@ -1087,7 +1122,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         unconfirmedTeleport = new TeleportCache(this, entityPosition, packet.getXRot(), packet.getYRot(), packet.getId());
 
         if (serverRenderDistance > 32 && !emulatePost1_13Logic) {
-            // See changeDimension for an explanation
+            // See GeyserSession#startDimensionSwitch for an explanation
             ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
             chunkRadiusUpdatedPacket.setRadius(serverRenderDistance);
             sendUpstreamPacket(chunkRadiusUpdatedPacket);
@@ -1104,6 +1139,16 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         spawnState = SpawnState.SPAWNED;
     }
 
+    /**
+     * "Despawns" the player, resetting various attributes. The player is put into a "loading world" screen, until they are spawned again.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#SPAWNED} or {@link SpawnState#FORM_LIMBO}.
+     * After calling this method, the {@link spawnState} will be set to {@link SpawnState#NOT_SPAWNED}.</p>
+     *
+     * @param keepPlayerMetadata whether to keep the session player's metadata
+     * @param keepPlayerAttributes whether to keep the session player's attributes
+     * @param clearDimensionData whether to clear all data Geyser is keeping of this dimension
+     */
     public void despawn(boolean keepPlayerMetadata, boolean keepPlayerAttributes,
                         boolean clearDimensionData) {
         if (spawnState != SpawnState.SPAWNED && spawnState != SpawnState.FORM_LIMBO) {
@@ -1157,12 +1202,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             blockBreakHandler.reset();
             waypointCache.clear();
             resetTimeParameters();
-
-            startDimensionSwitch(dimensionType.bedrockId() == BedrockDimension.OVERWORLD_ID
-                ? BedrockDimension.DEFAULT_NETHER_ID : BedrockDimension.OVERWORLD_ID);
         }
+
+        // Always start a dimension switch, even when not clearing dimension data. Java will always display a "loading world"
+        // screen when respawning, even when respawning in the same dimension (try it yourself!)
+        // This also ensures the player won't interact with the world when respawning.
+        startDimensionSwitch(dimensionType.bedrockId() == BedrockDimension.OVERWORLD_ID
+            ? BedrockDimension.DEFAULT_NETHER_ID : BedrockDimension.OVERWORLD_ID);
     }
 
+    /**
+     * @return true if {@link spawnState} is {@link SpawnState#SPAWNED}
+     */
     public boolean isSpawned() {
         return spawnState == SpawnState.SPAWNED;
     }
@@ -1193,8 +1244,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         setBedrockDimension(targetBedrockDimension);
 
         playerEntity.setPosition(pos);
-        playerEntity.setMotion(Vector3f.ZERO);
-        playerEntity.setLastTickEndVelocity(Vector3f.ZERO);
         lastChunkPosition = null;
 
         // Bedrock client plays sounds on its own when changing dimensions
@@ -1202,9 +1251,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     private void finishDimensionSwitch() {
-        // Bedrock client plays sounds on its own when changing dimensions
-        sendUpstreamPacket(SoundUtils.stopAllSounds());
-
         // Kind of silly but Bedrock 1.19.50 and later requires an acknowledgement after the
         // initial chunks are sent, prior to the client acknowledgement
         // Note: send this before chunks are sent. Fixed https://github.com/GeyserMC/Geyser/issues/3421
@@ -1219,6 +1265,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // TODO - fix this hack of a fix by sending the final dimension switching logic after sections have been sent.
         // The client wants sections sent to it before it can successfully respawn.
         ChunkUtils.sendEmptyChunks(this, playerEntity.position().toInt(), 3, true);
+
+        // Bedrock client plays sounds on its own when changing dimensions
+        sendUpstreamPacket(SoundUtils.stopAllSounds());
     }
 
     private void updateNetherFog(@Nullable JavaDimension previousDimension) {
@@ -3067,9 +3116,32 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public enum SpawnState {
+        /**
+         * The player is not spawned and is currently seeing a "loading world" screen.
+         *
+         * @see GeyserSession#despawn(boolean, boolean, boolean)
+         */
         NOT_SPAWNED,
+        /**
+         * The player is spawned into an empty world and Geyser is waiting on the Java server to send an initial position,
+         * after which the player will be teleported there and chunks will be sent.
+         *
+         * @see GeyserSession#spawn(PlayerSpawnInfo)
+         * @see GeyserSession#finalizeSpawn(ClientboundPlayerPositionPacket, Vector3d)
+         */
         WAITING_FOR_POSITION,
+        /**
+         * The player is in an empty "limbo" world to interact with forms.
+         *
+         * @see GeyserSession#spawnForForm()
+         */
         FORM_LIMBO,
+        /**
+         * The player is fully spawned in and able to interact with the world.
+         *
+         * @see GeyserSession#spawn(PlayerSpawnInfo)
+         * @see GeyserSession#finalizeSpawn(ClientboundPlayerPositionPacket, Vector3d)
+         */
         SPAWNED
     }
 }
