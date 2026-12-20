@@ -31,6 +31,8 @@ import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerSpawnInfo;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRespawnPacket;
 
+import java.util.OptionalInt;
+
 @Translator(packet = ClientboundRespawnPacket.class)
 public class JavaRespawnTranslator extends PacketTranslator<ClientboundRespawnPacket> {
 
@@ -39,7 +41,8 @@ public class JavaRespawnTranslator extends PacketTranslator<ClientboundRespawnPa
         PlayerSpawnInfo spawnInfo = packet.getCommonPlayerSpawnInfo();
 
         session.despawn(packet.isKeepMetadata(), packet.isKeepAttributeModifiers(),
-            session.needsDimensionSwitch(spawnInfo) || !spawnInfo.getWorldName().equals(session.getWorldName()));
+            session.needsDimensionSwitch(spawnInfo) || !spawnInfo.getWorldName().equals(session.getWorldName()),
+            OptionalInt.of(spawnInfo.getDimension()));
         session.spawn(spawnInfo);
     }
 }

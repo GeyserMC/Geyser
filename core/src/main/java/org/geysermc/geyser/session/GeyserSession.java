@@ -269,6 +269,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -1002,7 +1003,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     public void spawn(PlayerSpawnInfo spawnInfo) {
         if (spawnState == SpawnState.FORM_LIMBO) {
             // despawn again before spawning
-            despawn(true, true, false);
+            despawn(true, true, false, OptionalInt.of(spawnInfo.getDimension()));
         } else if (spawnState != SpawnState.NOT_SPAWNED) {
             throw new IllegalStateException("spawnState must be NOT_SPAWNED or FORM_LIMBO to call spawn()");
         }
@@ -1074,8 +1075,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * @return whether the bedrock dimension ID of the {@link PlayerSpawnInfo} is different than the current bedrock dimension of this session
      */
     public boolean needsDimensionSwitch(PlayerSpawnInfo spawnInfo) {
-        JavaDimension newDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
-        return bedrockDimension.bedrockId() != newDimension.bedrockId();
+        JavaDimension targetDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
+        return bedrockDimension.bedrockId() != targetDimension.bedrockId();
     }
 
     /**
@@ -1148,9 +1149,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * @param keepPlayerMetadata whether to keep the session player's metadata
      * @param keepPlayerAttributes whether to keep the session player's attributes
      * @param clearDimensionData whether to clear all data Geyser is keeping of this dimension
+     * @param javaDestinationDimension the network ID of the Java destination dimension, if it is known. Used to determine the background of the screen shown to the player
      */
     public void despawn(boolean keepPlayerMetadata, boolean keepPlayerAttributes,
-                        boolean clearDimensionData) {
+                        boolean clearDimensionData, OptionalInt javaDestinationDimension) {
         if (spawnState != SpawnState.SPAWNED && spawnState != SpawnState.FORM_LIMBO) {
             throw new IllegalStateException("spawnState must be SPAWNED or FORM_LIMBO to call despawn()");
         }
@@ -1207,8 +1209,17 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Always start a dimension switch, even when not clearing dimension data. Java will always display a "loading world"
         // screen when respawning, even when respawning in the same dimension (try it yourself!)
         // This also ensures the player won't interact with the world when respawning.
-        startDimensionSwitch(dimensionType.bedrockId() == BedrockDimension.OVERWORLD_ID
-            ? BedrockDimension.DEFAULT_NETHER_ID : BedrockDimension.OVERWORLD_ID);
+
+        // Default to overworld which has a nice dirt screen and hopefully doesn't confuse the player
+        int targetDimension = BedrockDimension.OVERWORLD_ID;
+        if (javaDestinationDimension.isPresent()) {
+            targetDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries, javaDestinationDimension.getAsInt()).bedrockId();
+        }
+
+        // Ensure we're actually switching to a "different" dimension: if the target is the same as the current dimension,
+        // either switch to the nether or overworld depending on the current dimension
+        startDimensionSwitch(targetDimension != dimensionType.bedrockId()
+            ? targetDimension : targetDimension == BedrockDimension.OVERWORLD_ID ? BedrockDimension.DEFAULT_NETHER_ID : BedrockDimension.OVERWORLD_ID);
     }
 
     /**
@@ -3119,7 +3130,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         /**
          * The player is not spawned and is currently seeing a "loading world" screen.
          *
-         * @see GeyserSession#despawn(boolean, boolean, boolean)
+         * @see GeyserSession#despawn(boolean, boolean, boolean, OptionalInt)
          */
         NOT_SPAWNED,
         /**

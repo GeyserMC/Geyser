@@ -32,6 +32,8 @@ import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundStartConfigurationPacket;
 
+import java.util.OptionalInt;
+
 @Translator(packet = ClientboundStartConfigurationPacket.class)
 public class JavaStartConfigurationTranslator extends PacketTranslator<ClientboundStartConfigurationPacket> {
 
@@ -52,6 +54,6 @@ public class JavaStartConfigurationTranslator extends PacketTranslator<Clientbou
         // Clear networked registries, pending new data from the server FIXME
         ((JavaRegistryTagCache) session.javaRegistries()).clear();
 
-        session.despawn(false, false, true);
+        session.despawn(false, false, true, OptionalInt.empty());
     }
 }

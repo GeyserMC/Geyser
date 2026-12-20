@@ -78,14 +78,6 @@ public class FormCache {
         return formId;
     }
 
-    public void showForm(Form form) {
-        int formId = addForm(form);
-
-        if (session.getUpstream().isInitialized()) {
-            sendForm(formId, form);
-        }
-    }
-
     private void sendForm(int formId, Form form) {
         String jsonData = formDefinitions.codecFor(form).jsonData(form);
 
