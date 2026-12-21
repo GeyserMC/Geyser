@@ -327,7 +327,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 false,
                                 false,
                                 sequence);
-                        if (isToolBlockedByOffhandShield(session, blockState)) {
+                        if (session.getGeyser().config().gameplay().allowToolsWithOffhandShield() && isToolBlockedByOffhandShield(session, blockState)) {
                             session.getInputCache().sendWithShiftHeld(blockPacket);
                         } else {
                             session.sendDownstreamGamePacket(blockPacket);
