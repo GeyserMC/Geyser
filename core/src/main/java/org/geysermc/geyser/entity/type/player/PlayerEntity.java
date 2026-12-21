@@ -126,12 +126,6 @@ public class PlayerEntity extends AvatarEntity implements GeyserPlayerEntity {
         this.equipment.clear();
     }
 
-    @Override
-    protected ItemData translateEquipment(GeyserItemStack stack, EquipmentSlot slot) {
-        ItemData item = super.translateEquipment(stack, slot);
-        return slot == EquipmentSlot.CHESTPLATE ? GliderUtils.toBedrockChest(session, stack, item) : item;
-    }
-
     public void resetMetadata() {
         // Reset all metadata to their default values
         // This is used when a player respawns
