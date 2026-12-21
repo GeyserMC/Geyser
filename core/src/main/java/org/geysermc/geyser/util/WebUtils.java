@@ -294,7 +294,8 @@ public class WebUtils {
      * @param uri URL to post to
      * @param json JSON to post
      * @return the status code, body and Retry-After header returned by the server
-     * @throws IOException If the request fails
+     * @throws ConnectFailedException If no connection to the server could be made
+     * @throws IOException If the request fails after connecting
      */
     public static PostResponse postJson(URI uri, String json) throws IOException {
         HttpURLConnection con = (HttpURLConnection) uri.toURL().openConnection();
@@ -305,6 +306,12 @@ public class WebUtils {
         con.setConnectTimeout(10000);
         con.setReadTimeout(15000);
         con.setDoOutput(true);
+
+        try {
+            con.connect();
+        } catch (IOException e) {
+            throw new ConnectFailedException(e);
+        }
 
         try (OutputStream out = con.getOutputStream()) {
             out.write(json.getBytes(StandardCharsets.UTF_8));
@@ -318,6 +325,16 @@ public class WebUtils {
             }
         }
         return new PostResponse(statusCode, body, con.getHeaderField("Retry-After"));
+    }
+
+    /**
+     * Thrown when no connection could be made, e.g. because the host couldn't be resolved or refused the connection.
+     * The cause is the original exception.
+     */
+    public static final class ConnectFailedException extends IOException {
+        private ConnectFailedException(IOException cause) {
+            super(cause.getMessage(), cause);
+        }
     }
 
     /**

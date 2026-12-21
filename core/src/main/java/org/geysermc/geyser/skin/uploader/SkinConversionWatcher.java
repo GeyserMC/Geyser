@@ -30,11 +30,12 @@ import com.google.gson.JsonObject;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -48,7 +49,9 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.ConvertedSkin;
 import org.geysermc.geyser.util.WebUtils;
 import org.java_websocket.client.WebSocketClient;
+import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.exceptions.WebsocketNotConnectedException;
+import org.java_websocket.framing.CloseFrame;
 import org.java_websocket.handshake.ServerHandshake;
 
 /**
@@ -59,13 +62,6 @@ import org.java_websocket.handshake.ServerHandshake;
  * been watched for a while, and after any other disconnect we reconnect and watch every pending skin again.
  */
 final class SkinConversionWatcher {
-    private static final long MIN_RECONNECT_DELAY_MILLIS = 1000;
-    private static final long MAX_RECONNECT_DELAY_MILLIS = 60_000;
-    /**
-     * Tickets to watch are collected for this long and then sent together,
-     * because the global api limits how many messages a watch connection can send.
-     */
-    private static final long WATCH_FLUSH_DELAY_MILLIS = 1500;
     /**
      * Keeps watch messages well below the maximum message size of the global api
      */
@@ -103,7 +99,7 @@ final class SkinConversionWatcher {
     /**
      * Watches the skin until it has been converted, after which it's sent to the player.
      */
-    synchronized void watch(long skinId, String ticket, String xuid) {
+    synchronized void watch(long skinId, String ticket, GeyserSession session) {
         if (closed) {
             return;
         }
@@ -111,11 +107,13 @@ final class SkinConversionWatcher {
         PendingSkin existing = pendingSkins.get(skinId);
         if (existing != null) {
             // Another player has the same skin (or the same player rejoined), which we're already watching
-            existing.waiting().add(xuid);
+            existing.waiting().add(session);
             return;
         }
 
-        pendingSkins.put(skinId, new PendingSkin(ticket, new HashSet<>(Set.of(xuid))));
+        PendingSkin pending = new PendingSkin(ticket, Collections.newSetFromMap(new WeakHashMap<>()));
+        pending.waiting().add(session);
+        pendingSkins.put(skinId, pending);
         ticketsToWatch.add(ticket);
         scheduleFlush();
         // Does nothing when the connection is open or being opened
@@ -131,8 +129,26 @@ final class SkinConversionWatcher {
         if (closed || client != null || reconnectScheduled) {
             return;
         }
-        client = new Client();
-        client.connect();
+        Client newClient = new Client();
+        client = newClient;
+        newClient.connect();
+        // The connect timeout doesn't cover the websocket handshake, so without this a server that accepts the
+        // connection but never answers would block the watcher forever
+        schedule(() -> checkHandshake(newClient), 15_000);
+    }
+
+    private void checkHandshake(Client connecting) {
+        synchronized (this) {
+            if (client != connecting || connecting.isOpen()) {
+                return;
+            }
+            logger.debug("The connection to the skin conversion api didn't open in time");
+            // Abandon it right away, its close isn't handled anymore
+            client = null;
+            removeLeftPlayers();
+            scheduleReconnect();
+        }
+        connecting.closeConnection(CloseFrame.NEVER_CONNECTED, "Handshake timed out");
     }
 
     /**
@@ -141,7 +157,8 @@ final class SkinConversionWatcher {
     private void scheduleFlush() {
         if (!flushScheduled) {
             flushScheduled = true;
-            schedule(this::flush, WATCH_FLUSH_DELAY_MILLIS);
+            // Tickets are collected for a bit and then sent together, to prevent flooding the API
+            schedule(this::flush, 1500);
         }
     }
 
@@ -222,20 +239,8 @@ final class SkinConversionWatcher {
         try {
             WatchMessage watch = GeyserImpl.GSON.fromJson(message, WatchMessage.class);
             switch (watch.type()) {
-                case "state" -> {
-                    watch.ready().forEach(ready -> onConverted(ready.skinId(), ready.skin()));
-                    watch.failed().forEach(failed -> onFailed(failed.skinId(), failed.reason()));
-                    watch.resubmit().forEach(this::onResubmit);
-                    watch.rejected().forEach(this::onRejected);
-                }
-                case "result" -> {
-                    switch (watch.status()) {
-                        case "converted" -> onConverted(watch.skinId(), watch.skin());
-                        case "failed" -> onFailed(watch.skinId(), watch.reason());
-                        case "resubmit" -> onResubmit(watch.skinId());
-                        case null, default -> logger.debug("Got an unknown result status for skin %s: %s", watch.skinId(), watch.status());
-                    }
-                }
+                // The current status of the skins we just started watching, and the result of skins that finished later
+                case "state", "result" -> watch.skins().forEach(this::onStatus);
                 case null, default -> logger.debug("Got an unknown message type from the skin conversion api: " + watch.type());
             }
         } catch (Exception e) {
@@ -243,16 +248,22 @@ final class SkinConversionWatcher {
         }
     }
 
+    private void onStatus(SkinStatus skin) {
+        switch (skin.status()) {
+            case "converted" -> onConverted(skin.skinId(), skin.skin());
+            case "failed" -> onFailed(skin.skinId(), skin.reason());
+            case "resubmit" -> onResubmit(skin.skinId());
+            case "rejected" -> onRejected(skin.skinId());
+            case "pending" -> {} // We're watching it, so we'll get its result later
+            case null, default -> logger.debug("Got an unknown status for skin %s: %s", skin.skinId(), skin.status());
+        }
+    }
+
     private void onConverted(long skinId, ConvertedSkin skin) {
         PendingSkin pending = pendingSkins.remove(skinId);
         if (pending != null) {
             logger.debug("Skin %s has been converted", skinId);
-            for (String xuid : pending.waiting()) {
-                GeyserSession session = geyser.connectionByXuid(xuid);
-                if (session != null) {
-                    session.sendFloodgateSkin(skin);
-                }
-            }
+            pending.waiting().forEach(session -> session.sendFloodgateSkin(skin));
         }
     }
 
@@ -273,9 +284,25 @@ final class SkinConversionWatcher {
 
     /**
      * The global api won't let us watch this skin, because we're already watching too many skins.
+     * It's still being converted, so we keep it and watch it again later.
      */
     private void onRejected(long skinId) {
-        giveUp(skinId, "too many skins are being watched");
+        if (pendingSkins.containsKey(skinId)) {
+            logger.debug("Skin %s can't be watched right now, as too many skins are being watched", skinId);
+            schedule(() -> rewatch(skinId), 30_000);
+        }
+    }
+
+    private synchronized void rewatch(long skinId) {
+        if (closed) {
+            return;
+        }
+        removeLeftPlayers();
+        PendingSkin pending = pendingSkins.get(skinId);
+        if (pending != null) {
+            ticketsToWatch.add(pending.ticket());
+            scheduleFlush();
+        }
     }
 
     /**
@@ -284,7 +311,7 @@ final class SkinConversionWatcher {
     private void giveUp(long skinId, String reason) {
         PendingSkin pending = pendingSkins.remove(skinId);
         if (pending != null) {
-            logger.debug("Unable to get the converted skin of xuids %s: %s", pending.waiting(), reason);
+            logger.debug("Unable to get the converted skin %s: %s", skinId, reason);
         }
     }
 
@@ -295,11 +322,18 @@ final class SkinConversionWatcher {
         client = null;
 
         removeLeftPlayers();
+        scheduleReconnect();
+    }
+
+    /**
+     * Has to be called while holding the lock.
+     */
+    private void scheduleReconnect() {
         if (closed || pendingSkins.isEmpty() || reconnectScheduled) {
             return;
         }
         reconnectScheduled = true;
-        long baseDelay = Math.min(MAX_RECONNECT_DELAY_MILLIS, MIN_RECONNECT_DELAY_MILLIS << Math.min(reconnectAttempts++, 6));
+        long baseDelay = Math.min(60_000, 1000L << Math.min(reconnectAttempts++, 6));
         long delay = baseDelay + ThreadLocalRandom.current().nextLong(baseDelay / 2 + 1);
         schedule(this::reconnect, delay);
     }
@@ -321,12 +355,8 @@ final class SkinConversionWatcher {
         if (pendingSkins.isEmpty()) {
             return;
         }
-        Set<String> online = new HashSet<>();
-        for (GeyserSession session : geyser.onlineConnections()) {
-            online.add(session.xuid());
-        }
         pendingSkins.values().removeIf(pending -> {
-            pending.waiting().retainAll(online);
+            pending.waiting().removeIf(GeyserSession::isClosed);
             return pending.waiting().isEmpty();
         });
     }
@@ -360,7 +390,7 @@ final class SkinConversionWatcher {
 
     private final class Client extends WebSocketClient {
         private Client() {
-            super(Constants.SKIN_CONVERT_WATCH_URI, SkinConversionWatcher.this.headers);
+            super(Constants.SKIN_CONVERT_WATCH_URI, new Draft_6455(), SkinConversionWatcher.this.headers, 10_000);
             setConnectionLostTimeout(30);
         }
 
@@ -393,19 +423,14 @@ final class SkinConversionWatcher {
 
     /**
      * @param ticket the ticket that we watch the skin with
-     * @param waiting the xuids of the players that are waiting for this skin
+     * @param waiting the sessions that are waiting for this skin
      */
-    private record PendingSkin(String ticket, Set<String> waiting) {
+    private record PendingSkin(String ticket, Set<GeyserSession> waiting) {
     }
 
-    private record WatchMessage(String type, List<ReadySkin> ready, List<FailedSkin> failed, List<Long> resubmit,
-                                List<Long> rejected, long skinId, @Nullable String status,
-                                @Nullable ConvertedSkin skin, @Nullable String reason) {
+    private record WatchMessage(String type, List<SkinStatus> skins) {
     }
 
-    private record ReadySkin(long skinId, ConvertedSkin skin) {
-    }
-
-    private record FailedSkin(long skinId, @Nullable String reason) {
+    private record SkinStatus(long skinId, String status, @Nullable ConvertedSkin skin, @Nullable String reason) {
     }
 }

@@ -47,19 +47,6 @@ import org.geysermc.geyser.util.WebUtils;
  * gives us a ticket that {@link SkinConversionWatcher} watches until the skin has been converted.
  */
 final class SkinConversionUploader implements SkinUploader {
-    /**
-     * How often a skin is submitted again at most, whatever the reason is
-     */
-    private static final int MAX_RETRIES = 4;
-    private static final long BASE_RETRY_DELAY_MILLIS = TimeUnit.SECONDS.toMillis(2);
-    private static final long DEFAULT_RETRY_AFTER_SECONDS = 30;
-    /**
-     * How long skins are dropped after the global api couldn't be reached, doubling for every subsequent failure up
-     * to the maximum
-     */
-    private static final long NETWORK_ERROR_BASE_PAUSE_MILLIS = TimeUnit.SECONDS.toMillis(5);
-    private static final long NETWORK_ERROR_MAX_PAUSE_MILLIS = TimeUnit.MINUTES.toMillis(5);
-
     private final GeyserLogger logger;
     /**
      * Submitting a skin blocks until the global api answers, so we use our own threads
@@ -82,6 +69,11 @@ final class SkinConversionUploader implements SkinUploader {
      * Some servers can't reach the global api at all, and holding on to the skins would keep their data in memory for nothing.
      */
     private long unreachableUntil;
+    /**
+     * When the last network error was counted. Requests that started before then failed during the same outage,
+     * so they don't make the pause any longer.
+     */
+    private long lastNetworkErrorAt;
     private int networkErrors;
     private boolean loggedUnresolvable;
     private boolean closed;
@@ -91,6 +83,7 @@ final class SkinConversionUploader implements SkinUploader {
         // System.nanoTime can have any origin, so this can't start at 0
         this.pausedUntil = now();
         this.unreachableUntil = pausedUntil;
+        this.lastNetworkErrorAt = pausedUntil - 1;
         this.executor = new ScheduledThreadPoolExecutor(4, new DefaultThreadFactory("Geyser Skin Uploader", true));
         executor.setKeepAliveTime(30, TimeUnit.SECONDS);
         executor.allowCoreThreadTimeOut(true);
@@ -110,6 +103,7 @@ final class SkinConversionUploader implements SkinUploader {
     }
 
     private void send(Submission submission) {
+        long startedAt;
         synchronized (lock) {
             if (closed || submission.session.isClosed() || isUnreachable()) {
                 return;
@@ -119,19 +113,21 @@ final class SkinConversionUploader implements SkinUploader {
                 schedule(() -> send(submission), pause);
                 return;
             }
+            startedAt = now();
         }
 
         WebUtils.PostResponse response;
         try {
             response = WebUtils.postJson(Constants.SKIN_CONVERT_URI, submission.data.toConvertJson());
+        } catch (WebUtils.ConnectFailedException e) {
+            logConnectionError(e.getCause() instanceof Exception cause ? cause : e);
+            onUnreachable(startedAt);
+            return;
         } catch (IOException e) {
+            // We did reach the global api, e.g. the connection was reset or the response took too long.
+            // That's most likely temporary, so we try again.
             logConnectionError(e);
-            synchronized (lock) {
-                // The global api is most likely unreachable, possibly because this server can't reach it at all.
-                // Instead of every skin finding that out by itself, we drop all of them for a while.
-                long pauseMillis = Math.min(NETWORK_ERROR_MAX_PAUSE_MILLIS, NETWORK_ERROR_BASE_PAUSE_MILLIS << Math.min(networkErrors++, 6));
-                unreachableUntil = Math.max(unreachableUntil, now() + pauseMillis);
-            }
+            retry(submission, submission.backoffMillis());
             return;
         }
 
@@ -139,6 +135,23 @@ final class SkinConversionUploader implements SkinUploader {
             handleResponse(submission, response);
         } catch (Exception e) {
             logger.error("Got an invalid response from the skin conversion api (%s): %s".formatted(response.statusCode(), response.body()), e);
+        }
+    }
+
+    /**
+     * The global api couldn't be reached, possibly because this server can't reach it at all.
+     * Instead of every skin finding that out by itself, we drop all of them for a while.
+     */
+    private void onUnreachable(long requestStartedAt) {
+        synchronized (lock) {
+            if (requestStartedAt - lastNetworkErrorAt <= 0) {
+                // Failed during the outage that we already know of, e.g. one of the other requests that were in flight
+                return;
+            }
+            // Starts at 5 seconds and doubles for every subsequent failure, up to 5 minutes
+            long pauseMillis = Math.min(TimeUnit.MINUTES.toMillis(5), TimeUnit.SECONDS.toMillis(5) << Math.min(networkErrors++, 6));
+            unreachableUntil = Math.max(unreachableUntil, now() + pauseMillis);
+            lastNetworkErrorAt = now();
         }
     }
 
@@ -154,16 +167,18 @@ final class SkinConversionUploader implements SkinUploader {
         switch (statusCode) {
             case 200, 202 -> handleResult(submission, GeyserImpl.GSON.fromJson(response.body(), ConvertResult.class));
             case 429, 503 -> {
-                long retryAfterMillis = TimeUnit.SECONDS.toMillis(response.retryAfterSeconds(DEFAULT_RETRY_AFTER_SECONDS));
+                // Capped at 10 minutes, so that a faulty value can't stop us from submitting skins
+                long retryAfterSeconds = Math.min(TimeUnit.MINUTES.toSeconds(10), response.retryAfterSeconds(30));
+                long retryAfterMillis = TimeUnit.SECONDS.toMillis(retryAfterSeconds);
                 synchronized (lock) {
                     pausedUntil = Math.max(pausedUntil, now() + retryAfterMillis);
                 }
                 // the pause already decides when we can try again
-                retry(submission, false);
+                retry(submission, 0);
             }
             default -> {
                 if (statusCode >= 500) {
-                    retry(submission, true);
+                    retry(submission, submission.backoffMillis());
                 } else {
                     // The global api won't accept this skin, so there's no point in trying again
                     logger.debug("The skin conversion api rejected the skin of %s (%s): %s", submission.session.bedrockUsername(), statusCode, response.body());
@@ -175,32 +190,38 @@ final class SkinConversionUploader implements SkinUploader {
     private void handleResult(Submission submission, ConvertResult result) {
         switch (result.status()) {
             case "converted" -> submission.session.sendFloodgateSkin(result.skin());
-            case "failed" -> logger.debug("Failed to convert the skin of %s: %s", submission.session.bedrockUsername(), result.reason());
+            case "failed" -> {
+                logger.debug("Failed to convert the skin of %s: %s", submission.session.bedrockUsername(), result.reason());
+                // The submitted data is quite large, so we only hold on to it when we can try again soon
+                if (result.retryAfterSeconds() != null && result.retryAfterSeconds() <= TimeUnit.MINUTES.toSeconds(10)) {
+                    retry(submission, Math.max(submission.backoffMillis(), TimeUnit.SECONDS.toMillis(result.retryAfterSeconds())));
+                }
+            }
             case "pending" -> {
-                logger.debug("Skin %s is queued for conversion at position %s (eta: %ss)", result.skinId(), result.position(), result.etaSeconds());
+                logger.debug("Skin %s is queued for conversion", result.skinId());
                 // This is sent before we start watching, so the approximate skin always arrives before the final skin
                 if (result.approximate() != null) {
                     submission.session.sendFloodgateSkin(result.approximate());
                 }
-                // Only the xuid is kept from here on, as the submitted data is quite large
-                watcher.watch(result.skinId(), result.ticket(), submission.session.xuid());
+                // Only the session is kept from here on, as the submitted data is quite large
+                watcher.watch(result.skinId(), result.ticket(), submission.session);
             }
             case null, default -> throw new IllegalArgumentException("Unknown status: " + result.status());
         }
     }
 
-    private void retry(Submission submission, boolean backoff) {
+    private void retry(Submission submission, long delayMillis) {
         synchronized (lock) {
             if (closed) {
                 return;
             }
-            if (++submission.retries > MAX_RETRIES) {
+            // Submit a skin again 4 times at most, whatever the reason is
+            if (++submission.retries > 4) {
                 logger.debug("Giving up on uploading the skin of " + submission.session.bedrockUsername());
                 return;
             }
         }
-        // without backoff the pause decides when we can try again
-        schedule(() -> send(submission), backoff ? BASE_RETRY_DELAY_MILLIS << (submission.retries - 1) : 0);
+        schedule(() -> send(submission), delayMillis);
     }
 
     /**
@@ -261,11 +282,12 @@ final class SkinConversionUploader implements SkinUploader {
     }
 
     /**
-     * The answer to a submitted skin. The status is either converted (with skin), failed (with reason)
-     * or pending (with ticket and optionally an approximate skin to show while waiting).
+     * The answer to a submitted skin. The status is either converted (with skin), failed (with reason, and
+     * retryAfterSeconds if submitting the same skin again can succeed) or pending (with ticket and optionally an
+     * approximate skin to show while waiting).
      */
     private record ConvertResult(String status, long skinId, @Nullable ConvertedSkin skin, @Nullable String reason,
-                                 @Nullable String ticket, @Nullable Integer position, @Nullable Long etaSeconds,
+                                 @Nullable Long retryAfterSeconds, @Nullable String ticket,
                                  @Nullable ConvertedSkin approximate) {
     }
 
@@ -280,6 +302,13 @@ final class SkinConversionUploader implements SkinUploader {
         private Submission(GeyserSession session, SkinUploadData data) {
             this.session = session;
             this.data = data;
+        }
+
+        /**
+         * Starts at 2 seconds and doubles for every retry
+         */
+        private long backoffMillis() {
+            return TimeUnit.SECONDS.toMillis(2) << retries;
         }
     }
 }
