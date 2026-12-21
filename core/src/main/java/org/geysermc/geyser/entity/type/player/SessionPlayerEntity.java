@@ -60,7 +60,6 @@ import org.geysermc.geyser.session.cache.tags.BlockTag;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.player.JavaPlayerPositionTranslator;
 import org.geysermc.geyser.util.AttributeUtils;
-import org.geysermc.geyser.util.DimensionUtils;
 import org.geysermc.geyser.util.GliderUtils;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
