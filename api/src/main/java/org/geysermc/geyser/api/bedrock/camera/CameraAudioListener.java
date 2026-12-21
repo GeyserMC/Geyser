@@ -25,11 +25,14 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
  * Where sounds are heard from while a camera is active.
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 public enum CameraAudioListener {
     /**
      * Sounds are heard from the camera position.

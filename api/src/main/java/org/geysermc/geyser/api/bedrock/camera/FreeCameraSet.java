@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector2f;
@@ -41,6 +42,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public interface FreeCameraSet extends CameraSet {
 

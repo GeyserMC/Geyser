@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
@@ -32,6 +33,7 @@ import org.jetbrains.annotations.ApiStatus;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public interface PerspectiveCameraSet extends CameraSet {
 

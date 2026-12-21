@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresets;
 import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.GeyserApi;

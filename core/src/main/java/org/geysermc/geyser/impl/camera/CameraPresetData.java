@@ -137,12 +137,7 @@ public record CameraPresetData(
     }
 
     static ControlScheme toBedrock(CameraControlScheme scheme) {
-        return switch (scheme) {
-            case LOCKED_PLAYER_RELATIVE_STRAFE -> ControlScheme.LOCKED_PLAYER_RELATIVE_STRAFE;
-            case CAMERA_RELATIVE -> ControlScheme.CAMERA_RELATIVE;
-            case CAMERA_RELATIVE_STRAFE -> ControlScheme.CAMERA_RELATIVE_STRAFE;
-            case PLAYER_RELATIVE -> ControlScheme.PLAYER_RELATIVE;
-            case PLAYER_RELATIVE_STRAFE -> ControlScheme.PLAYER_RELATIVE_STRAFE;
-        };
+        // The API constants are named after the protocol's
+        return ControlScheme.valueOf(scheme.id());
     }
 }

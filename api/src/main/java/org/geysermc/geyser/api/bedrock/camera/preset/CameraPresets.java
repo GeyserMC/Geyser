@@ -23,10 +23,12 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.api.bedrock.camera;
+package org.geysermc.geyser.api.bedrock.camera.preset;
 
+import org.geysermc.geyser.api.bedrock.camera.CameraPerspective;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.util.Identifier;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * The camera presets that every Bedrock client has built in. Custom presets inherit from one of these, or from another
@@ -34,6 +36,7 @@ import org.geysermc.geyser.api.util.Identifier;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 public final class CameraPresets {
 
     /**

@@ -23,8 +23,11 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.api.bedrock.camera;
+package org.geysermc.geyser.api.bedrock.camera.preset;
 
+import org.geysermc.geyser.api.bedrock.camera.CameraAudioListener;
+import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
+import org.geysermc.geyser.api.bedrock.camera.CameraData;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
 import org.geysermc.geyser.api.util.GenericBuilder;
@@ -49,6 +52,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public interface CameraPreset {
 

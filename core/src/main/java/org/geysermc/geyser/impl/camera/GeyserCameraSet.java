@@ -30,14 +30,14 @@ import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
-import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
 import org.geysermc.geyser.api.bedrock.camera.CameraSet;
 import org.geysermc.geyser.api.bedrock.camera.FollowCameraSet;
-import org.geysermc.geyser.api.bedrock.camera.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
 import org.geysermc.geyser.api.bedrock.camera.FreeCameraSet;
-import org.geysermc.geyser.api.bedrock.camera.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 import org.geysermc.geyser.api.bedrock.camera.PerspectiveCameraSet;
-import org.geysermc.geyser.api.bedrock.camera.PerspectivePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
 
 import java.util.Objects;

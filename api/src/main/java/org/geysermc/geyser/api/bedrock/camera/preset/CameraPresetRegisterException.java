@@ -23,7 +23,7 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.api.bedrock.camera;
+package org.geysermc.geyser.api.bedrock.camera.preset;
 
 import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
 import org.jetbrains.annotations.ApiStatus;
@@ -36,6 +36,7 @@ import java.io.Serial;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public class CameraPresetRegisterException extends RuntimeException {
 

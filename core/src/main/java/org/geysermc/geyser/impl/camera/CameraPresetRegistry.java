@@ -31,7 +31,7 @@ import org.cloudburstmc.protocol.common.DefinitionRegistry;
 import org.cloudburstmc.protocol.common.NamedDefinition;
 import org.cloudburstmc.protocol.common.SimpleDefinitionRegistry;
 import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresetRegisterException;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresetRegisterException;
 import org.geysermc.geyser.api.util.Identifier;
 
 import java.util.ArrayList;

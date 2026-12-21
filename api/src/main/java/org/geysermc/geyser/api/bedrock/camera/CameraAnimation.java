@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.checker.index.qual.Positive;
 import org.checkerframework.common.returnsreceiver.qual.This;

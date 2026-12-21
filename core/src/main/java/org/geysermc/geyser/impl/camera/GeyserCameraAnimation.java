@@ -33,7 +33,7 @@ import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
 import org.geysermc.geyser.api.bedrock.camera.CameraProgressKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraRotationKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
-import org.geysermc.geyser.api.bedrock.camera.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 
 import java.util.ArrayList;
 import java.util.List;

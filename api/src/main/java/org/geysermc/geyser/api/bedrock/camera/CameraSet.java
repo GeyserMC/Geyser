@@ -25,6 +25,10 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.checkerframework.common.value.qual.IntRange;
@@ -51,6 +55,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public interface CameraSet {
 

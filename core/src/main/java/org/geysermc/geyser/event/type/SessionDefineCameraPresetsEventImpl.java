@@ -27,7 +27,7 @@ package org.geysermc.geyser.event.type;
 
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimationRegisterException;
-import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
 import org.geysermc.geyser.api.util.Identifier;

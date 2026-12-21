@@ -25,7 +25,7 @@
 
 package org.geysermc.geyser.registry.loader;
 
-import org.geysermc.geyser.api.bedrock.camera.BoomPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.BoomPreset;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
@@ -33,12 +33,12 @@ import org.geysermc.geyser.api.bedrock.camera.CameraProgressKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraRotationKeyFrame;
 import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
 import org.geysermc.geyser.api.bedrock.camera.FollowCameraSet;
-import org.geysermc.geyser.api.bedrock.camera.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
 import org.geysermc.geyser.api.bedrock.camera.FreeCameraSet;
-import org.geysermc.geyser.api.bedrock.camera.FreePreset;
-import org.geysermc.geyser.api.bedrock.camera.OrbitPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.OrbitPreset;
 import org.geysermc.geyser.api.bedrock.camera.PerspectiveCameraSet;
-import org.geysermc.geyser.api.bedrock.camera.PerspectivePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.NonVanillaCustomBlockData;
 import org.geysermc.geyser.api.block.custom.component.CustomBlockComponents;

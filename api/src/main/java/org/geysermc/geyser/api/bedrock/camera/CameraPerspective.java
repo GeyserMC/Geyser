@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresets;
+
 /**
  * Represents a camera perspective that a player's camera can take.
  * All perspectives except for {@link #FREE} are locked to the player's head,

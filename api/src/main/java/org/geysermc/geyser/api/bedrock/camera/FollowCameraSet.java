@@ -25,6 +25,9 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.BoomPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.OrbitPreset;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -38,6 +41,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public interface FollowCameraSet extends CameraSet {
 

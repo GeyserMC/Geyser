@@ -28,9 +28,9 @@ package org.geysermc.geyser.api.event.bedrock;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimationRegisterException;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
-import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresetRegisterException;
-import org.geysermc.geyser.api.bedrock.camera.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresetRegisterException;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresets;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
 import org.geysermc.geyser.api.util.Identifier;
@@ -51,6 +51,7 @@ import java.util.Map;
  *
  * @since 2.13.0
  */
+@ApiStatus.Experimental
 @ApiStatus.NonExtendable
 public abstract class SessionDefineCameraPresetsEvent extends ConnectionEvent {
 

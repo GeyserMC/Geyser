@@ -25,6 +25,11 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector3f;
@@ -217,6 +222,7 @@ public interface CameraData {
      * @throws IllegalArgumentException if the preset is not registered for this connection
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void setCamera(CameraPreset preset);
 
     /**
@@ -229,6 +235,7 @@ public interface CameraData {
      * @see CameraSet
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void setCamera(CameraSet camera);
 
     /**
@@ -238,6 +245,7 @@ public interface CameraData {
      * @see #setCamera(CameraSet)
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     default void setCamera(CameraSet.Builder<?, ?> camera) {
         setCamera(camera.build());
     }
@@ -253,6 +261,7 @@ public interface CameraData {
      * @throws IllegalStateException if an entity is given and the current preset cannot follow one
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void attachTo(@Nullable GeyserEntity entity);
 
     /**
@@ -265,6 +274,7 @@ public interface CameraData {
      * @throws IllegalStateException if an entity is given and the current preset cannot look at one
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void lookAt(@Nullable GeyserEntity entity);
 
     /**
@@ -278,6 +288,7 @@ public interface CameraData {
      * @see #lookAt(GeyserEntity)
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void lookAt(GeyserEntity entity, Vector3f offset);
 
     /**
@@ -288,6 +299,7 @@ public interface CameraData {
      * @see #setFov(Float)
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     default void setFov(@IntRange(from = 30, to = 110) float fov) {
         setFov(Float.valueOf(fov));
     }
@@ -300,6 +312,7 @@ public interface CameraData {
      * @throws IllegalArgumentException if the field of view is out of range
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void setFov(@Nullable @IntRange(from = 30, to = 110) Float fov);
 
     /**
@@ -311,6 +324,7 @@ public interface CameraData {
      * @throws IllegalArgumentException if the field of view is out of range, or the ease time is negative or not finite
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void setFov(@IntRange(from = 30, to = 110) float fov, CameraEaseType easeType, @NonNegative float easeSeconds);
 
     /**
@@ -320,6 +334,7 @@ public interface CameraData {
      * @see CameraControlScheme
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     void setControlScheme(@Nullable CameraControlScheme scheme);
 
     /**
@@ -389,6 +404,7 @@ public interface CameraData {
      * @return whether a fade is showing
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     boolean isFading();
 
     /**
@@ -399,6 +415,7 @@ public interface CameraData {
      * @return the preset, or null if none is set
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     @Nullable Identifier currentPreset();
 
     /**
@@ -411,6 +428,7 @@ public interface CameraData {
      *     {@link #playAnimation(CameraAnimation)} or {@link #clearCameraInstructions()}
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     @Nullable CameraSet currentSet();
 
     /**
@@ -419,6 +437,7 @@ public interface CameraData {
      * @return the entity, or null if the camera follows the player
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     @Nullable GeyserEntity attachedEntity();
 
     /**
@@ -427,6 +446,7 @@ public interface CameraData {
      * @return the entity, or null if none
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     @Nullable GeyserEntity lookingAt();
 
     /**
@@ -435,6 +455,7 @@ public interface CameraData {
      * @return the field of view, or null if the player's own setting is used
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     @Nullable @IntRange(from = 30, to = 110) Float fov();
 
     /**
@@ -443,5 +464,6 @@ public interface CameraData {
      * @return the control scheme, or null if the preset's own is used
      * @since 2.13.0
      */
+    @ApiStatus.Experimental
     @Nullable CameraControlScheme controlScheme();
 }
