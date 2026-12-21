@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -67,15 +67,5 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
         ThreadLocalRandom random = ThreadLocalRandom.current();
         float pitch = (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f; // As of 1.21, Explosion#finalizeExplosion
         SoundUtils.playSound(session, packet.getExplosionSound(), vector, 4.0f, pitch);
-
-        /*if (packet.getPlayerKnockback() != null) {
-            SessionPlayerEntity entity = session.getPlayerEntity();
-            entity.setMotion(entity.getMotion().add(packet.getPlayerKnockback().toFloat()));
-
-            SetEntityMotionPacket motionPacket = new SetEntityMotionPacket();
-            motionPacket.setRuntimeEntityId(entity.geyserId());
-            motionPacket.setMotion(entity.getMotion());
-            session.sendUpstreamPacket(motionPacket);
-        }*/ // TODO 26.4 new packet
     }
 }

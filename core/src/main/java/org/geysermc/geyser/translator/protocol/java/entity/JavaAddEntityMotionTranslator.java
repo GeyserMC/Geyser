@@ -25,10 +25,7 @@
 
 package org.geysermc.geyser.translator.protocol.java.entity;
 
-import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.geysermc.geyser.entity.type.Entity;
-import org.geysermc.geyser.entity.type.ItemEntity;
-import org.geysermc.geyser.entity.type.living.animal.horse.AbstractHorseEntity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -46,23 +43,6 @@ public class JavaAddEntityMotionTranslator extends PacketTranslator<ClientboundA
 
         entity.setMotion(entity.getMotion().add(packet.getImpulse().toFloat()));
 
-        // FIXME code duplication with set entity motion
-        if (entity == session.getPlayerEntity().getVehicle() && entity instanceof AbstractHorseEntity) {
-            // Horses for some reason teleport back when a SetEntityMotionPacket is sent while
-            // a player is riding on them. Java clients seem to ignore it anyways.
-            return;
-        }
-
-        if (entity instanceof ItemEntity) {
-            // Don't bother sending entity motion packets for items
-            // since the client doesn't seem to care
-            return;
-        }
-
-        SetEntityMotionPacket entityMotionPacket = new SetEntityMotionPacket();
-        entityMotionPacket.setRuntimeEntityId(entity.geyserId());
-        entityMotionPacket.setMotion(entity.getMotion());
-
-        session.sendUpstreamPacket(entityMotionPacket);
+        JavaSetEntityMotionTranslator.sendMotion(session, entity);
     }
 }

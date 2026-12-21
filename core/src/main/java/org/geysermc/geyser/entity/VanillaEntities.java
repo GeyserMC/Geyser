@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -894,7 +894,7 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setZombieBaby)
                     .addTranslator(null) // "set special type", doesn't do anything
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToDrowned)
-                    .addTranslator(null) // Convertion to frostbite, FIXME 26.4
+                    .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToFrostbite)
                     .build();
             FROSTBITE = VanillaEntityType.inherited(ZombieEntity::new, ZOMBIE)
                 .type(EntityType.FROSTBITE)
