@@ -387,9 +387,12 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             .mul(Matrix4f.createScaling(Vector4f.from(getBaseScale(), 1)))
             .mul(Matrix4f.createRotation(getRightRotation()));
 
+        // Bedrock keeps billboarded text upright, so the entity's pitch must not tilt its offset. Java takes the pitch of
+        // billboarded text from the camera, except VERTICAL: https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L101-108
+        float pitch = getBillboard() == Billboard.FIXED ? getPitch() : 0;
         // Apply yaw, pitch, the LSR matrix then finally 180 on the Y axis, this is how java handles this
         Matrix4f matrix = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
-            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(getPitch(), Vector3f.UNIT_X)))
+            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)))
             .mul(LSR)
             .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(180, Vector3f.UNIT_Y)));
 

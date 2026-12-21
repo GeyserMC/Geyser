@@ -37,6 +37,7 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
@@ -59,7 +60,7 @@ import org.geysermc.geyser.session.cache.tags.BlockTag;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.player.JavaPlayerPositionTranslator;
 import org.geysermc.geyser.util.AttributeUtils;
-import org.geysermc.geyser.util.DimensionUtils;
+import org.geysermc.geyser.util.GliderUtils;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
@@ -127,12 +128,6 @@ public class SessionPlayerEntity extends PlayerEntity {
      */
     @Getter @Setter
     private Vector3f lastTickEndVelocity = Vector3f.ZERO;
-
-    /**
-     * The client claimed interact rotation, intended for touch (pocket) user.
-     */
-    @Getter @Setter
-    private Vector2f bedrockInteractRotation = Vector2f.ZERO;
 
     @Getter
     private Hand usedItemHand = Hand.MAIN_HAND;
@@ -504,6 +499,12 @@ public class SessionPlayerEntity extends PlayerEntity {
         // This can happen when switching servers. Resending the absorption attribute fixes the issue
         attributes.put(GeyserAttributeType.ABSORPTION, GeyserAttributeType.ABSORPTION.getAttribute(entityMetadata.getPrimitiveValue()));
         super.setAbsorptionHearts(entityMetadata);
+    }
+
+    @Override
+    protected ItemData translateEquipment(GeyserItemStack stack, EquipmentSlot slot) {
+        ItemData item = super.translateEquipment(stack, slot);
+        return slot == EquipmentSlot.CHESTPLATE ? GliderUtils.toBedrockChest(session, stack, item) : item;
     }
 
     @Override

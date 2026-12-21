@@ -25,13 +25,39 @@
 
 package org.geysermc.geyser.translator.protocol.bedrock;
 
+import org.cloudburstmc.math.vector.Vector2f;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.junit.jupiter.api.Test;
 
 import static org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator.isToolBlockedByOffhandShield;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockInventoryTransactionTranslatorTest {
+
+    @Test
+    void rotationTowardsAimsAtTheClickedPoint() {
+        Vector3f eye = Vector3f.from(0.3f, 65.62f, -0.8f);
+        // Points on the top, side and bottom of blocks around the player
+        assertAimsAt(eye, Vector3i.from(2, 63, 3), Vector3f.from(0.25f, 1, 0.75f));
+        assertAimsAt(eye, Vector3i.from(-4, 65, 0), Vector3f.from(1, 0.5f, 0.2f));
+        assertAimsAt(eye, Vector3i.from(1, 68, -2), Vector3f.from(0.6f, 0, 0.4f));
+    }
+
+    private static void assertAimsAt(Vector3f eye, Vector3i block, Vector3f click) {
+        Vector2f rotation = BedrockInventoryTransactionTranslator.rotationTowards(eye, block, click.getX(), click.getY(), click.getZ());
+        double pitch = Math.toRadians(rotation.getX());
+        double yaw = Math.toRadians(rotation.getY());
+        // Java's view vector, from Entity#calculateViewVector
+        Vector3f direction = Vector3f.from(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+        Vector3f target = block.toFloat().add(click.getX(), click.getY(), click.getZ());
+        Vector3f expected = target.sub(eye).normalize();
+        assertEquals(expected.getX(), direction.getX(), 0.01);
+        assertEquals(expected.getY(), direction.getY(), 0.01);
+        assertEquals(expected.getZ(), direction.getZ(), 0.01);
+    }
 
     @Test
     void toolWithShieldWhileStanding() {
