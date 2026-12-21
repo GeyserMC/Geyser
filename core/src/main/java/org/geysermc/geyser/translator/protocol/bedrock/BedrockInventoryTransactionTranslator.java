@@ -27,6 +27,8 @@ package org.geysermc.geyser.translator.protocol.bedrock;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
@@ -311,7 +313,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         if (packet.getItemInHand() != null && session.getItemMappings().getMapping(packet.getItemInHand()).getJavaItem() instanceof SpawnEggItem) {
                             if (blockState.is(Blocks.WATER) && blockState.getValue(Properties.LEVEL) == 0) {
                                 // Otherwise causes multiple mobs to spawn - just send a use item packet
-                                useItem(session, packet, blockState.javaId(), false);
+                                useItem(session, packet, blockState.javaId(), null);
                                 break;
                             }
                         }
@@ -331,17 +333,19 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                         Item item = session.getPlayerInventory().getItemInHand().asItem();
                         if (packet.getItemInHand() != null) {
+                            // Java uses these items with a ray of its own, so aim it at the point the client clicked
+                            Vector2f aim = rotationTowards(playerPosition, packetBlockPosition, cursorX, cursorY, cursorZ);
                             ItemDefinition definition = packet.getItemInHand().getDefinition();
                             // Otherwise boats will not be able to be placed in survival and buckets, lily pads, frogspawn, and glass bottles won't work on mobile
                             if (item instanceof BoatItem || item == Items.LILY_PAD || item == Items.FROGSPAWN) {
-                                useItem(session, packet, blockState.javaId(), true);
+                                useItem(session, packet, blockState.javaId(), aim);
                             } else if (item == Items.GLASS_BOTTLE) {
                                 Block block = blockState.block();
                                 if (!session.isSneaking() && block instanceof CauldronBlock && block != Blocks.WATER_CAULDRON) {
                                     // ServerboundUseItemPacket is not sent for water cauldrons and glass bottles
                                     return;
                                 }
-                                useItem(session, packet, blockState.javaId(), true);
+                                useItem(session, packet, blockState.javaId(), aim);
                             } else if (session.getItemMappings().getBuckets().contains(definition)) {
                                 // Don't send ServerboundUseItemPacket for powder snow buckets
                                 if (definition != session.getItemMappings().getStoredItems().powderSnowBucket().getBedrockDefinition()) {
@@ -349,7 +353,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                         // ServerboundUseItemPacket is not sent for cauldrons and buckets
                                         return;
                                     }
-                                    session.setPlacedBucket(useItem(session, packet, blockState.javaId(), true));
+                                    session.setPlacedBucket(useItem(session, packet, blockState.javaId(), aim));
                                 } else {
                                     session.setPlacedBucket(true);
                                 }
@@ -627,7 +631,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         return (tag == null) || (tag.getCompound("chargedItem").getByte("Count") == 0);
     }
 
-    private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, boolean useTouchRotation) {
+    private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, @Nullable Vector2f rotation) {
         // Update the player's inventory to remove any items added by the client itself
         PlayerInventory playerInventory = session.getPlayerInventory();
         int heldItemSlot = playerInventory.getOffsetForHotbar(packet.getHotbarSlot());
@@ -662,8 +666,24 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             }
         }
 
-        session.useItem(Hand.MAIN_HAND, useTouchRotation);
+        session.useItem(Hand.MAIN_HAND, rotation);
         return true;
+    }
+
+    /**
+     * The rotation that looks from the eye at the clicked point, pulled slightly into the block. A Java server traces the
+     * ray of an item use from its own player position, which lags the client by up to a tick, and from the rotation it is
+     * sent, so aiming from that position makes the ray hit the block the client clicked.
+     *
+     * @return the rotation as (pitch, yaw)
+     */
+    static Vector2f rotationTowards(Vector3f eyePosition, Vector3i blockPosition, float cursorX, float cursorY, float cursorZ) {
+        double dx = blockPosition.getX() + Math.clamp(cursorX, 0.01f, 0.99f) - eyePosition.getX();
+        double dy = blockPosition.getY() + Math.clamp(cursorY, 0.01f, 0.99f) - eyePosition.getY();
+        double dz = blockPosition.getZ() + Math.clamp(cursorZ, 0.01f, 0.99f) - eyePosition.getZ();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)));
+        return Vector2f.from(pitch, yaw);
     }
 
     /*
