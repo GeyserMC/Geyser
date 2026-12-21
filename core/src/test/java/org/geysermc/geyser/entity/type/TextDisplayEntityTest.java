@@ -26,6 +26,7 @@
 package org.geysermc.geyser.entity.type;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.debugshape.DebugText;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
@@ -38,15 +39,17 @@ import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.awt.Color;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.when;
 
 public class TextDisplayEntityTest {
@@ -95,18 +98,55 @@ public class TextDisplayEntityTest {
         });
     }
 
+    /**
+     * Without a color in an update Bedrock keeps the previous one, so plain text after colored text must be sent as white.
+     */
+    @Test
+    void plainTextAfterColoredTextIsWhite() {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            TextDisplayEntity entity = spawn(context, 0, 0, display -> display.setTextMetadata(text(Component.text("Red", NamedTextColor.RED))));
+            sentText(context);
+            entity.setTextMetadata(text(Component.text("Plain")));
+            entity.updatePrimitiveText();
+            assertEquals(new Color(255, 255, 255, 255), sentText(context).getColor());
+        });
+    }
+
     private static DebugText spawnText(GeyserMockContext context, float pitch, float scale, Billboard billboard) {
+        spawn(context, 0, pitch, entity -> {
+            entity.setTextMetadata(text(Component.text(THIRTEEN_LINES)));
+            entity.setScale(new ObjectEntityMetadata<>(12, MetadataTypes.VECTOR3, Vector3f.from(scale, scale, scale)));
+            entity.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) billboard.ordinal()));
+        });
+        return sentText(context);
+    }
+
+    private static TextDisplayEntity spawn(GeyserMockContext context, float yaw, float pitch, Consumer<TextDisplayEntity> setup) {
         EntitySpawnContext spawnContext = EntitySpawnContext.DUMMY_CONTEXT.apply(context.session(), UUID.randomUUID(), VanillaEntities.TEXT_DISPLAY);
+        spawnContext.yaw(yaw);
         spawnContext.pitch(pitch);
         TextDisplayEntity entity = new TextDisplayEntity(spawnContext);
-        entity.setTextMetadata(new ObjectEntityMetadata<>(23, MetadataTypes.COMPONENT, Component.text(THIRTEEN_LINES)));
-        entity.setScale(new ObjectEntityMetadata<>(12, MetadataTypes.VECTOR3, Vector3f.from(scale, scale, scale)));
-        entity.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) billboard.ordinal()));
+        setup.accept(entity);
         entity.spawnEntity();
+        return entity;
+    }
 
-        // The add entity packet, then the text itself
-        context.nextPacket();
-        BedrockPacket packet = context.nextPacket();
-        return (DebugText) assertInstanceOf(DebugDrawerPacket.class, packet).getShapes().getFirst();
+    private static ObjectEntityMetadata<Component> text(Component text) {
+        return new ObjectEntityMetadata<>(23, MetadataTypes.COMPONENT, text);
+    }
+
+    /**
+     * The next text sent to the client, skipping other packets such as the add entity packet.
+     */
+    private static DebugText sentText(GeyserMockContext context) {
+        BedrockPacket packet;
+        while ((packet = context.nextPacket()) != null) {
+            if (packet instanceof DebugDrawerPacket drawer) {
+                return (DebugText) drawer.getShapes().getFirst();
+            }
+        }
+        throw new AssertionError("No text was sent");
     }
 }
