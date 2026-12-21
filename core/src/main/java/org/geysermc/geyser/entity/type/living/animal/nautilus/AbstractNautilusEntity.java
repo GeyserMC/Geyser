@@ -74,7 +74,7 @@ public abstract class AbstractNautilusEntity extends TameableEntity implements C
     @Override
     public void setBody(GeyserItemStack stack) {
         super.setBody(stack);
-        isCurseOfBinding = ItemUtils.hasEffect(session, stack, EnchantmentComponent.PREVENT_ARMOR_CHANGE);
+        isCurseOfBinding = ItemUtils.hasEffect(session.javaRegistries(), stack, EnchantmentComponent.PREVENT_ARMOR_CHANGE);
         repairableItems = stack.getComponent(DataComponentTypes.REPAIRABLE);
     }
 
@@ -86,16 +86,16 @@ public abstract class AbstractNautilusEntity extends TameableEntity implements C
         }
 
         if (getFlag(EntityFlag.TAMED)) {
-            if (itemInHand.asItem().javaIdentifier().endsWith("_nautilus_armor") && getItemInSlot(EquipmentSlot.BODY).isEmpty() && !getFlag(EntityFlag.BABY)) {
-                return InteractiveTag.EQUIP_NAUTILUS_ARMOR;
+            if (itemInHand.asItem().javaKey().value().endsWith("_nautilus_armor") && getItemInSlot(EquipmentSlot.BODY).isEmpty() && !getFlag(EntityFlag.BABY)) {
+                return InteractiveTag.EQUIPNAUTILUSARMOR;
             }
             if (itemInHand.is(Items.SHEARS) && !getItemInSlot(EquipmentSlot.BODY).isEmpty()
                     && (!isCurseOfBinding || session.getGameMode().equals(GameMode.CREATIVE))) {
-                return InteractiveTag.REMOVE_NAUTILUS_ARMOR;
+                return InteractiveTag.REMOVENAUTILUSARMOR;
             }
             if (itemInHand.is(session, repairableItems) &&
                     !getItemInSlot(EquipmentSlot.BODY).isEmpty() && getItemInSlot(EquipmentSlot.BODY).isDamaged()) {
-                return InteractiveTag.REPAIR_WOLF_ARMOR;
+                return InteractiveTag.REPAIRWOLFARMOR;
             }
             if (itemInHand.isEmpty()) {
                 return InteractiveTag.RIDE_HORSE; // Does not appear to be a specific interaction for Nautilus; needs ProxyPass verification
@@ -167,7 +167,7 @@ public abstract class AbstractNautilusEntity extends TameableEntity implements C
     }
 
     @Override
-    public boolean shouldSimulateMovement() {
+    public boolean canSimulateMovement() {
         return getFlag(EntityFlag.SADDLED) && !this.passengers.isEmpty() && this.passengers.getFirst() == session.getPlayerEntity();
     }
 

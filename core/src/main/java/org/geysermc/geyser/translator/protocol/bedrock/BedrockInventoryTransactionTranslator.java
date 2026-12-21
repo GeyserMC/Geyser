@@ -27,9 +27,12 @@ package org.geysermc.geyser.translator.protocol.bedrock;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
@@ -42,10 +45,10 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetIte
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
-import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.PlayerInventory;
@@ -59,6 +62,7 @@ import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.item.type.SpawnEggItem;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
+import org.geysermc.geyser.level.block.type.BedBlock;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.ButtonBlock;
@@ -90,8 +94,8 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.S
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundAttackPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerActionPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPunchPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundSpectatorActionPacket;
-import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundSwingPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundUseItemOnPacket;
 
 import java.util.List;
@@ -122,8 +126,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which means that if the player quickly switch to an item then drop it/use it within a single tick,
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
-        if (packet.getHotbarSlot() != session.getPlayerInventory().getHeldItemSlot()) {
-            session.switchHeldSlot(packet.getHotbarSlot());
+        // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
+        switch (packet.getTransactionType()) {
+            case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
         }
 
         switch (packet.getTransactionType()) {
@@ -150,11 +155,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                     return;
                                 }
                                 itemStack.sub(1);
-                                changedItem = Int2ObjectMaps.singleton(hotbarSlot, DataComponentHashers.hashStack(session, itemStack.getItemStack()));
+                                changedItem = Int2ObjectMaps.singleton(hotbarSlot, DataComponentHashers.hashStack(session.javaRegistries(), itemStack.getItemStack()));
                             }
                             ServerboundContainerClickPacket dropPacket = new ServerboundContainerClickPacket(
                                     inventory.getJavaId(), inventory.getStateId(), hotbarSlot, clickType.actionType, clickType.action,
-                                    DataComponentHashers.hashStack(session, inventory.getCursor().getItemStack()), changedItem);
+                                    DataComponentHashers.hashStack(session.javaRegistries(), inventory.getCursor().getItemStack()), changedItem);
                             session.sendDownstreamGamePacket(dropPacket);
                             return;
                         }
@@ -281,20 +286,34 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                         BlockState blockState = session.getGeyser().getWorldManager().blockAt(session, packet.getBlockPosition());
 
+                        // Clear any pending bed interactions as we are interacting with a new block now - see the bed check below as well
+                        session.getPlayerEntity().setPendingBedInteraction(null);
+
                         // Buttons on Java Edition cannot be interacted with when they are powered
                         if (blockState.block() instanceof ButtonBlock && blockState.getValue(Properties.POWERED)) {
                             return;
-                        }
-
-                        if (blockState.block() instanceof DoorBlock) {
+                        } else if (blockState.block() instanceof DoorBlock) {
                             // See DoorBlock#updateBlock: ensure server-side lower-half door updates are translated
                             session.setLastLowerDoorPosition(null);
+                        } else if (blockState.block() instanceof BedBlock || blockState.block() == Blocks.STRAW_BED) {
+                            // See the Javadocs over at SessionPlayerEntity#pendingBedInteraction
+
+                            // This is hardcoded by extracting player position packets from Java 26.3.
+                            double yOffset = blockState.block() == Blocks.STRAW_BED ? 0.375 : 0.6875;
+                            String part = blockState.getValue(Properties.BED_PART);
+                            if (!part.equals("head")) {
+                                // Need to offset by 1 to get the head position
+                                Direction facing = blockState.getValue(Properties.HORIZONTAL_FACING);
+                                session.getPlayerEntity().setPendingBedInteraction(new SessionPlayerEntity.PendingBedInteraction(packetBlockPosition.add(facing.getUnitVector()), yOffset));
+                            } else {
+                                session.getPlayerEntity().setPendingBedInteraction(new SessionPlayerEntity.PendingBedInteraction(packetBlockPosition, yOffset));
+                            }
                         }
 
                         if (packet.getItemInHand() != null && session.getItemMappings().getMapping(packet.getItemInHand()).getJavaItem() instanceof SpawnEggItem) {
                             if (blockState.is(Blocks.WATER) && blockState.getValue(Properties.LEVEL) == 0) {
                                 // Otherwise causes multiple mobs to spawn - just send a use item packet
-                                useItem(session, packet, blockState.javaId(), false);
+                                useItem(session, packet, blockState.javaId(), null);
                                 break;
                             }
                         }
@@ -314,17 +333,19 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                         Item item = session.getPlayerInventory().getItemInHand().asItem();
                         if (packet.getItemInHand() != null) {
+                            // Java uses these items with a ray of its own, so aim it at the point the client clicked
+                            Vector2f aim = rotationTowards(playerPosition, packetBlockPosition, cursorX, cursorY, cursorZ);
                             ItemDefinition definition = packet.getItemInHand().getDefinition();
                             // Otherwise boats will not be able to be placed in survival and buckets, lily pads, frogspawn, and glass bottles won't work on mobile
                             if (item instanceof BoatItem || item == Items.LILY_PAD || item == Items.FROGSPAWN) {
-                                useItem(session, packet, blockState.javaId(), true);
+                                useItem(session, packet, blockState.javaId(), aim);
                             } else if (item == Items.GLASS_BOTTLE) {
                                 Block block = blockState.block();
                                 if (!session.isSneaking() && block instanceof CauldronBlock && block != Blocks.WATER_CAULDRON) {
                                     // ServerboundUseItemPacket is not sent for water cauldrons and glass bottles
                                     return;
                                 }
-                                useItem(session, packet, blockState.javaId(), true);
+                                useItem(session, packet, blockState.javaId(), aim);
                             } else if (session.getItemMappings().getBuckets().contains(definition)) {
                                 // Don't send ServerboundUseItemPacket for powder snow buckets
                                 if (definition != session.getItemMappings().getStoredItems().powderSnowBucket().getBedrockDefinition()) {
@@ -332,7 +353,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                         // ServerboundUseItemPacket is not sent for cauldrons and buckets
                                         return;
                                     }
-                                    session.setPlacedBucket(useItem(session, packet, blockState.javaId(), true));
+                                    session.setPlacedBucket(useItem(session, packet, blockState.javaId(), aim));
                                 } else {
                                     session.setPlacedBucket(true);
                                 }
@@ -384,8 +405,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.setInteracting(true);
                     }
                     case 1 -> {
-                        if (isIncorrectHeldItem(session, packet)) {
-                            session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                        PlayerInventory inventory = session.getPlayerInventory();
+
+                        // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
+                        // A `ServerboundUseItemPacket` would fire MCJE's loaded crossbow, so Geyser resends the held slot with an `InventorySlotPacket`.
+                        if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(inventory.getItemInHand(), packet.getItemInHand())) {
+                            session.getPlayerInventoryHolder().updateSlot(inventory.getOffsetForHotbar(packet.getHotbarSlot()));
                             break;
                         }
 
@@ -415,7 +440,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                         .getItemInHand()
                                         .getComponent(DataComponentTypes.INSTRUMENT);
                                     if (component != null) {
-                                        GeyserInstrument instrument = GeyserInstrument.fromComponent(session, component);
+                                        GeyserInstrument instrument = GeyserInstrument.fromComponent(session.javaRegistries(), component);
                                         if (instrument.bedrockInstrument() != null) {
                                             // BDS uses a LevelSoundEvent2Packet, but that doesn't work here... (as of 1.21.20)
                                             LevelSoundEventPacket soundPacket = new LevelSoundEventPacket();
@@ -425,12 +450,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                             soundPacket.setExtraData(-1);
                                             session.sendUpstreamPacket(soundPacket);
                                         } else {
-                                            PlaySoundPacket playSoundPacket = new PlaySoundPacket();
-                                            playSoundPacket.setPosition(session.getPlayerEntity().bedrockPosition());
-                                            playSoundPacket.setSound(SoundUtils.translatePlaySound(instrument.soundEvent()));
-                                            playSoundPacket.setPitch(1.0F);
-                                            playSoundPacket.setVolume(instrument.range() / 16.0F);
-                                            session.sendUpstreamPacket(playSoundPacket);
+                                            instrument.soundEvent()
+                                                .ifPresent(event -> SoundUtils.playSound(session, event, session.getPlayerEntity().bedrockPosition(),
+                                                    instrument.range() / 16.0F, 1.0F));
                                         }
                                     }
                                 }
@@ -469,7 +491,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                     case 3 -> {
                         if (session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
                             session.sendDownstreamPacket(new ServerboundPlayerActionPacket(PlayerAction.STAB, Vector3i.ZERO, org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction.DOWN, 0));
-                            session.sendDownstreamPacket(new ServerboundSwingPacket(Hand.MAIN_HAND));
+                            session.sendDownstreamPacket(ServerboundPunchPacket.INSTANCE);
                             CooldownUtils.setCooldownHitTime(session);
                         }
                     }
@@ -524,7 +546,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         // Even though it is true that we already send this in BedrockAnimateTranslator, the behaviour is a bit inconsistent and
                         // beside we want to ensure that this should be sent right away after we send interact packet or else the order will
                         // be weird eg: interact - some packet - swing, which is not vanilla behaviour and might flag some anticheats.
-                        session.sendDownstreamGamePacket(new ServerboundSwingPacket(Hand.MAIN_HAND));
+                        session.sendDownstreamGamePacket(ServerboundPunchPacket.INSTANCE);
 
                         // Since 1.19.10, LevelSoundEventPackets are no longer sent by the client when attacking entities
                         CooldownUtils.setCooldownHitTime(session);
@@ -554,12 +576,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                     result = entity.interact(hand);
                 }
 
+                // TODO 26.3: pretty sure the server swings for us now, but:
+                // TODO Note here to look into sending the animation packet back to Bedrock (SwingSource.PREDICTED)
                 if (result.consumesAction()) {
-                    if (result.shouldSwing() && hand == Hand.OFF_HAND) {
-                        // Currently, Bedrock will send us the arm swing packet in most cases. But it won't for offhand.
-                        session.sendDownstreamGamePacket(new ServerboundSwingPacket(hand));
-                        // Note here to look into sending the animation packet back to Bedrock
-                    }
                     return;
                 }
             }
@@ -602,7 +621,17 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         return false;
     }
 
-    private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, boolean useTouchRotation) {
+    private static boolean isStaleCrossbowUse(GeyserItemStack heldItem, ItemData reportedItem) {
+        if (!heldItem.is(Items.CROSSBOW) || !heldItem.hasChargedProjectiles()) {
+            return false;
+        }
+
+        // If we have no charged item, the MCBE client still saw an unloaded crossbow.
+        NbtMap tag = (reportedItem == null) ? null : reportedItem.getTag();
+        return (tag == null) || (tag.getCompound("chargedItem").getByte("Count") == 0);
+    }
+
+    private boolean useItem(GeyserSession session, InventoryTransactionPacket packet, int blockState, @Nullable Vector2f rotation) {
         // Update the player's inventory to remove any items added by the client itself
         PlayerInventory playerInventory = session.getPlayerInventory();
         int heldItemSlot = playerInventory.getOffsetForHotbar(packet.getHotbarSlot());
@@ -637,8 +666,24 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             }
         }
 
-        session.useItem(Hand.MAIN_HAND, useTouchRotation);
+        session.useItem(Hand.MAIN_HAND, rotation);
         return true;
+    }
+
+    /**
+     * The rotation that looks from the eye at the clicked point, pulled slightly into the block. A Java server traces the
+     * ray of an item use from its own player position, which lags the client by up to a tick, and from the rotation it is
+     * sent, so aiming from that position makes the ray hit the block the client clicked.
+     *
+     * @return the rotation as (pitch, yaw)
+     */
+    static Vector2f rotationTowards(Vector3f eyePosition, Vector3i blockPosition, float cursorX, float cursorY, float cursorZ) {
+        double dx = blockPosition.getX() + Math.clamp(cursorX, 0.01f, 0.99f) - eyePosition.getX();
+        double dy = blockPosition.getY() + Math.clamp(cursorY, 0.01f, 0.99f) - eyePosition.getY();
+        double dz = blockPosition.getZ() + Math.clamp(cursorZ, 0.01f, 0.99f) - eyePosition.getZ();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(Math.atan2(-dy, Math.sqrt(dx * dx + dz * dz)));
+        return Vector2f.from(pitch, yaw);
     }
 
     /*

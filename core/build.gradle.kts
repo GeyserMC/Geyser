@@ -2,6 +2,7 @@ import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.revwalk.RevWalk
 import net.kyori.indra.git.RepositoryValueSource
 
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -16,10 +17,6 @@ plugins {
 }
 
 dependencies {
-    constraints {
-        implementation(libs.raknet) // Ensure protocol does not override the RakNet version
-    }
-
     api(projects.common)
     api(projects.api)
 
@@ -41,6 +38,8 @@ dependencies {
 
     api(libs.bundles.protocol) {
         exclude("com.fasterxml.jackson.core", "jackson-annotations")
+        // Declared below
+        exclude("org.cloudburstmc.netty", "netty-transport-raknet")
     }
 
     api(libs.minecraftauth) {
@@ -194,7 +193,29 @@ val generateGitProperties = tasks.register("generateGitProperties") {
     }
 }
 
+val downloadIntegratedPack = tasks.register("downloadIntegratedPack") {
+    val packFile = file("src/main/resources/GeyserIntegratedPack.mcpack")
+    val source = "https://download.geysermc.org/v2/projects/geyserintegratedpack/versions/latest/builds/latest/downloads/geyserintegratedpack"
+    onlyIf { !packFile.exists() }
+    doLast {
+        println("Cannot find GeyserIntegratedPack.mcpack, trying to download from $source, and writing it to core/src/main/resources/GeyserIntegratedPack.mcpack")
+        packFile.parentFile.mkdirs()
+        val tmp = File(packFile.parentFile, packFile.name + ".tmp")
+        try {
+            URI(source).toURL().openStream().use { input ->
+                tmp.outputStream().use { input.copyTo(it) }
+            }
+            if (!tmp.renameTo(packFile)) {
+                throw GradleException("Failed to install downloaded integrated pack at $packFile")
+            }
+        } finally {
+            tmp.delete()
+        }
+    }
+}
+
 tasks.processResources {
+    dependsOn(downloadIntegratedPack)
     from(generateGitProperties) {
         into(".")
     }
@@ -233,9 +254,11 @@ tasks.register<DownloadFilesTask>("downloadBedrockData") {
         "https://raw.githubusercontent.com/CloudburstMC/Data/master/block_palette.nbt",
         "https://raw.githubusercontent.com/CloudburstMC/Data/master/creative_items.json",
         "https://raw.githubusercontent.com/CloudburstMC/Data/master/runtime_item_states.json",
-        "https://raw.githubusercontent.com/CloudburstMC/Data/master/stripped_biome_definitions.json"
+        "https://raw.githubusercontent.com/CloudburstMC/Data/master/stripped_biome_definitions.json",
+        "https://raw.githubusercontent.com/CloudburstMC/Data/master/data_driven_blocks.nbt",
+        "https://raw.githubusercontent.com/CloudburstMC/Data/master/item_components.nbt"
     )
-    suffixedFiles = listOf("block_palette.nbt", "creative_items.json", "runtime_item_states.json")
+    suffixedFiles = listOf("block_palette.nbt", "creative_items.json", "runtime_item_states.json", "data_driven_blocks.nbt", "item_components.nbt")
 
     destinationDir = "$projectDir/src/main/resources/bedrock"
 }

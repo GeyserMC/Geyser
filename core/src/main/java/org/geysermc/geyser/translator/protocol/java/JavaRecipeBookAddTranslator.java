@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,31 +28,28 @@ package org.geysermc.geyser.translator.protocol.java;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.ShapedRecipeData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.ShapelessRecipeData;
-import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.SmithingTransformRecipeData;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnlockedRecipesPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
-import org.geysermc.geyser.inventory.recipe.GeyserSmithingRecipe;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
+import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
+import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.FurnaceRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.ShapedCraftingRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.ShapelessCraftingRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.SmithingRecipeDisplay;
-import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.SmithingTrimDemoSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRecipeBookAddPacket;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 @Translator(packet = ClientboundRecipeBookAddPacket.class)
 public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRecipeBookAddPacket> {
@@ -67,9 +64,6 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
         UnlockedRecipesPacket recipesPacket = new UnlockedRecipesPacket();
         recipesPacket.setAction(packet.isReplace() ? UnlockedRecipesPacket.ActionType.INITIALLY_UNLOCKED : UnlockedRecipesPacket.ActionType.NEWLY_UNLOCKED);
 
-        // Hacky fix, see below
-        Set<GeyserShapelessRecipe.FurnaceRecipeType> knownFurnaceRecipes = new HashSet<>();
-
         for (ClientboundRecipeBookAddPacket.Entry entry : packet.getEntries()) {
             RecipeDisplayEntry contents = entry.contents();
             if (javaToBedrockRecipeIds.containsKey(contents.id())) {
@@ -82,14 +76,9 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             // TODO rewrite this, but properly
             if (display instanceof FurnaceRecipeDisplay furnaceRecipe) {
                 GeyserShapelessRecipe geyserRecipe = new GeyserShapelessRecipe(contents.id(), netId, furnaceRecipe, contents.category());
-                knownFurnaceRecipes.add(GeyserShapelessRecipe.FurnaceRecipeType.fromCategory(contents.category()));
 
                 List<ShapelessRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                if (GameProtocol.is26_40orHigher(session.protocolVersion())) {
-                    craftingDataPacket.getShapelessData().addAll(recipeData);
-                } else {
-                    craftingDataPacket.getCraftingData().addAll(recipeData);
-                }
+                craftingDataPacket.getShapelessData().addAll(recipeData);
 
                 List<String> bedrockRecipeIds = new ArrayList<>();
                 for (int i = 0; i < recipeData.size(); i++) {
@@ -107,11 +96,7 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                     GeyserShapedRecipe geyserRecipe = new GeyserShapedRecipe(contents.id(), netId, shapedRecipe);
 
                     List<ShapedRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                    if (GameProtocol.is26_40orHigher(session.protocolVersion())) {
-                        craftingDataPacket.getShapedData().addAll(recipeData);
-                    } else {
-                        craftingDataPacket.getCraftingData().addAll(recipeData);
-                    }
+                    craftingDataPacket.getShapedData().addAll(recipeData);
 
                     List<String> bedrockRecipeIds = new ArrayList<>();
                     for (int i = 0; i < recipeData.size(); i++) {
@@ -126,11 +111,7 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                     GeyserShapelessRecipe geyserRecipe = new GeyserShapelessRecipe(contents.id(), netId, shapelessRecipe);
 
                     List<ShapelessRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                    if (GameProtocol.is26_40orHigher(session.protocolVersion())) {
-                        craftingDataPacket.getShapelessData().addAll(recipeData);
-                    } else {
-                        craftingDataPacket.getCraftingData().addAll(recipeData);
-                    }
+                    craftingDataPacket.getShapelessData().addAll(recipeData);
 
                     List<String> bedrockRecipeIds = new ArrayList<>();
                     for (int i = 0; i < recipeData.size(); i++) {
@@ -142,26 +123,11 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                     javaToBedrockRecipeIds.put(contents.id(), List.copyOf(bedrockRecipeIds));
                 }
                 case SmithingRecipeDisplay smithingRecipe -> {
-                    if (contents.display().result() instanceof SmithingTrimDemoSlotDisplay) {
-                        // Skip these - Bedrock already knows about them from the TrimDataPacket
-                        continue;
-                    }
-
-                    GeyserSmithingRecipe geyserRecipe = new GeyserSmithingRecipe(contents.id(), netId, smithingRecipe);
-                    session.getSmithingRecipes().add(geyserRecipe);
-
-                    List<SmithingTransformRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                    if (GameProtocol.is26_40orHigher(session.protocolVersion())) {
-                        craftingDataPacket.getSmithingTransformData().addAll(recipeData);
-                    } else {
-                        craftingDataPacket.getCraftingData().addAll(recipeData);
-                    }
-
-                    netId += recipeData.size();
+                    netId += session.getTrimRecipes().addSmithingRecipe(contents, smithingRecipe, netId).addToPacket(session, craftingDataPacket);
+                    // Smithing recipes can't be locked on Bedrock; this only stops a repeated unlock from adding it twice
+                    javaToBedrockRecipeIds.put(contents.id(), List.of());
                 }
-                default -> {
-                    GeyserImpl.getInstance().getLogger().debug("Ignoring unknown recipe display type! " + entry);
-                }
+                default -> GeyserImpl.getInstance().getLogger().debug("Ignoring unknown recipe display type! " + entry);
             }
         }
 
@@ -171,7 +137,25 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             // accidentally get refactored out during Java 1.21.3. :)
             session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
+        } else if (!craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
+            // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a packet of its own
+            session.sendUpstreamPacket(craftingDataPacket);
         }
         session.getLastRecipeNetId().set(netId);
+
+        if (packet.isReplace() && session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
+            if (session.isCraftingGridHidden() && holder.translator().getGridSize() != -1) {
+                for (int i = 1; i <= holder.translator().getGridSize(); i++) {
+                    holder.updateSlot(i);
+                }
+            }
+            // Recipes learned from a result aren't in the recipe book, so learn the open inventory's result again
+            JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
+            if (holder.translator() instanceof SmithingInventoryTranslator) {
+                JavaContainerSetSlotTranslator.updateSmithingTableOutput(SmithingInventoryTranslator.OUTPUT,
+                    holder.inventory().getItem(SmithingInventoryTranslator.OUTPUT).getItemStack(), holder);
+            }
+        }
+        session.setCraftingGridHidden(false);
     }
 }

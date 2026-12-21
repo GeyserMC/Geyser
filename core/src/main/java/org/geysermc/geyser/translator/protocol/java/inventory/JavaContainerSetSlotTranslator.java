@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,7 +29,6 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.CraftingDataType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.ShapedRecipeData;
-import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.SmithingTransformRecipeData;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 import org.geysermc.geyser.GeyserLogger;
@@ -37,9 +36,6 @@ import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
-import org.geysermc.geyser.inventory.recipe.GeyserSmithingRecipe;
-import org.geysermc.geyser.item.Items;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
@@ -100,7 +96,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
     /**
      * Checks for a changed output slot in the crafting grid, and ensures Bedrock sees the recipe.
      */
-    private static void updateCraftingGrid(int slot, ItemStack item, InventoryHolder<? extends Inventory> holder) {
+    public static void updateCraftingGrid(int slot, ItemStack item, InventoryHolder<? extends Inventory> holder) {
         // Check if it's the crafting grid result slot.
         if (slot != 0) {
             return;
@@ -157,7 +153,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                 return;
             }
 
-            int newRecipeId = session.getLastRecipeNetId().incrementAndGet();
+            int newRecipeId = session.getLastRecipeNetId().getAndIncrement();
 
             ItemData[] ingredients = new ItemData[height * width];
             //construct ingredient list and clear slots on client
@@ -184,14 +180,10 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
 
             CraftingDataPacket craftPacket = new CraftingDataPacket();
             ShapedRecipeData data = geyserRecipe.asRecipeData(session).getFirst();
-            if (GameProtocol.is26_40orHigher(session.protocolVersion())) {
-                if (data.getType().equals(CraftingDataType.SHAPED)) {
-                    craftPacket.getShapedData().add(data);
-                } else {
-                    throw new IllegalStateException("Unexpected value: " + data);
-                }
+            if (data.getType().equals(CraftingDataType.SHAPED)) {
+                craftPacket.getShapedData().add(data);
             } else {
-                craftPacket.getCraftingData().add(data);
+                throw new IllegalStateException("Unexpected value: " + data);
             }
             session.sendUpstreamPacket(craftPacket);
 
@@ -209,7 +201,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
         }, 150, TimeUnit.MILLISECONDS));
     }
 
-    static void updateSmithingTableOutput(int slot, ItemStack output, InventoryHolder<?> holder) {
+    public static void updateSmithingTableOutput(int slot, ItemStack output, InventoryHolder<?> holder) {
         if (slot != SmithingInventoryTranslator.OUTPUT) {
             return;
         }
@@ -227,49 +219,17 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
         Inventory inventory = holder.inventory();
         session.setContainerOutputFuture(session.scheduleInEventLoop(() -> {
             GeyserItemStack template = inventory.getItem(SmithingInventoryTranslator.TEMPLATE);
-            if (!template.is(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)) {
-                // Technically we should probably also do this for custom items, but last I checked Bedrock doesn't even support that.
-                return;
-            }
-
             GeyserItemStack input = inventory.getItem(SmithingInventoryTranslator.INPUT);
             GeyserItemStack material = inventory.getItem(SmithingInventoryTranslator.MATERIAL);
-            GeyserItemStack geyserOutput = GeyserItemStack.from(session, output);
 
-            for (GeyserSmithingRecipe recipe : session.getSmithingRecipes()) {
-                if (InventoryUtils.acceptsAsInput(session, recipe.result(), geyserOutput)
-                && InventoryUtils.acceptsAsInput(session, recipe.base(), input)
-                && InventoryUtils.acceptsAsInput(session, recipe.addition(), material)
-                && InventoryUtils.acceptsAsInput(session, recipe.template(), template)) {
-                    // The client already recognizes this item.
-                    return;
-                }
-            }
+            session.getTrimRecipes().addDiscoveredRecipe(session, template, input, material, output).ifPresent(newRecipe -> {
+                CraftingDataPacket craftPacket = new CraftingDataPacket();
+                newRecipe.addToPacket(session, craftPacket);
+                session.sendUpstreamPacket(craftPacket);
+            });
 
-            GeyserSmithingRecipe geyserRecipe = new GeyserSmithingRecipe(
-                ThreadLocalRandom.current().nextInt(),
-                session.getLastRecipeNetId().incrementAndGet(),
-                template.asIngredient(),
-                input.asIngredient(),
-                material.asIngredient(),
-                new ItemStackSlotDisplay(output)
-            );
-            session.getSmithingRecipes().add(geyserRecipe);
-
-            CraftingDataPacket craftPacket = new CraftingDataPacket();
-            SmithingTransformRecipeData data = geyserRecipe.asRecipeData(session).getFirst();
-            if (GameProtocol.is26_40orHigher(session.protocolVersion())) {
-                if (data.getType().equals(CraftingDataType.SMITHING_TRANSFORM)) {
-                    craftPacket.getSmithingTransformData().add(data);
-                } else {
-                    throw new IllegalStateException("Unexpected value: " + data);
-                }
-            } else {
-                craftPacket.getCraftingData().add(data);
-            }
-            session.sendUpstreamPacket(craftPacket);
-
-            // Just set one of the slots to air, then right back to its proper item.
+            // The client only looks for a matching recipe when a slot changes, and it may have been sent the recipe after
+            // the last change, here or by JavaRecipeBookAddTranslator. So set one of the slots to air, then right back.
             InventorySlotPacket slotPacket = new InventorySlotPacket();
             slotPacket.setContainerId(ContainerId.UI);
             slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));

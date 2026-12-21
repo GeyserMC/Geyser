@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -54,9 +54,12 @@ import org.geysermc.geyser.api.util.CreativeCategory;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.GeyserCustomBlockState;
 import org.geysermc.geyser.level.block.type.Block;
+import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.level.physics.PistonBehavior;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.mappings.MappingsConfigReader;
 import org.geysermc.geyser.registry.mappings.MappingsType;
 import org.geysermc.geyser.registry.type.CustomSkull;
@@ -70,6 +73,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -79,7 +83,7 @@ import static org.geysermc.geyser.registry.populator.BlockRegistryPopulator.MIN_
 public class CustomBlockRegistryPopulator {
 
     // Since 1.20.60, custom blocks need a block_id in their nbt tag
-    public static AtomicInteger BLOCK_ID = new AtomicInteger();
+    public static final AtomicInteger BLOCK_ID = new AtomicInteger();
 
     // Custom block id's start at 10000, and count up
     public static final int START_OFFSET = 10000;
@@ -114,6 +118,7 @@ public class CustomBlockRegistryPopulator {
     }
 
     private static Set<CustomBlockData> CUSTOM_BLOCKS;
+    private static Set<String> CUSTOM_BLOCK_IDENTIFIERS;
     private static Map<String, CustomBlockData> CUSTOM_BLOCK_ITEM_OVERRIDES;
     private static Map<JavaBlockState, CustomBlockState> NON_VANILLA_BLOCK_STATE_OVERRIDES;
     private static Map<String, CustomBlockState> BLOCK_STATE_OVERRIDES_QUEUE;
@@ -123,18 +128,18 @@ public class CustomBlockRegistryPopulator {
      */
     private static void populateBedrock() {
         CUSTOM_BLOCKS = new ObjectOpenHashSet<>();
+        CUSTOM_BLOCK_IDENTIFIERS = new ObjectOpenHashSet<>();
         CUSTOM_BLOCK_ITEM_OVERRIDES = new HashMap<>();
         NON_VANILLA_BLOCK_STATE_OVERRIDES = new HashMap<>();
         BLOCK_STATE_OVERRIDES_QUEUE = new HashMap<>();
 
-        Set<String> customBlockIdentifiers = new ObjectOpenHashSet<>();
         GeyserImpl.getInstance().getEventBus().fire(new GeyserDefineCustomBlocksEvent() {
             @Override
             public void register(@NonNull CustomBlockData customBlockData) {
                 if (customBlockData.name().isEmpty()) {
                     throw new IllegalArgumentException("Custom block name must have at least 1 character.");
                 }
-                if (!customBlockIdentifiers.add(customBlockData.identifier())) {
+                if (!CUSTOM_BLOCK_IDENTIFIERS.add(customBlockData.identifier())) {
                     throw new IllegalArgumentException("Another custom block was already registered under the identifier: " + customBlockData.identifier());
                 }
                 if (Character.isDigit(customBlockData.name().charAt(0))) {
@@ -197,6 +202,10 @@ public class CustomBlockRegistryPopulator {
         BLOCK_STATE_OVERRIDES_QUEUE = null;
 
         MappingsConfigReader.loadCustomMappingsFromJson(MappingsType.BLOCKS, (key, block) -> {
+            // The mappings reader logs this along with the file, and skips the entry
+            if (!CUSTOM_BLOCK_IDENTIFIERS.add(block.data().identifier())) {
+                throw new IllegalArgumentException("Another custom block was already registered under the identifier: " + block.data().identifier());
+            }
             CUSTOM_BLOCKS.add(block.data());
             if (block.overrideItem()) {
                 CUSTOM_BLOCK_ITEM_OVERRIDES.put(block.javaIdentifier(), block.data());
@@ -206,6 +215,7 @@ public class CustomBlockRegistryPopulator {
                 blockStateOverrides.put(id, customBlockState);
             });
         });
+        CUSTOM_BLOCK_IDENTIFIERS = null;
 
         BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.set(blockStateOverrides);
         if (!blockStateOverrides.isEmpty()) {
@@ -254,15 +264,25 @@ public class CustomBlockRegistryPopulator {
             Block.Builder builder = Block.builder()
                 .javaId(stateRuntimeId)
                 .destroyTime(javaBlockState.blockHardness())
-                .pushReaction(pistonBehavior == null ? PistonBehavior.NORMAL : PistonBehavior.getByName(pistonBehavior));
+                    .pushReaction(pistonBehavior == null ? PistonBehavior.PUSH_PULL : PistonBehavior.getByName(pistonBehavior));
             if (!javaBlockState.canBreakWithHand()) {
                 builder.requiresCorrectToolForDrops();
             }
             String cleanJavaIdentifier = BlockUtils.getCleanIdentifier(javaBlockState.identifier());
-            Block block = new Block(cleanJavaIdentifier, builder);
-            block.setJavaId(javaBlockState.stateGroupId());
 
-            BlockRegistries.JAVA_BLOCKS.registerWithAnyIndex(javaBlockState.stateGroupId(), block, Blocks.AIR);
+            // Only register new block if it's not in the BLOCK registry yet
+            Optional<Block> existing = BuiltInJavaRegistries.BLOCK.get(javaBlockState.stateGroupId());
+            if (existing.isEmpty()) {
+                Block block = new Block(cleanJavaIdentifier, builder);
+                block.setJavaId(javaBlockState.stateGroupId());
+                BuiltInJavaRegistries.BLOCK.register(javaBlockState.stateGroupId(), block.javaIdentifier(), block);
+            } else {
+                // Building the block registered only its first state; every other state needs one too,
+                // or BlockState.of() returns air for it and block updates turn it into air on Bedrock
+                BlockRegistries.BLOCK_STATES.registerWithAnyIndex(stateRuntimeId,
+                    new BlockState(existing.get(), stateRuntimeId), Blocks.AIR.defaultBlockState());
+            }
+
             BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.register(javaId, stateRuntimeId);
             BlockRegistries.NON_VANILLA_BLOCK_IDS.register(set -> set.set(stateRuntimeId));
 
@@ -327,14 +347,15 @@ public class CustomBlockRegistryPopulator {
      * Generates and returns the block property data for the provided custom block
      *
      * @param customBlock the custom block to generate block property data for
+     * @param protocolVersion the Bedrock protocol version of the palette the data is for
      * @return the block property data for the provided custom block
      */
     @SuppressWarnings("unchecked")
-    static BlockPropertyData generateBlockPropertyData(CustomBlockData customBlock) {
+    static BlockPropertyData generateBlockPropertyData(CustomBlockData customBlock, int protocolVersion) {
         List<NbtMap> permutations = new ArrayList<>();
         for (CustomBlockPermutation permutation : customBlock.permutations()) {
             permutations.add(NbtMap.builder()
-                    .putCompound("components", CustomBlockRegistryPopulator.convertComponents(permutation.components()))
+                    .putCompound("components", CustomBlockRegistryPopulator.convertComponents(permutation.components(), protocolVersion))
                     .putString("condition", permutation.condition())
                     .build());
         }
@@ -357,7 +378,7 @@ public class CustomBlockRegistryPopulator {
         CreativeCategory creativeCategory = customBlock.creativeCategory() != null ? customBlock.creativeCategory() : CreativeCategory.NONE;
         String creativeGroup = customBlock.creativeGroup() != null ? customBlock.creativeGroup() : "";
         NbtMapBuilder propertyTag = NbtMap.builder()
-                .putCompound("components", CustomBlockRegistryPopulator.convertComponents(customBlock.components()))
+                .putCompound("components", CustomBlockRegistryPopulator.convertComponents(customBlock.components(), protocolVersion))
                 // this is required or the client will crash
                 // in the future, this can be used to replace items in the creative inventory
                 // this would require us to map https://wiki.bedrock.dev/documentation/creative-categories.html#for-blocks programatically
@@ -378,12 +399,36 @@ public class CustomBlockRegistryPopulator {
     }
 
     /**
+     * Packs the flags of a material instance into its {@code packed_bools} bitset
+     *
+     * @param materialInstance the material instance
+     * @return the packed flags
+     */
+    private static byte packMaterialFlags(MaterialInstance materialInstance) {
+        int flags = 0;
+        if (materialInstance.faceDimming()) {
+            flags |= 1;
+        }
+        if (materialInstance.isotropic()) {
+            flags |= 1 << 1;
+        }
+        if (materialInstance.textureVariation()) {
+            flags |= 1 << 2;
+        }
+        if (materialInstance.alphaMaskedTint()) {
+            flags |= 1 << 3;
+        }
+        return (byte) flags;
+    }
+
+    /**
      * Converts the provided custom block components to an {@link NbtMap} to be sent to the client in the StartGame packet
      *
      * @param components the custom block components to convert
+     * @param protocolVersion the Bedrock protocol version the components are converted for
      * @return the NBT representation of the provided custom block components
      */
-    private static NbtMap convertComponents(CustomBlockComponents components) {
+    private static NbtMap convertComponents(CustomBlockComponents components, int protocolVersion) {
         if (components == null) {
             return NbtMap.EMPTY;
         }
@@ -402,7 +447,7 @@ public class CustomBlockRegistryPopulator {
 
         Set<BoxComponent> collisionBoxes = components.collisionBoxes();
         if (!collisionBoxes.isEmpty()) {
-            builder.putCompound("minecraft:collision_box", convertCollisionBoxes(components.collisionBoxes()));
+            builder.putCompound("minecraft:collision_box", convertCollisionBoxes(components.collisionBoxes(), protocolVersion));
         }
 
         GeometryComponent geometryComponent = components.geometry();
@@ -415,6 +460,12 @@ public class CustomBlockRegistryPopulator {
                 boneVisibility.forEach(boneVisibilityBuilder::putString);
                 geometryBuilder.putCompound("bone_visibility", boneVisibilityBuilder.build());
             }
+            if (geometryComponent.culling() != null) {
+                geometryBuilder.putString("culling", geometryComponent.culling());
+            }
+            if (geometryComponent.cullingLayer() != null) {
+                geometryBuilder.putString("culling_layer", geometryComponent.cullingLayer());
+            }
             builder.putCompound("minecraft:geometry", geometryBuilder.build());
         }
 
@@ -425,10 +476,7 @@ public class CustomBlockRegistryPopulator {
                 NbtMapBuilder materialBuilder = NbtMap.builder()
                         // Bedrock stopped accepting a byte here in 1.26.20; it must be a float
                         .putFloat("ambient_occlusion", materialInstance.ambientOcclusionExponent())
-                        .putBoolean("isotropic", materialInstance.isotropic());
-
-                // todo this is actually an bitset, we should add the other properties some day
-                materialBuilder.putBoolean("packed_bools", materialInstance.faceDimming());
+                        .putByte("packed_bools", packMaterialFlags(materialInstance));
 
                 if (materialInstance.renderMethod() != null) {
                     materialBuilder.putString("render_method", materialInstance.renderMethod());
@@ -524,9 +572,13 @@ public class CustomBlockRegistryPopulator {
      * Converts the provided COLLISION box component to an {@link NbtMap}
      *
      * @param boxes the box component to convert
+     * @param protocolVersion the Bedrock protocol version the boxes are converted for
      * @return the NBT representation of the provided box component
      */
-    private static NbtMap convertCollisionBoxes(Set<BoxComponent> boxes) {
+    private static NbtMap convertCollisionBoxes(Set<BoxComponent> boxes, int protocolVersion) {
+        // From 26.60, BDS mirrors the box on the X axis around the block centre
+        boolean mirrorX = GameProtocol.is26_60orHigher(protocolVersion);
+
         List<NbtMap> boxesNbt = new ArrayList<>();
         boolean empty = true;
         for (BoxComponent boxComponent : boxes) {
@@ -535,7 +587,7 @@ public class CustomBlockRegistryPopulator {
             }
             empty = false;
 
-            float minX = 8f + boxComponent.originX();
+            float minX = mirrorX ? 8f - boxComponent.originX() - boxComponent.sizeX() : 8f + boxComponent.originX();
             float minY = boxComponent.originY();
             float minZ = 8f + boxComponent.originZ();
 

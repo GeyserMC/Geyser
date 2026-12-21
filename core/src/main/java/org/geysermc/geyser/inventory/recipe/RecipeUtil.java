@@ -28,15 +28,9 @@ package org.geysermc.geyser.inventory.recipe;
 import com.google.common.collect.Lists;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.ints.IntComparators;
-import it.unimi.dsi.fastutil.ints.IntList;
-import it.unimi.dsi.fastutil.ints.IntObjectMutablePair;
-import it.unimi.dsi.fastutil.ints.IntObjectPair;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.MultiRecipeData;
-import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.RecipeData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.DefaultDescriptor;
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemDescriptorWithCount;
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemTagDescriptor;
@@ -46,14 +40,16 @@ import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.BedrockRequiresTagItem;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.session.cache.registry.JavaRegistries;
-import org.geysermc.geyser.session.cache.tags.Tag;
+import org.geysermc.geyser.registry.java.JavaRegistries;
+import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.CompositeSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.DyedSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.EmptySlotDisplay;
@@ -71,13 +67,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-
-import static org.geysermc.geyser.util.InventoryUtils.LAST_RECIPE_NET_ID;
 
 public class RecipeUtil {
 
@@ -85,14 +78,11 @@ public class RecipeUtil {
      * Required to use the specified cartography table recipes
      */
     public static final List<MultiRecipeData> CARTOGRAPHY_RECIPES = List.of(
-            MultiRecipeData.of(UUID.fromString("8b36268c-1829-483c-a0f1-993b7156a8f2"), ++LAST_RECIPE_NET_ID), // Map extending
-            MultiRecipeData.of(UUID.fromString("442d85ed-8272-4543-a6f1-418f90ded05d"), ++LAST_RECIPE_NET_ID), // Map cloning
-            MultiRecipeData.of(UUID.fromString("98c84b38-1085-46bd-b1ce-dd38c159e6cc"), ++LAST_RECIPE_NET_ID), // Map upgrading
-            MultiRecipeData.of(UUID.fromString("602234e4-cac1-4353-8bb7-b1ebff70024b"), ++LAST_RECIPE_NET_ID) // Map locking
+            MultiRecipeData.of(UUID.fromString("8b36268c-1829-483c-a0f1-993b7156a8f2"), 1), // Map extending
+            MultiRecipeData.of(UUID.fromString("442d85ed-8272-4543-a6f1-418f90ded05d"), 2), // Map cloning
+            MultiRecipeData.of(UUID.fromString("98c84b38-1085-46bd-b1ce-dd38c159e6cc"), 3), // Map upgrading
+            MultiRecipeData.of(UUID.fromString("602234e4-cac1-4353-8bb7-b1ebff70024b"), 4) // Map locking
     );
-
-    // Arrays are usually an issue in maps, but because it's referencing the tag array that is unchanged, it actually works out for us.
-    private static final ThreadLocal<IntObjectPair<Map<int[], List<ItemDescriptorWithCount>>>> TAG_TO_ITEM_DESCRIPTOR_CACHE = ThreadLocal.withInitial(() -> IntObjectMutablePair.of(0, new Object2ObjectOpenHashMap<>()));
 
     public static List<ItemDescriptorWithCount> translateToInput(GeyserSession session, SlotDisplay slotDisplay) {
         // TODO possible code duplication with InventoryUtils#acceptsAsInput?
@@ -147,34 +137,27 @@ public class RecipeUtil {
             ItemData item = ItemTranslator.translateToBedrock(session, itemStack);
             return Collections.singletonList(ItemDescriptorWithCount.fromItem(item));
         }
-        if (slotDisplay instanceof TagSlotDisplay(Key tag)) {
-            IntList items = session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag)); // I don't like this...
-            if (items == null || items.isEmpty()) {
+        if (slotDisplay instanceof TagSlotDisplay(HolderSet set)) {
+            int[] items = GeyserHolderSet.fromMCPL(JavaRegistries.ITEM, set).resolveRawHolders(session.javaRegistries()); // I don't like this...
+            if (items == null || items.length == 0) {
                 return Collections.singletonList(ItemDescriptorWithCount.EMPTY);
-            } else if (items.size() == 1) {
-                return Collections.singletonList(fromItem(session, items.getInt(0)));
+            } else if (items.length == 1) {
+                return Collections.singletonList(fromItem(session, items[0]));
             } else {
-                // Cache is implemented as, presumably, an item tag will be used multiple times in succession
-                // (E.G. a chest with planks tags)
-                if (TAG_TO_ITEM_DESCRIPTOR_CACHE.get().firstInt() != session.protocolVersion()) {
-                    TAG_TO_ITEM_DESCRIPTOR_CACHE.get().first(session.protocolVersion()).second().clear();
+                List<ItemDescriptorWithCount> tagDescriptor = lookupBedrockTag(session, items);
+                if (tagDescriptor != null) {
+                    return tagDescriptor;
                 }
-                return TAG_TO_ITEM_DESCRIPTOR_CACHE.get().second().computeIfAbsent(items.toIntArray(), key -> {
-                    List<ItemDescriptorWithCount> tagDescriptor = lookupBedrockTag(session, key);
-                    if (tagDescriptor != null) {
-                        return tagDescriptor;
-                    }
 
-                    // In the future, we can probably search through and use subsets of tags as well.
-                    // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses [stone stone_brick bricks]
-                    // we can still use that Bedrock tag alongside plain item descriptors for "bricks".
+                // In the future, we can probably search through and use subsets of tags as well.
+                // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses [stone stone_brick bricks]
+                // we can still use that Bedrock tag alongside plain item descriptors for "bricks".
 
-                    Set<ItemDescriptorWithCount> itemDescriptors = new HashSet<>();
-                    for (int item : key) {
-                        itemDescriptors.add(fromItem(session, item));
-                    }
-                    return List.copyOf(itemDescriptors); // This, or a list from the start with contains -> add?
-                });
+                Set<ItemDescriptorWithCount> itemDescriptors = new HashSet<>();
+                for (int item : items) {
+                    itemDescriptors.add(fromItem(session, item));
+                }
+                return List.copyOf(itemDescriptors); // This, or a list from the start with contains -> add?
             }
         }
         if (slotDisplay instanceof OnlyWithComponentSlotDisplay(SlotDisplay source, DataComponentType<?> ignored)) {
@@ -204,10 +187,14 @@ public class RecipeUtil {
             return null;
         }
         if (slotDisplay instanceof ItemSlotDisplay(int item)) {
-            return Pair.of(Registries.JAVA_ITEMS.get(item), ItemTranslator.translateToBedrock(session, new ItemStack(item)));
+            return Pair.of(BuiltInJavaRegistries.ITEM.getOrThrow(item), ItemTranslator.translateToBedrock(session, new ItemStack(item)));
         }
         if (slotDisplay instanceof ItemStackSlotDisplay(ItemStack stack)) {
-            return Pair.of(Registries.JAVA_ITEMS.get(stack.getId()), ItemTranslator.translateToBedrock(session, stack));
+            return Pair.of(BuiltInJavaRegistries.ITEM.getOrThrow(stack.getId()), ItemTranslator.translateToBedrock(session, stack));
+        }
+        if (slotDisplay instanceof CompositeSlotDisplay(List<SlotDisplay> contents)) {
+            // Just create the first display
+            return translateToOutput(session, contents.getFirst());
         }
         if (slotDisplay instanceof DyedSlotDisplay || slotDisplay instanceof OnlyWithComponentSlotDisplay || slotDisplay instanceof WithAnyPotionSlotDisplay) {
             GeyserItemStack stack = GeyserItemStack.from(session, slotDisplay);
@@ -222,7 +209,7 @@ public class RecipeUtil {
             return ItemDescriptorWithCount.EMPTY;
         }
         ItemMapping mapping = session.getItemMappings().getMapping(item);
-        return new ItemDescriptorWithCount(new DefaultDescriptor(mapping.getBedrockDefinition(), mapping.getBedrockData()), 1); // Need to check count
+        return new ItemDescriptorWithCount(new DefaultDescriptor(mapping.getBedrockDefinition(), mapping.getBedrockData(), mapping.getBedrockIdentifier()), 1); // Need to check count
     }
 
     /**
