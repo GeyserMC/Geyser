@@ -65,7 +65,7 @@ blossom = "2.2.0"
 runtask = "3.0.2"
 
 # run tasks versions
-runpaperversion = "26.4"
+runpaperversion = "26.4.1"
 runvelocityversion = "3.5.0-SNAPSHOT"
 
 [libraries]
