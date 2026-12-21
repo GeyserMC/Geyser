@@ -34,9 +34,12 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
+import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
+import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.FurnaceRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
@@ -139,5 +142,20 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             session.sendUpstreamPacket(craftingDataPacket);
         }
         session.getLastRecipeNetId().set(netId);
+
+        if (packet.isReplace() && session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
+            if (session.isCraftingGridHidden() && holder.translator().getGridSize() != -1) {
+                for (int i = 1; i <= holder.translator().getGridSize(); i++) {
+                    holder.updateSlot(i);
+                }
+            }
+            // Recipes learned from a result aren't in the recipe book, so learn the open inventory's result again
+            JavaContainerSetSlotTranslator.updateCraftingGrid(0, holder.inventory().getItem(0).getItemStack(), holder);
+            if (holder.translator() instanceof SmithingInventoryTranslator) {
+                JavaContainerSetSlotTranslator.updateSmithingTableOutput(SmithingInventoryTranslator.OUTPUT,
+                    holder.inventory().getItem(SmithingInventoryTranslator.OUTPUT).getItemStack(), holder);
+            }
+        }
+        session.setCraftingGridHidden(false);
     }
 }

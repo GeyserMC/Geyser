@@ -31,7 +31,6 @@ import lombok.experimental.Accessors;
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.protocol.bedrock.data.TrimMaterial;
 import org.cloudburstmc.protocol.bedrock.data.TrimPattern;
-import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.type.Item;
@@ -139,9 +138,9 @@ public final class TrimRecipes {
         }
     }
 
-    public void addAllSmithingRecipes(GeyserSession session, CraftingDataPacket craftingDataPacket) {
-        smithingTransformRecipes.forEach(transform -> transform.addToPacket(session, craftingDataPacket));
-        smithingTrimRecipes.forEach(trim -> trim.addToPacket(session, craftingDataPacket));
+    public void clearSmithingRecipes() {
+        smithingTransformRecipes.clear();
+        smithingTrimRecipes.clear();
     }
 
     private static TrimMaterial translateJavaTrimMaterial(GeyserSession session, RegistryEntryData<ArmorTrim.TrimMaterial> java, Map<Holder<ArmorTrim.TrimMaterial>, Item> trimMaterialProviders) {
