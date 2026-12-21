@@ -77,6 +77,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ScheduledFuture;
 import java.util.function.IntFunction;
 
 public class InventoryUtils {
@@ -103,17 +104,27 @@ public class InventoryUtils {
      * @param holder the new inventory to open
      */
     public static void openInventory(InventoryHolder<?> holder) {
+        cancelPendingInventoryOpen(holder.session());
         holder.markCurrent();
         if (holder.shouldSetPending()) {
             // Wait for close confirmation from client before opening the new inventory.
             // Handled in BedrockContainerCloseTranslator
             // or - client hasn't yet loaded in; wait until inventory is shown
             holder.pending(true);
+            holder.delayAfterCloseAck(holder.session().isClosingInventory());
             GeyserImpl.getInstance().getLogger().debug(holder.session(), "Inventory (%s) set pending: closing inv? %s, pending inv id? %s",
                 debugInventory(holder), holder.session().isClosingInventory(), holder.session().getPendingOrCurrentBedrockInventoryId());
             return;
         }
         displayInventory(holder);
+    }
+
+    public static void cancelPendingInventoryOpen(GeyserSession session) {
+        ScheduledFuture<?> future = session.getPendingInventoryOpenFuture();
+        if (future != null) {
+            future.cancel(false);
+            session.setPendingInventoryOpenFuture(null);
+        }
     }
 
     /**
@@ -191,6 +202,7 @@ public class InventoryUtils {
     }
 
     public static void closeInventory(GeyserSession session, InventoryHolder<?> holder, boolean confirm) {
+        cancelPendingInventoryOpen(session);
         session.getPlayerInventory().setCursor(GeyserItemStack.EMPTY, session);
         updateCursor(session);
 
