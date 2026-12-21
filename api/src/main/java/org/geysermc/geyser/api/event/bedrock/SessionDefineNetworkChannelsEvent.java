@@ -48,15 +48,11 @@ import java.util.function.Consumer;
  * to be registered once.
  * <p>
  * It is typically advised to register channels at the {@link State#LOGGED_IN} state unless
- * creating a developer tool, such as a packet logger. This is the latest point at which channels
- * can be registered, and is when clients will be fully established. Registering earlier means
- * certain client information is unavailable or potentially unverified (i.e., Bedrock usernames).
- * <p>
- * Registering at earlier points also increases the intensity of an L7 attack as the client is in a
- * far earlier stage of the connection and therefore more vulnerable to invalid clients early in the
- * connection stage. However, for debug tools that will never be used in a production environment,
- * registering at earlier stages can be useful to capture more information about the connection and
- * the client's behavior during earlier stages of the connection.
+ * creating a developer tool, such as a packet logger, that will never be used in production.
+ * This is the latest point at which channels can be registered, and is when clients will be
+ * fully established. Registering earlier means certain client information is unavailable or
+ * potentially unverified (i.e., Bedrock usernames), and exposes your handlers to clients that
+ * have not yet been validated, increasing the impact of an L7 attack.
  *
  * @since 2.12.2
  */
@@ -269,9 +265,11 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
      */
     public enum State {
         /**
-         * Called when a session is created. This is the earliest point at which
-         * channels can be registered. This is a VERY early point in the connection,
-         * meaning very little to no information about the client is available yet.
+         * Called when a session is created, as soon as a Bedrock client has connected
+         * to Geyser (for NetherNet connections, once signaling has finished) and before
+         * any Bedrock packets have been received. This is the earliest point at which
+         * channels can be registered, meaning very little to no information about the
+         * client is available yet.
          * <p>
          * It is only recommended to listen for this state if you are creating a developer
          * tool such as a packet logger, or creating proxy software where the Geyser instance

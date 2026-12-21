@@ -27,6 +27,8 @@ package org.geysermc.geyser.api.network;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
 
+import java.io.Serial;
+
 /**
  * Thrown when a message handler, encoder, or decoder fails while a network
  * message is being dispatched through Geyser.
@@ -39,6 +41,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * @since 2.12.2
  */
 public class NetworkDispatchException extends NetworkApiException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public NetworkDispatchException(@Nullable String source, String message, Throwable cause) {
         super(source, message, cause);

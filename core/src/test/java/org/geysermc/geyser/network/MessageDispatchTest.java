@@ -134,10 +134,6 @@ public class MessageDispatchTest {
         mockContext(context -> {
             GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
             Mockito.when(session.getGeyser().config().java().authType()).thenReturn(AuthType.ONLINE);
-            Mockito.doAnswer(invocation -> {
-                invocation.<Runnable>getArgument(0).run();
-                return null;
-            }).when(session).ensureInEventLoop(Mockito.any());
 
             GeyserNetwork network = new GeyserNetwork(session);
             Mockito.when(session.getNetwork()).thenReturn(network);

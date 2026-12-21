@@ -152,6 +152,6 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
     }
 
     private void handleNetworkChannels(GeyserSession session, ClientboundCustomPayloadPacket packet, String channel) {
-        session.ensureInEventLoop(() -> session.getNetwork().handleCustomPayload(channel, packet.getData()));
+        session.getNetwork().handleCustomPayload(channel, packet.getData());
     }
 }

@@ -311,8 +311,8 @@ public class GeyserNetwork implements Network {
             return;
         }
 
-        // TODO: Proxy level-support for sending custom payloads up to the proxy if Geyser is on
-        //       the backend
+        // TODO: Clientbound plugin messages, for Bedrock proxies in front of Geyser that have their
+        //       own plugin messaging (i.e. WaterdogPE)
         if (direction != MessageDirection.SERVERBOUND) {
             throw new IllegalArgumentException("Non-packet network channels only support SERVERBOUND sending (custom payload to the Java server)");
         }

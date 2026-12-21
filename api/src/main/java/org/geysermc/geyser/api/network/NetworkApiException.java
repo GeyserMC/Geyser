@@ -27,6 +27,8 @@ package org.geysermc.geyser.api.network;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
 
+import java.io.Serial;
+
 /**
  * Base class for all Geyser networking API failures.
  * <p>
@@ -39,6 +41,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * @since 2.12.2
  */
 public class NetworkApiException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private final @Nullable String source;
 

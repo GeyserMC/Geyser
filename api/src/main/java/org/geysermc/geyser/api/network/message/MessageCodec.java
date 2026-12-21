@@ -255,17 +255,17 @@ public interface MessageCodec<T extends MessageBuffer> {
     void writeUuid(T buffer, UUID uuid);
 
     /**
-     * Creates a new {@link T buffer} instance.
+     * Creates a new buffer instance.
      *
-     * @return a new instance of {@link MessageBuffer}
+     * @return a new buffer
      */
     T createBuffer();
 
     /**
-     * Creates a new {@link T buffer} instance with the given data.
+     * Creates a new buffer instance with the given data.
      *
      * @param data the byte array to initialize the buffer with
-     * @return a new instance of {@link MessageBuffer} initialized with the provided data
+     * @return a new buffer initialized with the provided data
      */
     T createBuffer(byte[] data);
 
@@ -288,7 +288,8 @@ public interface MessageCodec<T extends MessageBuffer> {
      */
     enum EncoderOptions {
         /**
-         * Little endian encoding.
+         * Little endian encoding, as used by Bedrock Edition. Without this
+         * option, the codec uses big endian encoding, as used by Java Edition.
          */
         LITTLE_ENDIAN
     }

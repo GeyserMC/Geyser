@@ -27,6 +27,8 @@ package org.geysermc.geyser.api.network;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
 
+import java.io.Serial;
+
 /**
  * Thrown when a {@link NetworkChannel} or message handler cannot be registered
  * because the extension misused the registration builder.
@@ -38,6 +40,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * @since 2.12.2
  */
 public class NetworkRegistrationException extends NetworkApiException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public NetworkRegistrationException(@Nullable String source, String message) {
         super(source, message);
