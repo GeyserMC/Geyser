@@ -1634,16 +1634,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     /**
-     * Same as useItem but always default to useTouchRotation false.
+     * Same as useItem, with the player's own rotation.
      */
     public void useItem(Hand hand) {
-        useItem(hand, false);
+        useItem(hand, null);
     }
 
     /**
      * Convenience method to reduce amount of duplicate code. Sends ServerboundUseItemPacket.
+     *
+     * @param rotation the rotation to use the item with as (pitch, yaw), or null for the player's own
      */
-    public void useItem(Hand hand, boolean useTouchRotation) {
+    public void useItem(Hand hand, @Nullable Vector2f rotation) {
         if (playerEntity.getFlag(EntityFlag.USING_ITEM)) {
             return;
         }
@@ -1654,9 +1656,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
-        if (useTouchRotation) { // Only use touch rotation when we actually needed to, resolve https://github.com/GeyserMC/Geyser/issues/5704
-            yaw = playerEntity.getBedrockInteractRotation().getY();
-            pitch = playerEntity.getBedrockInteractRotation().getX();
+        if (rotation != null) {
+            yaw = rotation.getY();
+            pitch = rotation.getX();
         }
 
         sendDownstreamGamePacket(new ServerboundUseItemPacket(hand, worldCache.nextPredictionSequence(), yaw, pitch));
