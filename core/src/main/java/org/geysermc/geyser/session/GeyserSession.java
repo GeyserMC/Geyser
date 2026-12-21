@@ -53,6 +53,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector2i;
+import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtList;
@@ -68,6 +69,7 @@ import org.cloudburstmc.protocol.bedrock.data.GamePublishSetting;
 import org.cloudburstmc.protocol.bedrock.data.GameRuleData;
 import org.cloudburstmc.protocol.bedrock.data.GameType;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
+import org.cloudburstmc.protocol.bedrock.data.PlayerActionType;
 import org.cloudburstmc.protocol.bedrock.data.PlayerPermission;
 import org.cloudburstmc.protocol.bedrock.data.ServerConfigurationJoinInfo;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
@@ -83,6 +85,7 @@ import org.cloudburstmc.protocol.bedrock.packet.AvailableEntityIdentifiersPacket
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BiomeDefinitionListPacket;
 import org.cloudburstmc.protocol.bedrock.packet.CameraPresetsPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ChangeDimensionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
 import org.cloudburstmc.protocol.bedrock.packet.CreativeContentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.DimensionDataPacket;
@@ -91,8 +94,12 @@ import org.cloudburstmc.protocol.bedrock.packet.ItemComponentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.JigsawStructureDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
+import org.cloudburstmc.protocol.bedrock.packet.MobEffectPacket;
+import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkStackLatencyPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayStatusPacket;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerActionPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetCommandsEnabledPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetPlayerGameTypePacket;
@@ -139,7 +146,6 @@ import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
-import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.erosion.AbstractGeyserboundPacketHandler;
@@ -161,6 +167,7 @@ import org.geysermc.geyser.inventory.recipe.TrimRecipes;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.BlockItem;
 import org.geysermc.geyser.level.BedrockDimension;
+import org.geysermc.geyser.level.EffectType;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
@@ -203,11 +210,13 @@ import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.CooldownUtils;
+import org.geysermc.geyser.util.DimensionUtils;
 import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.geyser.util.GeyserIntegratedPackUtil;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.LoginEncryptionUtils;
 import org.geysermc.geyser.util.MathUtils;
+import org.geysermc.geyser.util.SoundUtils;
 import org.geysermc.mcprotocollib.auth.GameProfile;
 import org.geysermc.mcprotocollib.network.BuiltinFlags;
 import org.geysermc.mcprotocollib.network.ClientSession;
@@ -218,12 +227,14 @@ import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
 import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 import org.geysermc.mcprotocollib.protocol.data.game.ServerLink;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.HandPreference;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerSpawnInfo;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.setting.ChatVisibility;
 import org.geysermc.mcprotocollib.protocol.data.game.setting.ParticleStatus;
@@ -234,8 +245,10 @@ import org.geysermc.mcprotocollib.protocol.data.handshake.HandshakeIntent;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundClientInformationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.serverbound.ServerboundAcceptCodeOfConductPacket;
 import org.geysermc.mcprotocollib.protocol.packet.cookie.serverbound.ServerboundCookieResponsePacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerPositionPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandSignedPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundPlayerLoadedPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerAbilitiesPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerActionPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundSetCarriedItemPacket;
@@ -256,6 +269,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
@@ -452,8 +466,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     boolean loggedIn;
     boolean loggingIn;
 
-    @Setter
-    private boolean spawned;
+    private SpawnState spawnState = SpawnState.NOT_SPAWNED;
     /**
      * Accessed on the initial Java and Bedrock packet processing threads
      */
@@ -508,7 +521,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * This should only be set after the ChangeDimensionPacket is sent, or
      * right before the StartGamePacket is sent.
      */
-    @Setter
     private BedrockDimension bedrockDimension = this.bedrockOverworldDimension;
 
     @Setter
@@ -921,7 +933,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.inventoryHolder = null;
         this.lastRecipeNetId = new AtomicInteger(InventoryUtils.LAST_RECIPE_NET_ID + 1);
 
-        this.spawned = false;
         this.loggedIn = false;
 
         this.remoteServer = geyser.defaultRemoteServer();
@@ -930,7 +941,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     /**
      * Send all necessary packets to load Bedrock into the server
      */
-    public void connect() {
+    private void connect() {
         int minY = BedrockDimension.OVERWORLD.minY();
         int maxY = BedrockDimension.OVERWORLD.maxY();
 
@@ -972,7 +983,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         sendRegistryDefinitions();
         sendInitialPlayerState();
         sendInitialGameRules();
-        resetTimeParameters();
 
         if (pendingSpectator) {
             pendingSpectator = false;
@@ -980,6 +990,323 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             gameTypePacket.setGamemode(GameType.SURVIVAL_VIEWER.ordinal());
             this.upstream.sendPacket(gameTypePacket);
         }
+
+        // It is now safe to send these packets
+        upstream.sendPostStartGamePackets();
+    }
+
+    /**
+     * Spawns the player into the world. This method ends the "loading world" screen and places the
+     * player into an empty world, pending a position and chunks from the server.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#FORM_LIMBO} or {@link SpawnState#NOT_SPAWNED}.
+     * If the {@link spawnState} is {@link SpawnState#FORM_LIMBO}, the player is first despawned before spawning into the real world.</p>
+     *
+     * <p>After calling this method, the {@link spawnState} will be set to {@link SpawnState#WAITING_FOR_POSITION}.</p>
+     *
+     * @param spawnInfo the {@link PlayerSpawnInfo} received from the server
+     */
+    public void spawn(PlayerSpawnInfo spawnInfo) {
+        if (spawnState == SpawnState.FORM_LIMBO) {
+            // despawn again before spawning
+            despawn(true, true, false, OptionalInt.of(spawnInfo.getDimension()));
+        } else if (spawnState != SpawnState.NOT_SPAWNED) {
+            throw new IllegalStateException("spawnState must be NOT_SPAWNED or FORM_LIMBO to call spawn()");
+        }
+
+        // Used to keep track of bedrock nether fog
+        JavaDimension previousDimension = dimensionType;
+        dimensionType = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
+
+        worldName = spawnInfo.getWorldName();
+        gameMode = spawnInfo.getGameMode();
+
+        playerEntity.setLastDeathPosition(spawnInfo.getLastDeathPos());
+        playerEntity.updateBedrockMetadata();
+
+        if (sentSpawnPacket) {
+            // At this point the player already is in a "loading world" screen, but the destination dimension
+            // might be wrong: if it is, correct it here
+            if (needsDimensionSwitch(spawnInfo)) {
+                startDimensionSwitch(dimensionType.bedrockId());
+            }
+
+            // Then finish loading the dimension and put the player into the world
+            ChunkUtils.loadDimension(this);
+            finishDimensionSwitch();
+
+            SetPlayerGameTypePacket gameTypePacket = new SetPlayerGameTypePacket();
+            gameTypePacket.setGamemode(EntityUtils.toBedrockGamemode(spawnInfo.getGameMode()).ordinal());
+            sendUpstreamPacket(gameTypePacket);
+
+            sendDownstreamGamePacket(ServerboundPlayerLoadedPacket.INSTANCE);
+        } else {
+            // The player has yet to spawn so let's do that using some of the information in this Java packet
+            setBedrockDimension(dimensionType.bedrockId());
+            connect();
+            ChunkUtils.loadDimension(this);
+            // Not sending SetPlayerGameTypePacket as connect() takes care of it
+            // Not sending ServerboundPlayerLoadedPacket here as Bedrock will send us SetLocalPlayerAsInitializedPacket
+        }
+
+        updateNetherFog(previousDimension);
+        spawnState = SpawnState.WAITING_FOR_POSITION;
+    }
+
+    /**
+     * Spawns the player into a world. This method ends the "loading world" screen and places the
+     * player into a fake, empty "limbo" world, used to display forms to the player, as the client cannot display them in a "loading world" screen.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#NOT_SPAWNED}.</p>
+     *
+     * <p>After calling this method, the {@link spawnState} will be set to {@link SpawnState#FORM_LIMBO}.</p>
+     */
+    private void spawnForForm() {
+        if (spawnState != SpawnState.NOT_SPAWNED) {
+            throw new IllegalStateException("spawnState must be NOT_SPAWNED to call spawnForForm()");
+        }
+
+        // This is the bare minimum necessary for spawning the player in the world when spawnState is NOT_SPAWNED
+        if (sentSpawnPacket) {
+            finishDimensionSwitch();
+        } else {
+            connect();
+        }
+
+        spawnState = SpawnState.FORM_LIMBO;
+    }
+
+    /**
+     * @param spawnInfo the {@link PlayerSpawnInfo} the server sent
+     * @return whether the bedrock dimension ID of the {@link PlayerSpawnInfo} is different than the current bedrock dimension of this session
+     */
+    public boolean needsDimensionSwitch(PlayerSpawnInfo spawnInfo) {
+        JavaDimension targetDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries(), spawnInfo.getDimension());
+        return bedrockDimension.bedrockId() != targetDimension.bedrockId();
+    }
+
+    /**
+     * Finishes the player spawning procedure, setting the position of the player.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#WAITING_FOR_POSITION}.
+     * After calling this method, the {@link spawnState} will be set to {@link SpawnState#SPAWNED}.</p>
+     *
+     * @param packet the packet that set the player's position
+     * @param position the position calculated from the packet
+     */
+    public void finalizeSpawn(ClientboundPlayerPositionPacket packet, Vector3d position) {
+        if (spawnState != SpawnState.WAITING_FOR_POSITION) {
+            throw new IllegalStateException("spawnState must be WAITING_FOR_POSITION to call finalizeSpawn()");
+        }
+
+        playerEntity.setPosition(position.toFloat());
+        playerEntity.setYaw(packet.getYRot());
+        playerEntity.setPitch(packet.getXRot());
+        playerEntity.setHeadYaw(packet.getYRot());
+
+        RespawnPacket respawnPacket = new RespawnPacket();
+        respawnPacket.setRuntimeEntityId(0); // Bedrock server behavior
+        respawnPacket.setPosition(playerEntity.bedrockPosition());
+        respawnPacket.setState(RespawnPacket.State.SERVER_READY);
+        sendUpstreamPacket(respawnPacket);
+
+        playerEntity.updateBedrockMetadata();
+
+        MovePlayerPacket movePlayerPacket = new MovePlayerPacket();
+        movePlayerPacket.setRuntimeEntityId(playerEntity.geyserId());
+        movePlayerPacket.setPosition(playerEntity.bedrockPosition());
+        movePlayerPacket.setRotation(playerEntity.bedrockRotation());
+        movePlayerPacket.setMode(MovePlayerPacket.Mode.RESPAWN);
+        sendUpstreamPacket(movePlayerPacket);
+
+        // Fixes incorrect rotation upon login
+        // Yes, even that's not respected by Bedrock. Try it out in singleplayer!
+        // Log out and back in - and you're looking elsewhere :)
+        playerEntity.updateOwnRotation(playerEntity.getYaw(), playerEntity.getPitch(), playerEntity.getHeadYaw());
+
+        // Make sure the player moves away from (0, 32767, 0) before accepting movement packets
+        Vector3f entityPosition = playerEntity.position();
+        unconfirmedTeleport = new TeleportCache(this, entityPosition, packet.getXRot(), packet.getYRot(), packet.getId());
+
+        if (serverRenderDistance > 32 && !emulatePost1_13Logic) {
+            // See GeyserSession#startDimensionSwitch for an explanation
+            ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
+            chunkRadiusUpdatedPacket.setRadius(serverRenderDistance);
+            sendUpstreamPacket(chunkRadiusUpdatedPacket);
+
+            lastChunkPosition = null;
+        }
+
+        ChunkUtils.updateChunkPosition(this, entityPosition.toInt());
+
+        if (geyser.config().debugMode()) {
+            geyser.getLogger().debug("Spawned player at " + packet.getPosition());
+        }
+
+        spawnState = SpawnState.SPAWNED;
+    }
+
+    /**
+     * "Despawns" the player, resetting various attributes. The player is put into a "loading world" screen, until they are spawned again.
+     *
+     * <p>This method can only be called when the {@link spawnState} is {@link SpawnState#SPAWNED} or {@link SpawnState#FORM_LIMBO}.
+     * After calling this method, the {@link spawnState} will be set to {@link SpawnState#NOT_SPAWNED}.</p>
+     *
+     * @param keepPlayerMetadata whether to keep the session player's metadata
+     * @param keepPlayerAttributes whether to keep the session player's attributes
+     * @param clearDimensionData whether to clear all data Geyser is keeping of this dimension
+     * @param javaDestinationDimension the network ID of the Java destination dimension, if it is known. Used to determine the background of the screen shown to the player
+     */
+    public void despawn(boolean keepPlayerMetadata, boolean keepPlayerAttributes,
+                        boolean clearDimensionData, OptionalInt javaDestinationDimension) {
+        if (spawnState != SpawnState.SPAWNED && spawnState != SpawnState.FORM_LIMBO) {
+            throw new IllegalStateException("spawnState must be SPAWNED or FORM_LIMBO to call despawn()");
+        }
+
+        spawnState = SpawnState.NOT_SPAWNED;
+
+        if (!keepPlayerMetadata) {
+            playerEntity.resetMetadata();
+        }
+
+        if (!keepPlayerAttributes) {
+            playerEntity.resetAttributes();
+        }
+
+        playerEntity.setMotion(Vector3f.ZERO);
+        playerEntity.setLastTickEndVelocity(Vector3f.ZERO);
+        playerEntity.setHealth(playerEntity.getMaxHealth());
+        playerEntity.getAttributes().put(GeyserAttributeType.HEALTH, playerEntity.createHealthAttribute());
+        playerEntity.setPendingBedInteraction(null);
+        playerEntity.updateBedrockMetadata();
+
+        Set<Effect> entityEffects = effectCache.getEntityEffects();
+        for (Effect effect : entityEffects) {
+            MobEffectPacket mobEffectPacket = new MobEffectPacket();
+            mobEffectPacket.setEvent(MobEffectPacket.Event.REMOVE);
+            mobEffectPacket.setRuntimeEntityId(playerEntity.geyserId());
+            mobEffectPacket.setEffectId(EffectType.fromJavaEffect(effect).getBedrockId());
+            sendUpstreamPacket(mobEffectPacket);
+        }
+        effectCache.resetEffects();
+
+        entityCache.removeAllBossBars();
+
+        inventoryHolder = null;
+        pendingOrCurrentBedrockInventoryId = -1;
+        closingInventory = false;
+
+        updateRain(0);
+        updateThunder(0);
+
+        if (clearDimensionData) {
+            // TODO anything else to clear?
+            chunkCache.clear();
+            entityCache.removeAllEntities();
+            itemFrameCache.clear();
+            lodestoneCache.clear();
+            pistonCache.clear();
+            skullCache.clear();
+            blockBreakHandler.reset();
+            waypointCache.clear();
+            resetTimeParameters();
+        }
+
+        // Always start a dimension switch, even when not clearing dimension data. Java will always display a "loading world"
+        // screen when respawning, even when respawning in the same dimension (try it yourself!)
+        // This also ensures the player won't interact with the world when respawning.
+
+        // Default to overworld which has a nice dirt screen and hopefully doesn't confuse the player
+        int targetDimension = BedrockDimension.OVERWORLD_ID;
+        if (javaDestinationDimension.isPresent()) {
+            targetDimension = JavaRegistries.DIMENSION_TYPE.getOrThrow(javaRegistries, javaDestinationDimension.getAsInt()).bedrockId();
+        }
+
+        // Ensure we're actually switching to a "different" dimension: if the target is the same as the current dimension,
+        // either switch to the nether or overworld depending on the current dimension
+        startDimensionSwitch(targetDimension != dimensionType.bedrockId()
+            ? targetDimension : targetDimension == BedrockDimension.OVERWORLD_ID ? BedrockDimension.DEFAULT_NETHER_ID : BedrockDimension.OVERWORLD_ID);
+    }
+
+    /**
+     * @return true if {@link spawnState} is {@link SpawnState#SPAWNED}
+     */
+    public boolean isSpawned() {
+        return spawnState == SpawnState.SPAWNED;
+    }
+
+    private void startDimensionSwitch(int targetBedrockDimension) {
+        if (serverRenderDistance > 32 && !emulatePost1_13Logic) {
+            // The server-sided view distance wasn't a thing until Minecraft Java 1.14
+            // So ViaVersion compensates by sending a "view distance" of 64
+            // That's fine, except when the actual view distance sent from the server is five chunks
+            // The client locks up when switching dimensions, expecting more chunks than it's getting
+            // To solve this, we cap at 32 unless we know that the render distance actually exceeds 32
+            // Also, as of 1.19: PS4 crashes with a ChunkRadiusUpdatedPacket too large
+            geyser.getLogger().debug("Applying dimension switching workaround for Bedrock render distance of " + serverRenderDistance);
+            ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
+            chunkRadiusUpdatedPacket.setRadius(32);
+            sendUpstreamPacket(chunkRadiusUpdatedPacket);
+            // Will be re-adjusted in finalizeSpawn
+        }
+
+        Vector3f pos = Vector3f.from(0, Short.MAX_VALUE, 0);
+
+        ChangeDimensionPacket changeDimensionPacket = new ChangeDimensionPacket();
+        changeDimensionPacket.setDimension(targetBedrockDimension);
+        changeDimensionPacket.setRespawn(true);
+        changeDimensionPacket.setPosition(pos);
+        sendUpstreamPacket(changeDimensionPacket);
+
+        setBedrockDimension(targetBedrockDimension);
+
+        playerEntity.setPosition(pos);
+        lastChunkPosition = null;
+
+        // Bedrock client plays sounds on its own when changing dimensions
+        sendUpstreamPacket(SoundUtils.stopAllSounds());
+    }
+
+    private void finishDimensionSwitch() {
+        // Kind of silly but Bedrock 1.19.50 and later requires an acknowledgement after the
+        // initial chunks are sent, prior to the client acknowledgement
+        // Note: send this before chunks are sent. Fixed https://github.com/GeyserMC/Geyser/issues/3421
+        PlayerActionPacket ackPacket = new PlayerActionPacket();
+        ackPacket.setRuntimeEntityId(playerEntity.geyserId());
+        ackPacket.setAction(PlayerActionType.DIMENSION_CHANGE_SUCCESS);
+        ackPacket.setBlockPosition(Vector3i.ZERO);
+        ackPacket.setResultPosition(Vector3i.ZERO);
+        ackPacket.setFace(0);
+        sendUpstreamPacket(ackPacket);
+
+        // TODO - fix this hack of a fix by sending the final dimension switching logic after sections have been sent.
+        // The client wants sections sent to it before it can successfully respawn.
+        ChunkUtils.sendEmptyChunks(this, playerEntity.position().toInt(), 3, true);
+
+        // Bedrock client plays sounds on its own when changing dimensions
+        sendUpstreamPacket(SoundUtils.stopAllSounds());
+    }
+
+    private void updateNetherFog(@Nullable JavaDimension previousDimension) {
+        // If the bedrock nether height workaround is enabled, meaning the client is told it's in the end dimension,
+        // we check if the player is entering the nether and apply the nether fog to fake the fact that the client
+        // thinks they are in the end dimension.
+        if (BedrockDimension.isCustomBedrockNetherId()) {
+            if (dimensionType.isNetherLike()) {
+                camera().sendFog(DimensionUtils.BEDROCK_FOG_HELL);
+            } else if (previousDimension != null && previousDimension.isNetherLike()) {
+                camera().removeFog(DimensionUtils.BEDROCK_FOG_HELL);
+            }
+        }
+    }
+
+    private void setBedrockDimension(int bedrockDimension) {
+        this.bedrockDimension = switch (bedrockDimension) {
+            case BedrockDimension.END_ID -> BedrockDimension.THE_END;
+            case BedrockDimension.DEFAULT_NETHER_ID -> BedrockDimension.THE_NETHER; // JavaDimension *should* be set to BEDROCK_END_ID if the Nether workaround is enabled.
+            default -> bedrockOverworldDimension;
+        };
+        playerEntity.syncDeathWorld();
     }
 
     /**
@@ -1102,8 +1429,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 return;
             }
             if (successful == Boolean.FALSE) {
-                // The player is waiting for a spawn packet, so let's spawn them in now to show them forms
-                connect();
                 // Will be cached for after login
                 LoginEncryptionUtils.buildAndShowTokenExpiredWindow(this);
                 return;
@@ -1594,7 +1919,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * Switch the player currently selected hotbar slot.
      */
     public void switchHeldSlot(int slot) {
-        if (!spawned || slot < 0 || slot > 8 || playerInventoryHolder.inventory().getHeldItemSlot() == slot) {
+        if (!isSpawned() || slot < 0 || slot > 8 || playerInventoryHolder.inventory().getHeldItemSlot() == slot) {
             // For the last condition - Don't update the slot if the slot is the same - not Java Edition behavior and messes with plugins such as Grief Prevention
             return;
         }
@@ -1927,10 +2252,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Override
     public boolean sendForm(@NonNull Form form) {
-        // Check if we're in the config stage, if so, prepare the client for forms
-        if (this.downstream != null && this.downstream.isState(ProtocolState.CONFIGURATION)) {
-            this.prepareForConfigurationForm();
-        }
         // First close any dialogs that are open. This won't execute the dialog's closing action.
         dialogManager.close();
         return doSendForm(form);
@@ -1944,6 +2265,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     private boolean doSendForm(@NonNull Form form) {
+        // If the client has not yet spawned into the world, spawn it into a limbo one
+        if (spawnState == SpawnState.NOT_SPAWNED) {
+            spawnForForm();
+        }
+
         // Close all currently open forms.
         if (formCache.hasFormOpen()) {
             closeForm();
@@ -1975,15 +2301,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
         hasAcceptedCodeOfConduct = true;
         sendDownstreamConfigurationPacket(ServerboundAcceptCodeOfConductPacket.INSTANCE);
-    }
-
-    public void prepareForConfigurationForm() {
-        if (!sentSpawnPacket) {
-            connect();
-        }
-        // Disable time progression whilst the form is open
-        // Once logged into the game this is set correctly when receiving a time packet from the server
-        resetTimeParameters();
     }
 
     public @NonNull PlayerInventory getPlayerInventory() {
@@ -2815,5 +3132,35 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     public String getDebugInfo() {
         return "Username: %s, DeviceOs: %s, Version: %s".formatted(bedrockUsername(), platform(), version());
+    }
+
+    public enum SpawnState {
+        /**
+         * The player is not spawned and is currently seeing a "loading world" screen.
+         *
+         * @see GeyserSession#despawn(boolean, boolean, boolean, OptionalInt)
+         */
+        NOT_SPAWNED,
+        /**
+         * The player is spawned into an empty world and Geyser is waiting on the Java server to send an initial position,
+         * after which the player will be teleported there and chunks will be sent.
+         *
+         * @see GeyserSession#spawn(PlayerSpawnInfo)
+         * @see GeyserSession#finalizeSpawn(ClientboundPlayerPositionPacket, Vector3d)
+         */
+        WAITING_FOR_POSITION,
+        /**
+         * The player is in an empty "limbo" world to interact with forms.
+         *
+         * @see GeyserSession#spawnForForm()
+         */
+        FORM_LIMBO,
+        /**
+         * The player is fully spawned in and able to interact with the world.
+         *
+         * @see GeyserSession#spawn(PlayerSpawnInfo)
+         * @see GeyserSession#finalizeSpawn(ClientboundPlayerPositionPacket, Vector3d)
+         */
+        SPAWNED
     }
 }

@@ -30,8 +30,9 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
-import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundStartConfigurationPacket;
+
+import java.util.OptionalInt;
 
 @Translator(packet = ClientboundStartConfigurationPacket.class)
 public class JavaStartConfigurationTranslator extends PacketTranslator<ClientboundStartConfigurationPacket> {
@@ -50,9 +51,9 @@ public class JavaStartConfigurationTranslator extends PacketTranslator<Clientbou
 
         session.setReconfigCount(session.getReconfigCount() + 1);
 
-        ChunkUtils.sendEmptyChunks(session, session.getPlayerEntity().position().toInt(), session.getServerRenderDistance(), false);
-
-        // Clear networked registries, pending new data from the server
+        // Clear networked registries, pending new data from the server FIXME
         ((JavaRegistryTagCache) session.javaRegistries()).clear();
+
+        session.despawn(false, false, true, OptionalInt.empty());
     }
 }
