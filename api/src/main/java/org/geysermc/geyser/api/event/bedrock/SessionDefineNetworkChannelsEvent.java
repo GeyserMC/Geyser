@@ -35,6 +35,7 @@ import org.geysermc.geyser.api.network.message.MessageCodec;
 import org.geysermc.geyser.api.network.message.MessageFactory;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.api.network.message.MessagePriority;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.function.Consumer;
 
@@ -54,8 +55,9 @@ import java.util.function.Consumer;
  * potentially unverified (i.e., Bedrock usernames), and exposes your handlers to clients that
  * have not yet been validated, increasing the impact of an L7 attack.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent {
     private final State state;
 

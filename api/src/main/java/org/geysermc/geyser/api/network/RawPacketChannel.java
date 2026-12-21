@@ -29,6 +29,7 @@ import org.checkerframework.checker.index.qual.NonNegative;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.message.Message;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * A {@link PacketChannel} that operates on raw packet buffers rather than
@@ -39,8 +40,9 @@ import org.geysermc.geyser.api.network.message.Message;
  * cannot infer the packet ID from the class itself, and it must be supplied
  * explicitly.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface RawPacketChannel extends PacketChannel {
 
     /**

@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.io.Serial;
 
@@ -38,8 +39,9 @@ import java.io.Serial;
  * message} is written to be readable by server administrators who are not
  * developers, so they know which third party to contact.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public class NetworkApiException extends RuntimeException {
 
     @Serial

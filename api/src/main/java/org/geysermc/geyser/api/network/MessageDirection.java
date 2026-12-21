@@ -25,11 +25,14 @@
 
 package org.geysermc.geyser.api.network;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
  * Represents the direction of a message.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public enum MessageDirection {
     /**
      * Indicates that the message is sent from the server to the client.

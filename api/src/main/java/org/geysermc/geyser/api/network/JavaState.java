@@ -25,11 +25,14 @@
 
 package org.geysermc.geyser.api.network;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
  * Represents the state of a Java connection.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface JavaState {
 
     /**

@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.io.Serial;
 
@@ -38,8 +39,9 @@ import java.io.Serial;
  * surfaces through Netty's pipeline. Use {@link #source()} to identify which
  * extension or plugin is at fault.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public class NetworkDispatchException extends NetworkApiException {
 
     @Serial

@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network.message;
 
 import org.geysermc.geyser.api.GeyserApi;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.UUID;
 
@@ -33,8 +34,9 @@ import java.util.UUID;
  * A codec for encoding and decoding messages.
  * 
  * @param <T> the type of {@link MessageBuffer} used for encoding and decoding
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface MessageCodec<T extends MessageBuffer> {
 
     /**

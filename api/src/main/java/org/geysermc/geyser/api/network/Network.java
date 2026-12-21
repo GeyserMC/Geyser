@@ -28,6 +28,7 @@ package org.geysermc.geyser.api.network;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Set;
 
@@ -35,8 +36,9 @@ import java.util.Set;
  * Represents the network handler responsible for handling network operations
  * for a {@link GeyserConnection}.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface Network {
 
     /**

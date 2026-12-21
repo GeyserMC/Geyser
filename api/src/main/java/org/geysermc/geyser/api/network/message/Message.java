@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network.message;
 
 import org.geysermc.geyser.api.GeyserApi;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -33,8 +34,9 @@ import java.util.function.Supplier;
 /**
  * Represents a message that can be sent over the network.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface Message<T extends MessageBuffer> {
 
     /**

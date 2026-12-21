@@ -26,12 +26,14 @@
 package org.geysermc.geyser.api.network.message;
 
 import org.checkerframework.common.value.qual.IntRange;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Represents the priority of a message when being processed.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public enum MessagePriority {
     FIRST(100),
     EARLY(50),

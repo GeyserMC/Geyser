@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.io.Serial;
 
@@ -37,8 +38,9 @@ import java.io.Serial;
  * dispatch. They almost always indicate a programming mistake in the extension
  * that owns the channel.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public class NetworkRegistrationException extends NetworkApiException {
 
     @Serial

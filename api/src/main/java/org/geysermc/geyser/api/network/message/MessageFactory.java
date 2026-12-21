@@ -25,14 +25,17 @@
 
 package org.geysermc.geyser.api.network.message;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
  * A factory interface for creating messages from a given message buffer.
  *
  * @param <T> the type of the message buffer
  * @param <M> the type of the message
- * @since 2.12.2
+ * @since 2.13.0
  */
 @FunctionalInterface
+@ApiStatus.Experimental
 public interface MessageFactory<T extends MessageBuffer, M extends Message<T>> {
 
     /**

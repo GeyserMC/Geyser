@@ -28,6 +28,7 @@ package org.geysermc.geyser.api.network;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.Identifier;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Represents a channel used for network communication.
@@ -74,8 +75,9 @@ import org.geysermc.geyser.api.util.Identifier;
  * an example on how to do this, please see the
  * <a href="https://geysermc.org/wiki/geyser/networking-api">Networking API documentation</a>.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface NetworkChannel {
 
     /**

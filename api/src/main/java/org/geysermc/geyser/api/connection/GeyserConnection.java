@@ -35,6 +35,7 @@ import org.geysermc.geyser.api.entity.type.player.GeyserAvatarEntity;
 import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
 import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.skin.SkinData;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -124,8 +125,9 @@ public interface GeyserConnection extends Connection, CommandSource {
      * network channels and sending/receiving messages.
      *
      * @return the network
-     * @since 2.12.2
+     * @since 2.13.0
      */
+    @ApiStatus.Experimental
     Network network();
 
     /**

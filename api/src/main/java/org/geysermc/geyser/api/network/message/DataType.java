@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.api.network.message;
 
+import org.jetbrains.annotations.ApiStatus;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,8 +36,9 @@ import java.util.UUID;
  * Represents a data type that can be sent or received over the network.
  *
  * @param <T> the type
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public final class DataType<T> {
     /**
      * A DataType for reading and writing boolean values.

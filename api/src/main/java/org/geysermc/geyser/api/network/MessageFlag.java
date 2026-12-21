@@ -25,10 +25,13 @@
 
 package org.geysermc.geyser.api.network;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
  * Represents flags that can be associated with network messages.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface MessageFlag {
 }

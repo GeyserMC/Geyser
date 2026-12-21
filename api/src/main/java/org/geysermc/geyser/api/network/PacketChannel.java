@@ -28,6 +28,7 @@ package org.geysermc.geyser.api.network;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.message.Message;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Represents a channel for network communication associated with a packet.
@@ -43,8 +44,9 @@ import org.geysermc.geyser.api.network.message.Message;
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface PacketChannel extends NetworkChannel {
 
     /**

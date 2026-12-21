@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network.message;
 
 import org.geysermc.geyser.api.network.MessageDirection;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Represents a handler for processing messages.
@@ -43,9 +44,10 @@ import org.geysermc.geyser.api.network.MessageDirection;
  * off the calling thread instead.
  *
  * @param <T> the type of message to handle
- * @since 2.12.2
+ * @since 2.13.0
  */
 @FunctionalInterface
+@ApiStatus.Experimental
 public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
 
     /**

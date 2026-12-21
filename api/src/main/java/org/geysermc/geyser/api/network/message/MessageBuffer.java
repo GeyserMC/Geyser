@@ -25,11 +25,14 @@
 
 package org.geysermc.geyser.api.network.message;
 
+import org.jetbrains.annotations.ApiStatus;
+
 /**
  * A buffer for messages that can be sent over the network.
  *
- * @since 2.12.2
+ * @since 2.13.0
  */
+@ApiStatus.Experimental
 public interface MessageBuffer {
 
     /**
