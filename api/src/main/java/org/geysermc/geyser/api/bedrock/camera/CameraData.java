@@ -32,7 +32,6 @@ import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.value.qual.IntRange;
-import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineCameraPresetsEvent;
@@ -216,7 +215,7 @@ public interface CameraData {
     /**
      * Switches to a preset as it is defined, dropping offsets set before. A free camera takes the preset's position and
      * rotation if it defines them, and otherwise stays where it last was.
-     * The attached and looked at entity and the field of view are kept if the preset supports them.
+     * The camera stops looking at or following an entity; the field of view is kept.
      *
      * @param preset one of the {@link CameraPresets}, or a preset registered in the {@link SessionDefineCameraPresetsEvent}
      * @throws IllegalArgumentException if the preset is not registered for this connection
@@ -226,7 +225,9 @@ public interface CameraData {
     void setCamera(CameraPreset preset);
 
     /**
-     * Switches to a camera. Everything in the set is sent to the client together.
+     * Switches to a camera. Everything in the set is sent to the client together. A set that differs from the
+     * current camera only in looking at or following another entity changes only that, without setting the camera
+     * again. A set that stops looking at or following an entity is set in full.
      *
      * @param camera the camera to switch to, created with {@link CameraSet#free(FreePreset)},
      *     {@link CameraSet#follow(FollowPreset)} or {@link CameraSet#perspective(PerspectivePreset)}
@@ -249,47 +250,6 @@ public interface CameraData {
     default void setCamera(CameraSet.Builder<?, ?> camera) {
         setCamera(camera.build());
     }
-
-    /**
-     * Makes the camera follow an entity instead of the player. Only presets inheriting from {@link CameraPresets#FOLLOW_ORBIT}
-     * or {@link CameraPresets#FIXED_BOOM} can follow an entity. When the entity is removed, the same preset follows the
-     * player again.
-     *
-     * @param entity the entity to follow, or null to make the same preset follow the player again
-     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
-     *     frame, which is a block on Bedrock
-     * @throws IllegalStateException if an entity is given and the current preset cannot follow one
-     * @since 2.13.0
-     */
-    @ApiStatus.Experimental
-    void attachTo(@Nullable GeyserEntity entity);
-
-    /**
-     * Makes the camera keep looking at an entity. Only presets inheriting from {@link CameraPresets#FREE} can look at an entity.
-     * When the entity is removed, the camera stays where it is and keeps its last direction.
-     *
-     * @param entity the entity to look at, or null to stop looking at it
-     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
-     *     frame, which is a block on Bedrock
-     * @throws IllegalStateException if an entity is given and the current preset cannot look at one
-     * @since 2.13.0
-     */
-    @ApiStatus.Experimental
-    void lookAt(@Nullable GeyserEntity entity);
-
-    /**
-     * Makes the camera keep looking at a point relative to the center of an entity.
-     *
-     * @param entity the entity to look at
-     * @param offset the offset from the center of the entity
-     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
-     *     frame, or a value of the offset is not finite
-     * @throws IllegalStateException if the current preset cannot look at an entity
-     * @see #lookAt(GeyserEntity)
-     * @since 2.13.0
-     */
-    @ApiStatus.Experimental
-    void lookAt(GeyserEntity entity, Vector3f offset);
 
     /**
      * Sets the field of view at once. The field of view stays when switching presets.
@@ -416,7 +376,7 @@ public interface CameraData {
      * @since 2.13.0
      */
     @ApiStatus.Experimental
-    @Nullable Identifier currentPreset();
+    @Nullable CameraPreset currentPreset();
 
     /**
      * Gets the camera last switched to with one of the {@code setCamera} methods. It is the set as it was asked for,

@@ -81,8 +81,7 @@ public interface FreeCameraSet extends CameraSet {
     /**
      * Gets the entity the camera keeps looking at.
      *
-     * @return the entity, or null to keep the current one
-     * @see CameraData#lookAt(GeyserEntity)
+     * @return the entity, or null to look at none
      * @since 2.13.0
      */
     @Nullable GeyserEntity lookAt();
@@ -139,7 +138,10 @@ public interface FreeCameraSet extends CameraSet {
         /**
          * Sets the entity the camera keeps looking at, aiming at its center. The set then only works on the connection
          * the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException}
-         * on any other.
+         * on any other. When the entity is removed, the camera stays where it is and keeps its last direction.
+         * <p>
+         * The client does not move a camera that looks at an entity for an eased set (1.26.70), so {@link #build()}
+         * throws an {@link IllegalArgumentException} if the set also has an {@link #ease(CameraEaseType, float) ease}.
          *
          * @param entity the entity to look at
          * @return this builder
@@ -151,7 +153,8 @@ public interface FreeCameraSet extends CameraSet {
         /**
          * Sets the entity the camera keeps looking at, aiming at a point offset from its center. The set then only works
          * on the connection the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an
-         * {@link IllegalArgumentException} on any other.
+         * {@link IllegalArgumentException} on any other. As with {@link #lookAt(GeyserEntity)}, the set cannot also
+         * have an ease.
          *
          * @param entity the entity to look at
          * @param offset the offset from the center of the entity

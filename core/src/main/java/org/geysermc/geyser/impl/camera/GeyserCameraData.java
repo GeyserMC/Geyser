@@ -442,6 +442,14 @@ public class GeyserCameraData implements CameraData {
         Entity lookAt = set.lookAt() == null ? null : requireOwnEntity(set.lookAt());
         Entity attach = set.attachedTo() == null ? null : requireOwnEntity(set.attachedTo());
 
+        GeyserCameraSet current = this.currentSet;
+        // Only a change to another entity: whether the client restores the set's rotation after a bare remove target is unverified
+        boolean rebinds = lookAt != null || attach != null;
+        if (rebinds && current != null && set.fade() == null && !set.equals(current) && set.withoutBindings().equals(current.withoutBindings())) {
+            rebind(set, lookAt, attach);
+            return;
+        }
+
         // Before any state changes, since a CameraFade implemented outside Geyser could throw here
         CameraInstructionPacket packet = new CameraInstructionPacket();
         if (set.fade() != null) {
@@ -450,9 +458,7 @@ public class GeyserCameraData implements CameraData {
 
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
-        // The client does not move the camera for an eased set while it looks at an entity, so that set is sent as a cut (1.26.70)
-        boolean looksAt = lookAt != null || lookAtEntity != null && entry.canLookAt();
-        if (set.easeType() != null && !looksAt) {
+        if (set.easeType() != null) {
             instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
         }
 
@@ -472,14 +478,18 @@ public class GeyserCameraData implements CameraData {
         applyOffsets(instruction, entry, set);
         packet.setSetInstruction(instruction);
 
-        dropUnsupportedBindings(packet, entry);
-        if (lookAt != null) {
-            this.lookAtEntity = lookAt;
-            this.lookAtOffset = set.lookAtOffset();
+        // A set describes the camera completely, so an entity it does not look at or follow is dropped
+        if (lookAtEntity != null && (lookAt == null || !entry.identifier().equals(preset))) {
+            // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
+            // and the target that resendBindings adds applies to the new one.
+            packet.setRemoveTarget(OptionalBoolean.of(true));
         }
-        if (attach != null) {
-            this.attachedEntity = attach;
+        if (attachedEntity != null && attach == null) {
+            packet.setDetachFromEntity(OptionalBoolean.of(true));
         }
+        this.lookAtEntity = lookAt;
+        this.lookAtOffset = lookAt == null ? null : set.lookAtOffset();
+        this.attachedEntity = attach;
         resendBindings(packet);
 
         if (set.fov() != null) {
@@ -495,58 +505,25 @@ public class GeyserCameraData implements CameraData {
         activated(entry, set, Pose.of(instruction));
     }
 
-    @Override
-    public synchronized void attachTo(@Nullable GeyserEntity entity) {
+    /**
+     * Changes only the entity looked at or followed, for a set that differs from the current one in nothing else but
+     * names an entity. The client keeps the camera as it is, so no set is sent.
+     */
+    private void rebind(GeyserCameraSet set, @Nullable Entity lookAt, @Nullable Entity attach) {
+        this.currentSet = set;
         CameraInstructionPacket packet = new CameraInstructionPacket();
-        if (entity == null) {
-            if (attachedEntity == null) {
-                return;
-            }
-            packet.setDetachFromEntity(OptionalBoolean.of(true));
-            this.attachedEntity = null;
-        } else {
-            Entity attach = requireOwnEntity(entity);
-            CameraPresetRegistry.Entry entry = currentEntry();
-            if (entry == null || !entry.canAttach()) {
-                throw new IllegalStateException("Only presets inheriting from minecraft:follow_orbit or minecraft:fixed_boom can follow an entity; switch to one first");
-            }
+        if (lookAt != null && (lookAt != lookAtEntity || !Objects.equals(set.lookAtOffset(), lookAtOffset))) {
+            packet.setTargetInstruction(new CameraTargetInstruction(set.lookAtOffset(), lookAt.geyserId()));
+            this.lookAtEntity = lookAt;
+            this.lookAtOffset = set.lookAtOffset();
+        } else if (attach != null && attach != attachedEntity) {
             packet.setAttachInstruction(new CameraAttachToEntityInstruction(attach.geyserId()));
-            this.attachedEntity = attach;
             this.attachSent = true;
             this.detachedPresets.clear();
-        }
-        send(packet);
-    }
-
-    @Override
-    public void lookAt(@Nullable GeyserEntity entity) {
-        lookAt0(entity, null);
-    }
-
-    @Override
-    public void lookAt(@NonNull GeyserEntity entity, @NonNull Vector3f offset) {
-        Objects.requireNonNull(entity, "entity cannot be null!");
-        lookAt0(entity, CameraValidation.finite(Objects.requireNonNull(offset, "offset cannot be null!"), "offset"));
-    }
-
-    private synchronized void lookAt0(@Nullable GeyserEntity entity, @Nullable Vector3f offset) {
-        CameraInstructionPacket packet = new CameraInstructionPacket();
-        if (entity == null) {
-            if (lookAtEntity == null) {
-                return;
-            }
-            packet.setRemoveTarget(OptionalBoolean.of(true));
-            this.lookAtEntity = null;
-            this.lookAtOffset = null;
+            this.attachedEntity = attach;
         } else {
-            Entity target = requireOwnEntity(entity);
-            CameraPresetRegistry.Entry entry = currentEntry();
-            if (entry == null || !entry.canLookAt()) {
-                throw new IllegalStateException("Only presets inheriting from minecraft:free can look at an entity; switch to one first");
-            }
-            packet.setTargetInstruction(new CameraTargetInstruction(offset, target.geyserId()));
-            this.lookAtEntity = target;
-            this.lookAtOffset = offset;
+            // Only the fade of the current set differed, and a fade happens once
+            return;
         }
         send(packet);
     }
@@ -637,8 +614,9 @@ public class GeyserCameraData implements CameraData {
     }
 
     @Override
-    public synchronized @Nullable Identifier currentPreset() {
-        return preset;
+    public synchronized @Nullable CameraPreset currentPreset() {
+        CameraPresetRegistry.Entry entry = currentEntry();
+        return entry == null ? null : entry.handle();
     }
 
     @Override
@@ -859,21 +837,12 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * Detaches or stops looking at an entity when the preset about to be sent cannot do that.
+     * Detaches when the preset about to be sent cannot follow an entity.
      */
     private void dropUnsupportedBindings(CameraInstructionPacket packet, CameraPresetRegistry.Entry entry) {
         if (attachedEntity != null && !entry.canAttach()) {
             packet.setDetachFromEntity(OptionalBoolean.of(true));
             this.attachedEntity = null;
-        }
-        if (lookAtEntity != null && !entry.identifier().equals(preset)) {
-            // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
-            // and the target that resendBindings adds applies to the new one.
-            packet.setRemoveTarget(OptionalBoolean.of(true));
-            if (!entry.canLookAt()) {
-                this.lookAtEntity = null;
-                this.lookAtOffset = null;
-            }
         }
     }
 

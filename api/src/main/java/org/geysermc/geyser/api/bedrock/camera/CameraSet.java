@@ -47,8 +47,8 @@ import org.jspecify.annotations.Nullable;
  *     <li>{@link #follow(FollowPreset)}: offsets, and an entity to follow</li>
  *     <li>{@link #perspective(PerspectivePreset)}: the player's own view</li>
  * </ul>
- * The entity looked at or followed and the {@link #fov() field of view} are kept from before when they are not set
- * here, as long as the new preset supports them.
+ * A set describes the camera completely: an entity it does not look at or follow is dropped. Only the
+ * {@link #fov() field of view} is kept from before when the set leaves it out, since it belongs to the connection.
  * <p>
  * A set without entities can be sent to any number of connections. A set holding a
  * {@link org.geysermc.geyser.api.entity.type.GeyserEntity} only works on the connection that entity belongs to.
@@ -160,8 +160,8 @@ public interface CameraSet {
 
         /**
          * Sets how the camera eases from the previous camera to this one. The client ignores an ease into a first
-         * person preset and cuts to it (1.26.70). It does not move a free camera for an eased set while that camera
-         * looks at an entity, so Geyser sends such a set without the ease (1.26.70).
+         * person preset and cuts to it (1.26.70). It does not move a free camera that looks at an entity for an eased
+         * set (1.26.70), so a {@link FreeCameraSet} cannot have both an ease and an entity to look at.
          *
          * @param type how the camera eases
          * @param seconds how long the ease takes, zero or more

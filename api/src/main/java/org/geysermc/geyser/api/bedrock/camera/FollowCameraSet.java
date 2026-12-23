@@ -74,8 +74,7 @@ public interface FollowCameraSet extends CameraSet {
     /**
      * Gets the entity the camera follows instead of the player.
      *
-     * @return the entity, or null to keep the current one
-     * @see CameraData#attachTo(GeyserEntity)
+     * @return the entity, or null to follow the player
      * @since 2.13.0
      */
     @Nullable GeyserEntity attachedTo();
@@ -112,7 +111,7 @@ public interface FollowCameraSet extends CameraSet {
         /**
          * Sets the entity the camera follows instead of the player. The set then only works on the connection the
          * entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException} on
-         * any other.
+         * any other. When the entity is removed, the camera follows the player again.
          *
          * @param entity the entity to follow
          * @return this builder
