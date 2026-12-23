@@ -66,6 +66,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -78,6 +79,7 @@ class GeyserCameraDataTest {
     private final List<BedrockPacket> packets = new ArrayList<>();
     private final List<BedrockPacket> sentImmediately = new ArrayList<>();
     private final List<Runnable> scheduled = new ArrayList<>();
+    private final List<Runnable> latencyReplies = new ArrayList<>();
     private GeyserSession session;
     private GeyserCameraData camera;
 
@@ -97,6 +99,8 @@ class GeyserCameraDataTest {
                 scheduled.add(invocation.getArgument(0));
                 return null;
             }).when(session).scheduleInEventLoop(any(), anyLong(), any(TimeUnit.class));
+            doAnswer(invocation -> latencyReplies.add(invocation.getArgument(2)))
+                .when(session).sendNetworkLatencyStackPacket(anyLong(), anyBoolean(), any());
             doAnswer(invocation -> {
                 invocation.<Runnable>getArgument(0).run();
                 return null;
@@ -304,6 +308,12 @@ class GeyserCameraDataTest {
             assertEquals(2f, packet.getSetInstruction().getEase().getTime(), "The target is dropped with the set");
             assertTrue(packet.getRemoveTarget().orElse(false));
         });
+    }
+
+    private void replyToLatency() {
+        List<Runnable> replies = List.copyOf(latencyReplies);
+        latencyReplies.clear();
+        replies.forEach(Runnable::run);
     }
 
     private void runScheduled() {
@@ -674,21 +684,41 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void repeatedSetsDoNotPutOffTheDetach() {
+    void aDetachWaitsUntilTheClientSwitched() {
         withCamera(camera -> {
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(5)));
             camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
-            packets.clear();
+            assertTrue(latencyReplies.isEmpty(), "The same preset again has nothing left on it");
 
             // An attach binds to every orbit and boom preset, so this one has to be freed once it is active
             camera.setCamera(GeyserCameraPreset.FIXED_BOOM);
             camera.setCamera(GeyserCameraPreset.FIXED_BOOM);
+            assertEquals(1, latencyReplies.size(), "Sets of the preset shown do not wait again");
             packets.clear();
-            runScheduled();
-            assertTrue(onlyPacket().getDetachFromEntity().orElse(false));
 
-            camera.setCamera(GeyserCameraPreset.FIXED_BOOM);
-            assertTrue(scheduled.isEmpty(), "The preset is already detached");
+            camera.onPlayerAuthInput();
+            assertTrue(packets.isEmpty(), "Not before the latency reply");
+            replyToLatency();
+            assertTrue(packets.isEmpty(), "Not before the next PlayerAuthInputPacket");
+            camera.onPlayerAuthInput();
+            assertTrue(onlyPacket().getDetachFromEntity().orElse(false));
+            camera.onPlayerAuthInput();
+            assertTrue(packets.isEmpty());
+        });
+    }
+
+    @Test
+    void aTargetLeftOnAnotherFreePresetIsRemovedOnceItIsActive() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            camera.sendCameraPosition(new GeyserCameraPosition.Builder().position(POSITION).playerPositionForAudio(true).build());
+            assertEquals(1, latencyReplies.size());
+            packets.clear();
+            sentImmediately.clear();
+
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            assertRemovesTarget();
         });
     }
 
@@ -701,13 +731,15 @@ class GeyserCameraDataTest {
             camera.setCamera(GeyserCameraPreset.FIXED_BOOM);
             camera.setCamera(free());
             packets.clear();
-            runScheduled();
+            replyToLatency();
+            camera.onPlayerAuthInput();
             assertTrue(packets.isEmpty(), "The boom preset is no longer active");
 
             camera.setCamera(GeyserCameraPreset.FIXED_BOOM);
             camera.setCamera(following(GeyserCameraPreset.FIXED_BOOM, entity(6)));
             packets.clear();
-            runScheduled();
+            replyToLatency();
+            camera.onPlayerAuthInput();
             assertTrue(packets.isEmpty(), "The camera follows an entity again");
         });
     }

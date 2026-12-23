@@ -66,6 +66,7 @@ import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -100,6 +101,10 @@ public class GeyserCameraData implements CameraData {
      * cannot reach the client before the last one ran out.
      */
     private static final long NETWORK_MARGIN = TimeUnit.MILLISECONDS.toNanos(200);
+    /**
+     * The timestamp of the latency packet behind a camera switch. Any value works: replies are matched by their order.
+     */
+    private static final long CAMERA_SWITCH_TIMESTAMP = -1357924680L;
 
     private final GeyserSession session;
 
@@ -153,14 +158,19 @@ public class GeyserCameraData implements CameraData {
      */
     private final Set<Identifier> offsetOverrides = new HashSet<>();
     /**
+     * Whether a target was ever sent. The client gives a target to every free preset set before, but a remove target
+     * only reaches the active one, so the others keep looking at the entity until a remove target reaches them.
+     */
+    private boolean targetSent;
+    /**
      * Whether an attach was ever sent. The client binds an attach to every orbit and boom preset, but a detach only
      * frees the active one, so the others keep following the entity until they are detached while active.
      */
     private boolean attachSent;
     /**
-     * Orbit and boom presets detached while active since the last attach, which therefore follow the player again.
+     * Run with the next PlayerAuthInputPacket, see {@link #afterClientSwitched(Runnable)}.
      */
-    private final Set<Identifier> detachedPresets = new HashSet<>();
+    private final List<Runnable> afterNextAuthInput = new ArrayList<>();
     private int activations;
     private volatile @Nullable CompletableFuture<Boolean> runningAnimation;
     /**
@@ -462,6 +472,7 @@ public class GeyserCameraData implements CameraData {
 
         // The client shows the spectator view, not the current set
         GeyserCameraSet current = isSpectatorViewActive() ? null : this.currentSet;
+        Identifier shown = shownPreset();
         this.spectatingOverridden = spectating;
         // Only a change to another entity: whether the client restores the set's rotation after a bare remove target is unverified
         boolean rebinds = lookAt != null || attach != null;
@@ -517,7 +528,7 @@ public class GeyserCameraData implements CameraData {
             fadeSent(fade);
         }
         send(packet);
-        activated(entry, set);
+        activated(entry, set, shown);
     }
 
     private static @Nullable Entity spawned(@Nullable GeyserEntity entity) {
@@ -533,12 +544,12 @@ public class GeyserCameraData implements CameraData {
         CameraInstructionPacket packet = new CameraInstructionPacket();
         if (lookAt != null && (lookAt != lookAtEntity || !Objects.equals(set.lookAtOffset(), lookAtOffset))) {
             packet.setTargetInstruction(new CameraTargetInstruction(set.lookAtOffset(), lookAt.geyserId()));
+            this.targetSent = true;
             this.lookAtEntity = lookAt;
             this.lookAtOffset = set.lookAtOffset();
         } else if (attach != null && attach != attachedEntity) {
             packet.setAttachInstruction(new CameraAttachToEntityInstruction(attach.geyserId()));
             this.attachSent = true;
-            this.detachedPresets.clear();
             this.attachedEntity = attach;
         } else {
             // Only the fade of the current set differed, and a fade happens once
@@ -597,6 +608,7 @@ public class GeyserCameraData implements CameraData {
             finished.complete(false);
             return;
         }
+        Identifier shown = shownPreset();
         // Set first, so the spectator view pauses and the animation is sent
         long length = (long) (geyserAnimation.durationSeconds() * 1e9) + NETWORK_MARGIN;
         this.animationEndsAt = System.nanoTime() + length;
@@ -618,7 +630,7 @@ public class GeyserCameraData implements CameraData {
         }
         dropUnsupportedBindings(packet, entry);
         send(packet);
-        activated(entry, null);
+        activated(entry, null, shown);
 
         this.runningAnimation = finished;
         session.scheduleInEventLoop(() -> finished.complete(true), length, TimeUnit.NANOSECONDS);
@@ -791,7 +803,7 @@ public class GeyserCameraData implements CameraData {
         packet.setSetInstruction(instruction);
         resendBindings(packet);
         session.sendUpstreamPacket(packet);
-        activated(entry, currentSet);
+        activated(entry, currentSet, null);
     }
 
     /**
@@ -879,41 +891,82 @@ public class GeyserCameraData implements CameraData {
     private void resendBindings(CameraInstructionPacket packet) {
         if (lookAtEntity != null) {
             packet.setTargetInstruction(new CameraTargetInstruction(lookAtOffset, lookAtEntity.geyserId()));
+            this.targetSent = true;
         }
         if (attachedEntity != null) {
             packet.setAttachInstruction(new CameraAttachToEntityInstruction(attachedEntity.geyserId()));
             this.attachSent = true;
-            this.detachedPresets.clear();
         }
     }
 
     /**
-     * Frees the active preset from an entity an earlier attach may have left on it. A detach in the same tick as the
-     * set still reaches the preset before it, so this waits two ticks.
+     * Removes a target or attach an earlier camera left on the preset just switched to. A remove target or detach in
+     * the same camera tick as the switch still reaches the camera before it, so this waits until the client switched.
      */
-    private void detachLater() {
-        Identifier active = this.preset;
-        session.scheduleInEventLoop(() -> {
-            // Sets of the same preset in the meantime, such as one every tick, must not put this off
-            if (active.equals(this.preset) && attachedEntity == null && !isSpectatorViewActive() && detachedPresets.add(active)) {
-                CameraInstructionPacket packet = new CameraInstructionPacket();
-                packet.setDetachFromEntity(OptionalBoolean.of(true));
-                session.sendUpstreamPacket(packet);
+    private void dropStaleBindings(CameraPresetRegistry.Entry entry) {
+        boolean stale = entry.canLookAt() ? targetSent && lookAtEntity == null : entry.canAttach() && attachSent && attachedEntity == null;
+        if (!stale) {
+            return;
+        }
+        Identifier active = entry.identifier();
+        afterClientSwitched(() -> {
+            if (!active.equals(shownPreset())) {
+                return;
             }
-        }, 100, TimeUnit.MILLISECONDS);
+            CameraInstructionPacket packet = new CameraInstructionPacket();
+            if (entry.canLookAt() && lookAtEntity == null) {
+                packet.setRemoveTarget(OptionalBoolean.of(true));
+            } else if (entry.canAttach() && attachedEntity == null) {
+                packet.setDetachFromEntity(OptionalBoolean.of(true));
+            } else {
+                return;
+            }
+            send(packet);
+        });
+    }
+
+    /**
+     * Runs a task once the client applied the camera packets sent before it. The client answers the latency packet
+     * while handling packets, builds its next PlayerAuthInputPacket in the next game update, and handles a packet
+     * sent after that one after that update's camera tick (1.26.70).
+     */
+    private void afterClientSwitched(Runnable task) {
+        session.sendNetworkLatencyStackPacket(CAMERA_SWITCH_TIMESTAMP, true, () -> afterNextAuthInput.add(task));
+    }
+
+    /**
+     * Called for every PlayerAuthInputPacket, on the session's event loop.
+     */
+    public void onPlayerAuthInput() {
+        if (afterNextAuthInput.isEmpty()) {
+            return;
+        }
+        List<Runnable> tasks = List.copyOf(afterNextAuthInput);
+        afterNextAuthInput.clear();
+        tasks.forEach(Runnable::run);
     }
 
     /**
      * Records a sent preset and brings the control scheme in line with it.
+     *
+     * @param shown the preset the client showed before, or null for none of the API's
      */
-    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set) {
+    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set, @Nullable Identifier shown) {
         this.preset = entry.identifier();
         this.currentSet = set;
         this.activations++;
-        if (attachSent && attachedEntity == null && entry.canAttach() && !detachedPresets.contains(entry.identifier())) {
-            detachLater();
+        // Only a switch: a set of the preset shown, such as one every tick, finds it as it was left
+        if (!entry.identifier().equals(shown)) {
+            dropStaleBindings(entry);
         }
         updateControlScheme();
+    }
+
+    /**
+     * The preset the client shows, or null if that is none of the API's.
+     */
+    private @Nullable Identifier shownPreset() {
+        return isSpectatorViewActive() ? null : preset;
     }
 
     /**
