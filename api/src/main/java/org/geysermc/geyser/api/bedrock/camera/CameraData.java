@@ -31,6 +31,7 @@ import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
 import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.checkerframework.checker.index.qual.NonNegative;
+import org.cloudburstmc.math.vector.Vector3f;
 import org.checkerframework.common.value.qual.IntRange;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
@@ -252,6 +253,50 @@ public interface CameraData {
     default void setCamera(CameraSet.Builder<?, ?> camera) {
         setCamera(camera.build());
     }
+
+    /**
+     * Makes the current camera look at an entity, or stop looking at one. The current camera has to be a
+     * {@link FreeCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without its
+     * ease and fade. When only the entity changes, only the entity is sent to the client.
+     *
+     * @param entity the entity to look at, or null to stop looking at it
+     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
+     *     frame, which is a block on Bedrock
+     * @throws IllegalStateException if the current camera is not a free camera set
+     * @see FreeCameraSet.Builder#lookAt(GeyserEntity)
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    void lookAt(@Nullable GeyserEntity entity);
+
+    /**
+     * Makes the current camera look at a point relative to the center of an entity.
+     *
+     * @param entity the entity to look at
+     * @param offset the offset from the center of the entity
+     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
+     *     frame, or a value of the offset is not finite
+     * @throws IllegalStateException if the current camera is not a free camera set
+     * @see #lookAt(GeyserEntity)
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    void lookAt(GeyserEntity entity, Vector3f offset);
+
+    /**
+     * Makes the current camera follow an entity instead of the player, or the player again. The current camera has to
+     * be a {@link FollowCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without
+     * its ease and fade. When only the entity changes, only the entity is sent to the client.
+     *
+     * @param entity the entity to follow, or null to follow the player again
+     * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
+     *     frame, which is a block on Bedrock
+     * @throws IllegalStateException if the current camera is not a follow camera set
+     * @see FollowCameraSet.Builder#attachTo(GeyserEntity)
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    void attachTo(@Nullable GeyserEntity entity);
 
     /**
      * Sets the field of view at once. The field of view stays when switching presets.

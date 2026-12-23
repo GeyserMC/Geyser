@@ -465,6 +465,57 @@ public class GeyserCameraData implements CameraData {
         session.ensureInEventLoop(() -> switchTo(set, entry, fade));
     }
 
+    @Override
+    public void lookAt(@Nullable GeyserEntity entity) {
+        rebindCurrent(entity, null, true);
+    }
+
+    @Override
+    public void lookAt(@NonNull GeyserEntity entity, @NonNull Vector3f offset) {
+        Objects.requireNonNull(entity, "entity cannot be null!");
+        rebindCurrent(entity, CameraValidation.finite(Objects.requireNonNull(offset, "offset cannot be null!"), "lookAt offset"), true);
+    }
+
+    @Override
+    public void attachTo(@Nullable GeyserEntity entity) {
+        rebindCurrent(entity, null, false);
+    }
+
+    private void rebindCurrent(@Nullable GeyserEntity entity, @Nullable Vector3f offset, boolean lookAt) {
+        if (entity != null) {
+            requireOwnEntity(entity);
+        }
+        // Checked here so the caller gets the exception, and again on the event loop against the set it changes
+        if (rebound(currentSet, entity, offset, lookAt) == null) {
+            throw new IllegalStateException(lookAt
+                ? "Only a free camera set with setCamera can look at an entity"
+                : "Only a follow camera set with setCamera can follow an entity");
+        }
+        session.ensureInEventLoop(() -> {
+            GeyserCameraSet set = rebound(currentSet, entity, offset, lookAt);
+            CameraPresetRegistry.Entry entry = set == null ? null : presets.get(set.preset().identifier());
+            if (entry != null && !set.equals(currentSet)) {
+                switchTo(set, entry, null);
+            }
+        });
+    }
+
+    /**
+     * The set with another entity to look at or follow, or null if it is not of the kind that can. Its ease and fade
+     * are left out: they were the transition into the set, which has happened.
+     */
+    private static @Nullable GeyserCameraSet rebound(@Nullable GeyserCameraSet set, @Nullable GeyserEntity entity, @Nullable Vector3f offset, boolean lookAt) {
+        if (lookAt && set instanceof GeyserCameraSet.Free free) {
+            return new GeyserCameraSet.Free(free.preset(), free.position(), free.rotation(), free.facing(), null, 0, null,
+                entity, entity == null ? null : offset, free.fov(), null, 0);
+        }
+        if (!lookAt && set instanceof GeyserCameraSet.Follow follow) {
+            return new GeyserCameraSet.Follow(follow.preset(), follow.viewOffset(), follow.entityOffset(), null, 0, null,
+                entity, follow.fov(), null, 0);
+        }
+        return null;
+    }
+
     private void switchTo(GeyserCameraSet set, CameraPresetRegistry.Entry entry, @Nullable CameraFadeInstruction fade) {
         // Checked when the set was asked for; an entity removed since is dropped
         Entity lookAt = spawned(set.lookAt());

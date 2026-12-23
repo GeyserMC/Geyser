@@ -230,6 +230,51 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void lookAtAndAttachToChangeTheCurrentSet() {
+        withCamera(camera -> {
+            assertThrows(IllegalStateException.class, () -> camera.lookAt(entity(5)), "No set yet");
+
+            camera.setCamera(free());
+            packets.clear();
+            camera.lookAt(entity(5));
+            CameraInstructionPacket packet = onlyPacket();
+            assertNull(packet.getSetInstruction());
+            assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
+
+            camera.lookAt(null);
+            // The remove target also goes out on its own first
+            packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
+            packets.clear();
+            assertNotNull(packet.getSetInstruction(), "Not looking at it any more sets the camera again");
+            assertTrue(packet.getRemoveTarget().orElse(false));
+            assertNull(camera.lookingAt());
+
+            camera.lookAt(null);
+            assertTrue(packets.isEmpty(), "Nothing changed");
+            assertThrows(IllegalStateException.class, () -> camera.attachTo(entity(5)), "A free set cannot follow");
+
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            packets.clear();
+            camera.attachTo(entity(6));
+            packet = onlyPacket();
+            assertNull(packet.getSetInstruction());
+            assertEquals(6, packet.getAttachInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
+    void lookAtLeavesTheEaseOut() {
+        withCamera(camera -> {
+            camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).build());
+            packets.clear();
+            camera.lookAt(entity(5));
+            CameraInstructionPacket packet = onlyPacket();
+            assertNull(packet.getSetInstruction().getEase());
+            assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
     void theFadeOfTheCurrentSetDoesNotForceAFullSet() {
         withCamera(camera -> {
             camera.setCamera(freeBuilder().lookAt(entity(5)).fade(fade(1)).build());
