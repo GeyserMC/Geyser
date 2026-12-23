@@ -145,6 +145,7 @@ import org.geysermc.geyser.entity.type.living.monster.VexEntity;
 import org.geysermc.geyser.entity.type.living.monster.WardenEntity;
 import org.geysermc.geyser.entity.type.living.monster.WitherEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZoglinEntity;
+import org.geysermc.geyser.entity.type.living.monster.FrostbiteEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZombieEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZombieVillagerEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZombifiedPiglinEntity;
@@ -225,7 +226,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<FishingHookEntity> FISHING_BOBBER;
     public static final VanillaEntityType<FoxEntity> FOX;
     public static final VanillaEntityType<FrogEntity> FROG;
-    public static final VanillaEntityType<ZombieEntity> FROSTBITE;
+    public static final VanillaEntityType<FrostbiteEntity> FROSTBITE;
     public static final VanillaEntityType<FurnaceMinecartEntity> FURNACE_MINECART; // Not present on Bedrock
     public static final VanillaEntityType<GhastEntity> GHAST;
     public static final VanillaEntityType<GiantEntity> GIANT;
@@ -896,9 +897,10 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToDrowned)
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToFrostbite)
                     .build();
-            FROSTBITE = VanillaEntityType.inherited(ZombieEntity::new, ZOMBIE)
+            FROSTBITE = VanillaEntityType.inherited(FrostbiteEntity::new, ZOMBIE)
                 .type(EntityType.FROSTBITE)
                 .height(1.95f).width(0.6f)
+                .property(FrostbiteEntity.IS_RANGED_MODE_PROPERTY)
                 .build();
             ZOMBIE_VILLAGER = VanillaEntityType.inherited(ZombieVillagerEntity::new, ZOMBIE)
                     .type(EntityType.ZOMBIE_VILLAGER)
