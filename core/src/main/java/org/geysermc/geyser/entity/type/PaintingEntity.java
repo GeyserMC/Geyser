@@ -94,6 +94,7 @@ public class PaintingEntity extends HangingEntity {
         session.sendUpstreamPacket(addPaintingPacket);
 
         valid = true;
+        session.getCameraData().onEntityRespawned(this);
 
         session.getGeyser().getLogger().debug("Spawned painting on " + position);
     }

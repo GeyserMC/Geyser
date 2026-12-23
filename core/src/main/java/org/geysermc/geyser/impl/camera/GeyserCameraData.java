@@ -714,6 +714,20 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
+     * Called when Geyser spawned an entity again on the client, as it does for changes the client cannot make in place.
+     * The client's camera keeps the entity object it found when the target or attach was applied, not its id, so it
+     * loses the entity with the old one (1.26.70) and the binding is sent again.
+     */
+    public void onEntityRespawned(Entity entity) {
+        if (entity != attachedEntity && entity != lookAtEntity) {
+            return;
+        }
+        CameraInstructionPacket packet = new CameraInstructionPacket();
+        resendBindings(packet);
+        send(packet);
+    }
+
+    /**
      * Called when the Java side logs in again, such as a server switch behind a proxy.
      * The client would keep the previous server's camera.
      */

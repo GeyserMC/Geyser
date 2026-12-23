@@ -817,6 +817,24 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void anEntityRespawnedOnTheClientIsBoundAgain() {
+        withCamera(camera -> {
+            Entity hook = entity(5);
+            Entity other = entity(6);
+            camera.setCamera(freeLookingAt(hook));
+            packets.clear();
+
+            camera.onEntityRespawned(other);
+            assertTrue(packets.isEmpty(), "The camera does not look at that entity");
+
+            // A respawn can come with a new Bedrock id
+            when(hook.geyserId()).thenReturn(9L);
+            camera.onEntityRespawned(hook);
+            assertEquals(9, onlyPacket().getTargetInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
     void aRegisteredAnimationIsPlayedByItsIdentifier() {
         withCamera(camera -> {
             GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.LINEAR, 5);
