@@ -115,6 +115,7 @@ import org.geysermc.api.util.InputMode;
 import org.geysermc.api.util.UiProfile;
 import org.geysermc.cumulus.form.Form;
 import org.geysermc.cumulus.form.util.FormBuilder;
+import org.geysermc.floodgate.pluginmessage.PluginMessageChannels;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
 import org.geysermc.geyser.api.bedrock.camera.CameraShake;
@@ -196,6 +197,7 @@ import org.geysermc.geyser.session.cache.waypoint.WaypointCache;
 import org.geysermc.geyser.session.dialog.BuiltInDialog;
 import org.geysermc.geyser.session.dialog.Dialog;
 import org.geysermc.geyser.session.dialog.DialogManager;
+import org.geysermc.geyser.skin.ConvertedSkin;
 import org.geysermc.geyser.skin.SkinManager;
 import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -208,6 +210,7 @@ import org.geysermc.geyser.util.GeyserIntegratedPackUtil;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.LoginEncryptionUtils;
 import org.geysermc.geyser.util.MathUtils;
+import org.geysermc.geyser.util.PluginMessageUtils;
 import org.geysermc.mcprotocollib.auth.GameProfile;
 import org.geysermc.mcprotocollib.network.BuiltinFlags;
 import org.geysermc.mcprotocollib.network.ClientSession;
@@ -288,9 +291,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * Used for Floodgate skin uploading
      */
     @Setter
-    private List<String> certChainData;
-    @Setter
     private String token;
+    /**
+     * The converted skin that waits for the player to spawn before it's sent to Floodgate.
+     */
+    private @Nullable ConvertedSkin pendingFloodgateSkin;
 
     @NonNull
     @Setter
@@ -1313,6 +1318,36 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Mark session as closed before cancelling erosion futures
         closed = true;
         erosionHandler.close();
+    }
+
+    /**
+     * Sends the converted skin of this player to Floodgate, or once they have spawned if they haven't yet.
+     */
+    public void sendFloodgateSkin(ConvertedSkin skin) {
+        if (closed) {
+            return;
+        }
+        ensureInEventLoop(() -> {
+            // Wait until the session is actually spawned before sending, otherwise
+            // the plugin message can land during the proxy's null-connection window
+            // on initial join and be silently dropped by Velocity.
+            if (spawned) {
+                PluginMessageUtils.sendMessage(this, PluginMessageChannels.SKIN, skin.toFloodgatePayload());
+                pendingFloodgateSkin = null;
+            } else {
+                pendingFloodgateSkin = skin;
+            }
+        });
+    }
+
+    /**
+     * Sends the skin that waited for the player to spawn.
+     */
+    public void sendPendingFloodgateSkin() {
+        if (pendingFloodgateSkin != null) {
+            PluginMessageUtils.sendMessage(this, PluginMessageChannels.SKIN, pendingFloodgateSkin.toFloodgatePayload());
+            pendingFloodgateSkin = null;
+        }
     }
 
     /**
