@@ -29,22 +29,29 @@ import org.cloudburstmc.protocol.bedrock.codec.v2193.Bedrock_v2193;
 import org.cloudburstmc.protocol.bedrock.codec.v2225.Bedrock_v2225;
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
+import org.geysermc.geyser.api.util.CustomContentScope;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.type.BlockMappings;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
 import java.util.BitSet;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 class CustomContentManagerTest {
@@ -142,6 +149,103 @@ class CustomContentManagerTest {
         context.entityIdentifiers(NbtMap.builder().build());
 
         assertThrows(IllegalStateException.class, context::build);
+    }
+
+    @Test
+    void normalizesScopeDependenciesAndExpandsAll() throws Exception {
+        Method normalize = CustomContentGenerationFactory.class.getDeclaredMethod("normalize", Set.class);
+        normalize.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.function.Function<Set<CustomContentScope>, Set<CustomContentScope>> call =
+            scopes -> {
+                try {
+                    return (Set<CustomContentScope>) normalize.invoke(null, scopes);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            };
+
+        assertEquals(EnumSet.of(CustomContentScope.RESOURCE_PACKS, CustomContentScope.SKULLS,
+                CustomContentScope.BLOCKS, CustomContentScope.ITEMS), call.apply(Set.of(CustomContentScope.SKULLS)));
+        assertEquals(EnumSet.of(CustomContentScope.BLOCKS, CustomContentScope.ITEMS),
+            call.apply(Set.of(CustomContentScope.BLOCKS)));
+        assertEquals(EnumSet.of(CustomContentScope.ENTITIES), call.apply(Set.of(CustomContentScope.ENTITIES)));
+        assertEquals(EnumSet.of(CustomContentScope.RESOURCE_PACKS), call.apply(Set.of(CustomContentScope.RESOURCE_PACKS)));
+        assertEquals(EnumSet.of(CustomContentScope.RESOURCE_PACKS, CustomContentScope.SKULLS,
+                CustomContentScope.BLOCKS, CustomContentScope.ITEMS, CustomContentScope.ENTITIES), call.apply(Set.of()));
+        assertEquals(call.apply(Set.of()), call.apply(Set.of(CustomContentScope.ALL)));
+    }
+
+    @Test
+    void scopedRefreshPassesNormalizedScopesAndPreviousGeneration() {
+        AtomicReference<Set<CustomContentScope>> receivedScopes = new AtomicReference<>();
+        AtomicReference<CustomContentGeneration> receivedPrevious = new AtomicReference<>();
+        AtomicInteger builds = new AtomicInteger();
+        CustomContentManager manager = new CustomContentManager(
+            CustomContentManagerTest::generation,
+            (id, scopes, previous) -> {
+                builds.incrementAndGet();
+                receivedScopes.set(Set.copyOf(scopes));
+                receivedPrevious.set(previous);
+                return generation(id);
+            }
+        );
+        manager.initialize();
+        CustomContentGeneration pinned = manager.current();
+
+        manager.refresh(Set.of(CustomContentScope.SKULLS)).join();
+
+        assertEquals(1, builds.get());
+        assertEquals(EnumSet.of(CustomContentScope.RESOURCE_PACKS, CustomContentScope.SKULLS,
+            CustomContentScope.BLOCKS, CustomContentScope.ITEMS), receivedScopes.get());
+        assertSame(pinned, receivedPrevious.get());
+        assertEquals(2, manager.current().id());
+        // Item/block mappings are different instances here, so a session pinned to the old generation is stale.
+        assertEquals(pinned.id(), 1);
+    }
+
+    @Test
+    void entityOnlyGenerationReusesContentAndStaysCompatibleWhenClientContentIsUnchanged() {
+        BlockMappings blocks = mock(BlockMappings.class);
+        ItemMappings items = mock(ItemMappings.class);
+        Int2ObjectOpenHashMap<BlockMappings> blockMap = new Int2ObjectOpenHashMap<>();
+        blockMap.put(2259, blocks);
+        Int2ObjectOpenHashMap<ItemMappings> itemMap = new Int2ObjectOpenHashMap<>();
+        itemMap.put(2259, items);
+        NbtMap identifiers = NbtMap.builder().putString("format_version", "1.19.0").build();
+        NbtMap properties = NbtMap.builder().putString("type", "minecraft:cow").build();
+        CustomContentGeneration previous = new CustomContentGeneration(
+            1, blockMap, itemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers, Set.of(properties),
+            Map.of(), Map.of(), Set.of(1L));
+
+        // Entity-only rebuild producing the same client-visible entity data, reusing everything else.
+        NbtMap rebuiltIdentifiers = identifiers.toBuilder().build();
+        CustomContentGeneration sameContent = CustomContentGenerationFactory.assemble(
+            2, entityContext(rebuiltIdentifiers, Set.of(properties)), previous,
+            Set.of(CustomContentScope.ENTITIES), previous.packGenerationIds());
+        assertSame(blocks, sameContent.blockMappings(2259));
+        assertSame(items, sameContent.itemMappings(2259));
+        assertEquals(previous.resourcePacks(), sameContent.resourcePacks());
+        assertEquals(Set.of(1L), sameContent.packGenerationIds(), "pack snapshot directory stays referenced");
+        assertTrue(sameContent.compatibleForMigration(previous));
+
+        // Entity-only rebuild that adds a property: client needs the new property registry, so reconnect.
+        NbtMap changed = NbtMap.builder().putString("type", "minecraft:cow").putString("new", "1").build();
+        CustomContentGeneration changedContent = CustomContentGenerationFactory.assemble(
+            3, entityContext(rebuiltIdentifiers, Set.of(changed)), previous,
+            Set.of(CustomContentScope.ENTITIES), previous.packGenerationIds());
+        assertFalse(changedContent.compatibleForMigration(previous));
+    }
+
+    private static CustomContentBuildContext entityContext(NbtMap identifiers, Set<NbtMap> properties) {
+        CustomContentBuildContext context = new CustomContentBuildContext(2);
+        context.entityIdentifiers(identifiers);
+        context.entityDefinitions(Map.of());
+        context.addEntityProperties(properties);
+        context.entityProperties(properties);
+        return context;
     }
 
     private static CustomContentGeneration generation(long id) {

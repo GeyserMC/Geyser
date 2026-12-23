@@ -27,9 +27,12 @@ package org.geysermc.geyser.registry;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.util.CustomContentScope;
 import org.geysermc.geyser.session.GeyserSession;
 
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -40,18 +43,32 @@ import java.util.function.LongFunction;
  * Serializes custom-content rebuilds and publishes completed generations atomically.
  */
 public final class CustomContentManager {
+    /** Builds a candidate generation from the requested scopes and the currently published one. */
+    @FunctionalInterface
+    interface RefreshBuilder {
+        CustomContentGeneration build(long id, Set<CustomContentScope> scopes, CustomContentGeneration previous);
+    }
+
     private final AtomicReference<CustomContentGeneration> active = new AtomicReference<>();
     private final LongFunction<CustomContentGeneration> initialGenerationFactory;
-    private final LongFunction<CustomContentGeneration> refreshGenerationFactory;
+    private final RefreshBuilder refreshGenerationFactory;
     private long generationId;
     private CompletableFuture<Void> refreshTail = CompletableFuture.completedFuture(null);
+    private volatile long lastMigratedGeneration = -1;
 
     public CustomContentManager() {
-        this(CustomContentGenerationFactory::capture, CustomContentGenerationFactory::build);
+        this((LongFunction<CustomContentGeneration>) CustomContentGenerationFactory::capture,
+            (RefreshBuilder) CustomContentGenerationFactory::build);
     }
 
     CustomContentManager(LongFunction<CustomContentGeneration> initialGenerationFactory,
                          LongFunction<CustomContentGeneration> refreshGenerationFactory) {
+        this(initialGenerationFactory,
+            (id, scopes, previous) -> refreshGenerationFactory.apply(id));
+    }
+
+    CustomContentManager(LongFunction<CustomContentGeneration> initialGenerationFactory,
+                         RefreshBuilder refreshGenerationFactory) {
         this.initialGenerationFactory = initialGenerationFactory;
         this.refreshGenerationFactory = refreshGenerationFactory;
     }
@@ -71,15 +88,26 @@ public final class CustomContentManager {
         active.set(initialGenerationFactory.apply(++generationId));
     }
 
-    public synchronized CompletableFuture<Void> refresh() {
+    public CompletableFuture<Void> refresh() {
+        return refresh(Set.of(CustomContentScope.ALL));
+    }
+
+    /**
+     * Rebuilds only {@code requested} scopes (with their dependencies) and reuses the rest of the active
+     * generation. Calls are serialized; the rebuild runs asynchronously off the caller's thread.
+     */
+    public synchronized CompletableFuture<Void> refresh(Set<CustomContentScope> requested) {
         if (active.get() == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("Custom content has not been initialized yet"));
         }
-
+        final Set<CustomContentScope> scopes = CustomContentGenerationFactory.normalize(requested);
         long candidateId = ++generationId;
         CompletableFuture<Void> operation = refreshTail.handle((ignored, failure) -> null)
             .thenRunAsync(() -> {
-                active.set(refreshGenerationFactory.apply(candidateId));
+                CustomContentGeneration previous = active.get();
+                CustomContentGeneration next = refreshGenerationFactory.build(candidateId, scopes, previous);
+                active.set(next);
+                migrateCompatibleSessions(next);
                 cleanupUnreferencedGenerations();
                 // Existing sessions may disconnect shortly after publication (clients are asked to reconnect).
                 CompletableFuture.delayedExecutor(30, TimeUnit.SECONDS).execute(this::cleanupUnreferencedGenerations);
@@ -89,8 +117,65 @@ public final class CustomContentManager {
     }
 
     /**
+     * Switches connected sessions that are still pinned to an older generation to the published one when
+     * their client-visible startup content is unchanged. Sessions that need a reconnect keep their pinned
+     * generation until they leave.
+     *
+     * @return the number of sessions migrated
+     */
+    int migrateCompatibleSessions(CustomContentGeneration published) {
+        final GeyserImpl geyser;
+        try {
+            geyser = GeyserImpl.getInstance();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return 0;
+        }
+        if (geyser == null) return 0;
+        List<GeyserSession> sessions;
+        try {
+            sessions = geyser.getSessionManager().getAllSessions();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return 0;
+        }
+        int migrated = 0;
+        for (GeyserSession session : sessions) {
+            if (session.isClosed()) continue;
+            CustomContentGeneration pinned;
+            try {
+                pinned = session.getContentGeneration();
+            } catch (RuntimeException | LinkageError unavailable) {
+                continue;
+            }
+            if (pinned == null || pinned == published || pinned.id() == published.id()) continue;
+            if (!published.compatibleForMigration(pinned)) continue;
+            try {
+                session.setContentGeneration(published);
+                migrated++;
+            } catch (RuntimeException | LinkageError unavailable) {
+                // Leave the session on its pinned generation; it is treated as stale.
+            }
+        }
+        lastMigratedGeneration = published.id();
+        return migrated;
+    }
+
+    /**
+     * Whether the connection's pinned generation can no longer receive the published custom content
+     * without reconnecting.
+     */
+    public boolean isStale(GeyserSession session) {
+        if (session == null) return false;
+        CustomContentGeneration published = active.get();
+        CustomContentGeneration pinned = session.getContentGeneration();
+        if (published == null || pinned == null) return false;
+        if (pinned == published || pinned.id() == published.id()) return false;
+        return !published.compatibleForMigration(pinned);
+    }
+
+    /**
      * Deletes staged pack snapshots of generations that no connected session pins anymore. The active
-     * generation and every generation still referenced by a pending or logged-in session are kept.
+     * generation, the snapshot directories its packs live in, and every generation still referenced by a
+     * pending or logged-in session are kept.
      */
     private void cleanupUnreferencedGenerations() {
         CustomContentGeneration current = active.get();
@@ -106,10 +191,14 @@ public final class CustomContentManager {
 
         Set<Long> inUse = new HashSet<>();
         inUse.add(current.id());
+        inUse.addAll(current.packGenerationIds());
         try {
             for (GeyserSession session : geyser.getSessionManager().getAllSessions()) {
                 CustomContentGeneration pinned = session.getContentGeneration();
-                if (pinned != null) inUse.add(pinned.id());
+                if (pinned != null) {
+                    inUse.add(pinned.id());
+                    inUse.addAll(pinned.packGenerationIds());
+                }
             }
         } catch (RuntimeException | LinkageError unavailable) {
             return;

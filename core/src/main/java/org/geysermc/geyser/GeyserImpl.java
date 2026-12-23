@@ -803,6 +803,17 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
     }
 
     @Override
+    public CompletableFuture<Void> refreshCustomContent(java.util.Set<org.geysermc.geyser.api.util.CustomContentScope> scopes) {
+        return customContentManager.refresh(scopes);
+    }
+
+    @Override
+    public boolean customContentStale(org.geysermc.geyser.api.connection.GeyserConnection connection) {
+        return connection instanceof org.geysermc.geyser.session.GeyserSession session
+            && customContentManager.isStale(session);
+    }
+
+    @Override
     @NonNull
     public PlatformType platformType() {
         return bootstrap.platformType();

@@ -84,6 +84,75 @@ public final class CustomContentBuildContext {
         tags.put(protocolVersion, versionTags);
     }
 
+    void blockMappings(Int2ObjectMap<BlockMappings> mappings) {
+        blockMappings.clear();
+        blockMappings.putAll(mappings);
+    }
+
+    void itemMappings(Int2ObjectMap<ItemMappings> mappings) {
+        itemMappings.clear();
+        itemMappings.putAll(mappings);
+    }
+
+    void tags(Int2ObjectMap<Object2ObjectMap<int[], String>> versionTags) {
+        tags.clear();
+        tags.putAll(versionTags);
+    }
+
+    Int2ObjectMap<BlockMappings> allBlockMappings() {
+        return blockMappings;
+    }
+
+    Int2ObjectMap<ItemMappings> allItemMappings() {
+        return itemMappings;
+    }
+
+    Int2ObjectMap<Object2ObjectMap<int[], String>> allTags() {
+        return tags;
+    }
+
+    Int2ObjectMap<CustomBlockState> allCustomBlockStateOverrides() {
+        return customBlockStateOverrides;
+    }
+
+    Map<String, CustomBlockData> allCustomBlockItemOverrides() {
+        return customBlockItemOverrides;
+    }
+
+    BitSet allNonVanillaBlockIds() {
+        return nonVanillaBlockIds;
+    }
+
+    Map<Identifier, BedrockEntityDefinition> allEntityDefinitions() {
+        return entityDefinitions;
+    }
+
+    NbtMap allEntityIdentifiers() {
+        return entityIdentifiers;
+    }
+
+    Set<NbtMap> allEntityProperties() {
+        return entityProperties;
+    }
+
+    Map<String, Path> allSkullSkinCache() {
+        return skullSkinCache;
+    }
+
+    Map<UUID, ResourcePackHolder> allResourcePacks() {
+        return resourcePacks;
+    }
+
+    void skullSkinCache(Map<String, Path> cache) {
+        skullSkinCache.clear();
+        skullSkinCache.putAll(cache);
+    }
+
+    void entityProperties(Set<NbtMap> properties) {
+        entityProperties.clear();
+        entityProperties.addAll(properties);
+    }
+
     public void customBlocks(List<CustomBlockData> blocks) {
         customBlocks.clear();
         customBlocks.addAll(blocks);

@@ -35,6 +35,7 @@ import org.geysermc.geyser.api.event.EventRegistrar;
 import org.geysermc.geyser.api.extension.ExtensionManager;
 import org.geysermc.geyser.api.network.BedrockListener;
 import org.geysermc.geyser.api.network.RemoteServer;
+import org.geysermc.geyser.api.util.CustomContentScope;
 import org.geysermc.geyser.api.util.MinecraftVersion;
 import org.geysermc.geyser.api.util.PlatformType;
 import org.jetbrains.annotations.ApiStatus;
@@ -42,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -144,6 +146,36 @@ public interface GeyserApi extends GeyserApiBase {
      * @return a future completed after publication, or exceptionally if candidate construction or validation fails
      */
     CompletableFuture<Void> refreshCustomContent();
+
+    /**
+     * Like {@link #refreshCustomContent()}, but only rebuilds the requested {@link CustomContentScope scopes}
+     * and reuses the rest of the active generation. Dependency scopes are added automatically; an empty set
+     * or a set containing {@link CustomContentScope#ALL} rebuilds everything.
+     *
+     * <p>Use this when only part of the custom content changed: for example an entity-only change does not
+     * rebuild item mappings or resource pack snapshots, and a resource-pack-only change only re-snapshots the
+     * packs.</p>
+     *
+     * @param scopes the changed scopes
+     * @return a future completed after publication, or exceptionally if candidate construction or validation fails
+     */
+    default CompletableFuture<Void> refreshCustomContent(Set<CustomContentScope> scopes) {
+        return refreshCustomContent();
+    }
+
+    /**
+     * Whether the given connection cannot see the currently published custom content and should reconnect.
+     * A session whose pinned generation is not the active one and whose client-visible startup registries
+     * differ (item/block mappings, entity definitions or properties, or resource packs) cannot be updated in
+     * place, because Bedrock clients learn those at login. Sessions whose content is compatible with the
+     * published generation are migrated to it automatically and are not stale.
+     *
+     * @param connection the connection to check
+     * @return true when the connection should reconnect to receive the published content
+     */
+    default boolean customContentStale(GeyserConnection connection) {
+        return false;
+    }
 
     /**
      * Gets {@link PlatformType} the extension is running on
