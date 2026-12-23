@@ -352,8 +352,8 @@ public interface CameraData {
      *
      * @param animation the animation to play
      * @return a future that completes with true once the animation has run out, or with false at once if it was not
-     *         played because an animation is still playing or the player spectates an entity. It does not complete if
-     *         the player disconnects first
+     *         played because an animation is still playing or the player spectates an entity, or when the player
+     *         disconnects first
      * @throws IllegalArgumentException if the animation's preset is not registered for this connection
      * @since 2.13.0
      */

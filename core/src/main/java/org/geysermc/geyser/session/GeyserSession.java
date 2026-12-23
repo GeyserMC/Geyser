@@ -1317,6 +1317,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Mark session as closed before cancelling erosion futures
         closed = true;
         erosionHandler.close();
+        // Its scheduled tasks no longer run, so what waits on them is completed here
+        cameraData.onDisconnect();
     }
 
     /**

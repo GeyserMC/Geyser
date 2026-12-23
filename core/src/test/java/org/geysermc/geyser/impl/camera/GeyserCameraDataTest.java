@@ -694,6 +694,19 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void anAnimationCompletesWhenThePlayerDisconnects() {
+        withCamera(camera -> {
+            GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.LINEAR, 5);
+            for (int i = 0; i < 3; i++) {
+                builder.point(Vector3f.from(i, 64, 0));
+            }
+            CompletableFuture<Boolean> animation = camera.playAnimation(builder.rotation(0, 0, 0, 0).build());
+            camera.onDisconnect();
+            assertFalse(animation.join(), "The animation did not run out");
+        });
+    }
+
+    @Test
     void aRegisteredAnimationIsPlayedByItsIdentifier() {
         withCamera(camera -> {
             GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.LINEAR, 5);
