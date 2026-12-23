@@ -48,7 +48,9 @@ import java.util.concurrent.CompletableFuture;
  * This interface holds all the methods that relate to a client's camera.
  * Can be accessed through {@link GeyserConnection#camera()}.
  * <p>
- * The camera can be used from the {@link SessionJoinEvent} on.
+ * The camera can be used from the {@link SessionJoinEvent} on, from any thread. Changes are applied in the order they
+ * are asked for on the thread Geyser runs the connection on, and the getters show what was applied there; called from
+ * another thread, they can lag behind a change asked for just before. Invalid arguments throw on the calling thread.
  * <p>
  * While the player spectates an entity in spectator mode, Geyser moves the camera itself. Camera changes asked for in
  * that time are remembered and applied once spectating ends, without their fades and eases. Of these, only

@@ -97,6 +97,10 @@ class GeyserCameraDataTest {
                 scheduled.add(invocation.getArgument(0));
                 return null;
             }).when(session).scheduleInEventLoop(any(), anyLong(), any(TimeUnit.class));
+            doAnswer(invocation -> {
+                invocation.<Runnable>getArgument(0).run();
+                return null;
+            }).when(session).ensureInEventLoop(any());
 
             camera = new GeyserCameraData(session);
             camera.setPresets(CameraPresetRegistry.create(customPresets.get()), Map.of());
@@ -782,6 +786,33 @@ class GeyserCameraDataTest {
             assertEquals(ControlScheme.CAMERA_RELATIVE, onlyScheme(), "The preset's own scheme comes back");
             camera.setControlScheme(null);
             assertTrue(packets.isEmpty(), "The client already uses that scheme");
+        });
+    }
+
+    /**
+     * Queues what the camera hands to the event loop, as when it is called from another thread.
+     */
+    private List<Runnable> queueEventLoop() {
+        List<Runnable> queued = new ArrayList<>();
+        doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(session).ensureInEventLoop(any());
+        return queued;
+    }
+
+    private static void runAll(List<Runnable> queued) {
+        while (!queued.isEmpty()) {
+            queued.remove(0).run();
+        }
+    }
+
+    @Test
+    void aForcedPerspectiveIsComparedWithTheSwitchesBeforeIt() {
+        withCamera(camera -> {
+            camera.forceCameraPerspective(CameraPerspective.FIRST_PERSON);
+            List<Runnable> queued = queueEventLoop();
+            camera.setCamera(free());
+            camera.forceCameraPerspective(CameraPerspective.FIRST_PERSON);
+            runAll(queued);
+            assertEquals(GeyserCameraPreset.FIRST_PERSON.identifier(), camera.currentPreset().identifier());
         });
     }
 
