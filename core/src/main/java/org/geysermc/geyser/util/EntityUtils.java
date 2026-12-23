@@ -429,8 +429,13 @@ public final class EntityUtils {
                     Registries.BEDROCK_ENTITY_DEFINITIONS.register(bedrockEntityDefinition.identifier(), bedrockEntityDefinition);
                     customEntities.add(bedrockEntityDefinition);
                 } else {
-                    CustomBedrockEntityDefinition candidateDefinition =
-                        (CustomBedrockEntityDefinition) bedrockEntityDefinition.copyForGeneration();
+                    // Plugins attach properties to the definition object they registered in this event.
+                    // A freshly created definition belongs to the candidate generation; a definition that is
+                    // still registered in the active global registry must be copied so old sessions stay intact.
+                    BedrockEntityDefinition activeDefinition = Registries.BEDROCK_ENTITY_DEFINITIONS.get().get(bedrockEntityDefinition.identifier());
+                    CustomBedrockEntityDefinition candidateDefinition = activeDefinition == bedrockEntityDefinition
+                        ? (CustomBedrockEntityDefinition) bedrockEntityDefinition.copyForGeneration()
+                        : bedrockEntityDefinition;
                     context.addEntityDefinition(candidateDefinition);
                     customEntities.add(candidateDefinition);
                 }

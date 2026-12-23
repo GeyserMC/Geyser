@@ -137,8 +137,9 @@ public interface GeyserApi extends GeyserApiBase {
      * downloaded any resource pack.</p>
      *
      * <p>Refresh currently supports vanilla-based custom items, vanilla-state custom blocks and their item
-     * forms, custom skulls, custom entity definitions/properties, and resource packs. Refreshes requiring
-     * non-vanilla Java item or block registry IDs fail without replacing the active generation.</p>
+     * forms, custom skulls, custom entity definitions/properties, and resource packs (including their sounds,
+     * textures, models and fonts). Refreshes requiring non-vanilla Java item or block registry IDs fail
+     * without replacing the active generation.</p>
      *
      * @return a future completed after publication, or exceptionally if candidate construction or validation fails
      */
