@@ -244,18 +244,37 @@ public final class CustomContentGeneration {
 
     /**
      * Whether a client session connected with {@code protocolVersion} and pinned to {@code other} can
-     * switch to this generation in place. Only the mappings that apply to that protocol are compared:
-     * a change in another protocol's palette does not make this session stale. Entity identifiers,
-     * entity properties and resource packs are shared across protocols and compared in full.
+     * switch to this generation in place alone (mappings, entities and resource packs unchanged).
+     * Only the mappings that apply to that protocol are compared: a change in another protocol's
+     * palette does not make this session stale. Entity identifiers, entity properties and resource
+     * packs are shared across protocols and compared in full.
      */
     public boolean compatibleForSession(CustomContentGeneration other, int protocolVersion) {
+        return contentCompatibleForSession(other, protocolVersion) && resourcePacksMatch(other);
+    }
+
+    /**
+     * Whether a client session connected with {@code protocolVersion} and pinned to {@code other} can
+     * switch its custom content (item/block mappings for that protocol, tags, entity identifiers and
+     * properties) to this generation in place. Resource packs are not compared here: when only the
+     * resource pack changed, a connected session can be re-offered the new pack without reconnecting.
+     */
+    public boolean contentCompatibleForSession(CustomContentGeneration other, int protocolVersion) {
         if (other == null) return false;
         return sameVersion(blockMappings, other.blockMappings, protocolVersion)
             && sameVersion(itemMappings, other.itemMappings, protocolVersion)
             && sameVersion(tags, other.tags, protocolVersion)
-            && samePacks(resourcePacks, other.resourcePacks)
             && entityIdentifiers.equals(other.entityIdentifiers)
             && entityProperties.equals(other.entityProperties);
+    }
+
+    /**
+     * Whether this generation carries the same resource packs (UUID and version) as {@code other}.
+     * When false, connected sessions can still be moved to this generation if a new pack can be
+     * re-offered to them mid-session.
+     */
+    public boolean resourcePacksMatch(CustomContentGeneration other) {
+        return other != null && samePacks(resourcePacks, other.resourcePacks);
     }
 
     private static <T> boolean sameVersion(Int2ObjectMap<T> first, Int2ObjectMap<T> second, int version) {

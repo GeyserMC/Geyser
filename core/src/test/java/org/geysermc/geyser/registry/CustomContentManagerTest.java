@@ -330,6 +330,86 @@ class CustomContentManagerTest {
         assertEquals(old.id(), 1);
     }
 
+    @Test
+    void aResourcePackOnlyRefreshUpdatesThePackOfAConnectedSessionWithoutReconnect() throws Exception {
+        BlockMappings blocks = mock(BlockMappings.class);
+        ItemMappings items = mock(ItemMappings.class);
+        Int2ObjectOpenHashMap<BlockMappings> blockMap = new Int2ObjectOpenHashMap<>();
+        blockMap.put(2259, blocks);
+        Int2ObjectOpenHashMap<ItemMappings> itemMap = new Int2ObjectOpenHashMap<>();
+        itemMap.put(2259, items);
+        NbtMap identifiers = NbtMap.builder().putString("format_version", "1.19.0").build();
+        NbtMap properties = NbtMap.builder().putString("type", "minecraft:cow").build();
+        java.util.UUID packId = java.util.UUID.randomUUID();
+        org.geysermc.geyser.pack.ResourcePackHolder oldPack = mock(org.geysermc.geyser.pack.ResourcePackHolder.class);
+        org.geysermc.geyser.pack.ResourcePackHolder newPack = mock(org.geysermc.geyser.pack.ResourcePackHolder.class);
+        when(oldPack.version()).thenReturn(mock(org.geysermc.geyser.api.pack.ResourcePackManifest.Version.class));
+        when(newPack.version()).thenReturn(mock(org.geysermc.geyser.api.pack.ResourcePackManifest.Version.class));
+        CustomContentGeneration old = new CustomContentGeneration(
+            1, blockMap, itemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers, Set.of(properties), Map.of(packId, oldPack), Map.of(), Set.of(1L));
+        CustomContentGeneration next = new CustomContentGeneration(
+            2, blockMap, itemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers.toBuilder().build(), Set.of(properties), Map.of(packId, newPack), Map.of(), Set.of(2L));
+
+        assertTrue(next.contentCompatibleForSession(old, 2259));
+        assertFalse(next.resourcePacksMatch(old));
+        assertFalse(next.compatibleForSession(old, 2259));
+
+        GeyserSession session = mock(GeyserSession.class);
+        org.geysermc.geyser.session.UpstreamSession upstream = mock(org.geysermc.geyser.session.UpstreamSession.class);
+        org.cloudburstmc.protocol.bedrock.BedrockServerSession connection =
+                mock(org.cloudburstmc.protocol.bedrock.BedrockServerSession.class);
+        org.geysermc.geyser.network.bedrock.UpstreamPacketHandler handler =
+                mock(org.geysermc.geyser.network.bedrock.UpstreamPacketHandler.class);
+        AtomicReference<CustomContentGeneration> pinned = new AtomicReference<>(old);
+        when(session.getContentGeneration()).thenAnswer(invocation -> pinned.get());
+        org.mockito.Mockito.doAnswer(invocation -> {
+            pinned.set(invocation.getArgument(0));
+            return null;
+        }).when(session).setContentGeneration(org.mockito.ArgumentMatchers.any(CustomContentGeneration.class));
+        when(session.isSpawned()).thenReturn(true);
+        when(session.getUpstream()).thenReturn(upstream);
+        when(upstream.getProtocolVersion()).thenReturn(2259);
+        when(upstream.isInitialized()).thenReturn(true);
+        when(upstream.getSession()).thenReturn(connection);
+        when(connection.getPacketHandler()).thenReturn(handler);
+        AtomicReference<Runnable> scheduled = new AtomicReference<>();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            scheduled.set(invocation.getArgument(0));
+            return null;
+        }).when(session).executeInEventLoop(org.mockito.ArgumentMatchers.any(Runnable.class));
+
+        CustomContentManager manager = new CustomContentManager(
+            id -> old,
+            (id, scopes, previous) -> next
+        );
+        manager.initialize();
+        // Publish the new generation like refresh() does, without needing a live GeyserImpl for the session loop.
+        java.lang.reflect.Field activeField = CustomContentManager.class.getDeclaredField("active");
+        activeField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        AtomicReference<CustomContentGeneration> active =
+                (AtomicReference<CustomContentGeneration>) activeField.get(manager);
+        active.set(next);
+        assertEquals(1, manager.migrateSessions(List.of(session), next));
+
+        assertTrue(scheduled.get() != null, "migration runs on the session event loop");
+        scheduled.get().run();
+        org.mockito.Mockito.verify(session).setBlockMappings(blocks);
+        org.mockito.Mockito.verify(session).setItemMappings(items);
+        org.mockito.Mockito.verify(session).setContentGeneration(next);
+        org.mockito.Mockito.verify(handler).updateResourcePacks();
+        org.mockito.Mockito.verify(session, org.mockito.Mockito.never())
+                .disconnect(org.mockito.ArgumentMatchers.anyString());
+        // Simulate the server session manager now reporting the migrated session, so isStale sees the
+        // published generation for it (the public isStale path also checks the real session's upstream).
+        when(session.getContentGeneration()).thenReturn(next);
+        assertFalse(manager.isStale(session), "the migrated session received the new pack without reconnecting");
+    }
+
     private static CustomContentGeneration generation(long id) {
         return new CustomContentGeneration(
             id,

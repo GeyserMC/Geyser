@@ -137,8 +137,11 @@ public interface GeyserApi extends GeyserApiBase {
      * whose client-visible mappings (item/block mappings, tags), entity identifiers/properties and
      * resource pack versions are unchanged switch to the published generation in place on their event
      * loop; their pinned mappings and generation are updated together, so they need neither a reconnect
-     * nor a chat notice. Sessions with changed client-visible content retain the generation they captured
-     * at login; callers that need them to receive the new content, or that want to be explicit, can check
+     * nor a chat notice. If only the resource packs changed (same mappings, tags, entity identifiers and
+     * properties for the session's protocol), connected sessions are also switched in place and the new
+     * resource packs are offered to their client mid-session, which downloads and applies them without a
+     * reconnect. Sessions whose mappings or entity data changed retain the generation they captured at
+     * login; callers that need them to receive the new content, or that want to be explicit, can check
      * {@link #customContentStale(GeyserConnection)} and disconnect them so they reconnect. Completion does
      * not indicate that a client has accepted or downloaded any resource pack.</p>
      *
@@ -169,11 +172,12 @@ public interface GeyserApi extends GeyserApiBase {
 
     /**
      * Whether the given connection cannot see the currently published custom content and should reconnect.
-     * A session whose pinned generation is not the active one and whose client-visible startup registries
-     * differ (item/block mappings for its Bedrock protocol, entity definitions or properties, or resource
-     * packs) cannot be updated in place, because Bedrock clients learn those at login. Sessions whose
-     * content is compatible with the published generation are switched to it automatically and are not
-     * stale, even when the refresh rebuilt catalogs for other protocols.
+     * A session whose pinned generation is not the active one and whose client-visible content differs
+     * (item/block mappings for its Bedrock protocol, or entity definitions or properties) cannot be
+     * updated in place, because Bedrock clients learn those at login. Sessions whose content is
+     * compatible with the published generation are switched to it automatically and are not stale, even
+     * when the refresh rebuilt catalogs for other protocols; a session that only needs a newer resource
+     * pack is re-offered the pack mid-session and is not stale either while it is connected and playing.
      *
      * @param connection the connection to check
      * @return true when the connection should reconnect to receive the published content

@@ -72,6 +72,8 @@ import java.util.UUID;
 public class UpstreamPacketHandler extends LoggingPacketHandler {
 
     private boolean finishedResourcePackSending = false;
+    /** True while connected sessions are re-offered their resource packs mid-game. */
+    private boolean updatingResourcePacks = false;
     private boolean sentResourcePackStack = false;
     private final Deque<String> packsToSend = new ArrayDeque<>();
     private final Map<UUID, BitSet> sentChunks = new HashMap<>();
@@ -96,11 +98,46 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
      * Starts the resource pack phase, once {@link LoginPacketHandler} has finished the login.
      */
     void sendResourcePacksInfo() {
+        if (!offerResourcePacks()) {
+            return;
+        }
+        GeyserLocale.loadGeyserLocale(session.locale());
+    }
+
+    /**
+     * Offers the resource packs of the session's current content generation to a connected Bedrock player
+     * without disconnecting it. The client re-enters its resource pack download phase (info, pack data,
+     * stack) and applies the new pack version while playing; on completion the normal Java connection is
+     * not touched again.
+     *
+     * @return whether the packs were offered
+     */
+    public boolean updateResourcePacks() {
+        if (session.isClosed() || session.getUpstream().isClosed() || !session.getUpstream().isInitialized()) {
+            return false;
+        }
+        // Reset the pack download state so the client's response packets are treated as a fresh pack phase.
+        this.finishedResourcePackSending = false;
+        this.sentResourcePackStack = false;
+        this.requestedPacks.clear();
+        this.packsToSend.clear();
+        this.sentChunks.clear();
+        this.updatingResourcePacks = true;
+        if (!offerResourcePacks()) {
+            this.updatingResourcePacks = false;
+            this.finishedResourcePackSending = true;
+            return false;
+        }
+        return true;
+    }
+
+    /** Builds the session's resource pack list for its current generation and sends the pack info packet. */
+    private boolean offerResourcePacks() {
         this.resourcePackLoadEvent = new SessionLoadResourcePacksEventImpl(session);
         this.geyser.eventBus().fireEventElseKick(this.resourcePackLoadEvent, session);
         if (session.isClosed()) {
             // Can happen if an error occurs in the resource pack event; that'll disconnect the player
-            return;
+            return false;
         }
         session.integratedPackActive(resourcePackLoadEvent.isIntegratedPackActive());
 
@@ -114,8 +151,7 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
         resourcePacksInfo.setWorldTemplateVersion("");
 
         session.sendUpstreamPacket(resourcePacksInfo);
-
-        GeyserLocale.loadGeyserLocale(session.locale());
+        return true;
     }
 
     @Override
@@ -124,13 +160,21 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
             return PacketSignal.HANDLED;
         }
 
-        if (finishedResourcePackSending) {
+        if (finishedResourcePackSending && !updatingResourcePacks) {
             session.disconnect("Illegal duplicate resource pack response packet received!");
             return PacketSignal.HANDLED;
         }
 
         switch (packet.getStatus()) {
             case COMPLETED -> {
+                if (updatingResourcePacks) {
+                    // The player was already connected to Java; only the resource pack changed.
+                    updatingResourcePacks = false;
+                    finishedResourcePackSending = true;
+                    geyser.getLogger().info("Updated the resource packs of " + session.bedrockUsername()
+                        + " without reconnecting.");
+                    return PacketSignal.HANDLED;
+                }
                 finishedResourcePackSending = true;
                 if (geyser.config().java().authType() != AuthType.ONLINE) {
                     session.authenticate(session.getAuthData().name());

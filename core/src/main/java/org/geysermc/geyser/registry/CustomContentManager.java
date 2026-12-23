@@ -154,10 +154,12 @@ public final class CustomContentManager {
             }
             if (pinned == null || pinned == published || pinned.id() == published.id()) continue;
             int protocol = protocolOf(session);
-            if (protocol < 0 ? !published.compatibleForMigration(pinned)
-                    : !published.compatibleForSession(pinned, protocol)) {
-                continue;
-            }
+            boolean contentCompatible = protocol < 0
+                    ? published.compatibleForMigration(pinned)
+                    : published.contentCompatibleForSession(pinned, protocol);
+            if (!contentCompatible) continue;
+            boolean packsChanged = !published.resourcePacksMatch(pinned);
+            if (packsChanged && !canUpdateResourcePacks(session)) continue;
             Runnable apply = () -> migrateSession(session, published, protocol);
             try {
                 session.executeInEventLoop(apply);
@@ -182,14 +184,43 @@ public final class CustomContentManager {
         if (pinned == published || (pinned != null && pinned.id() == published.id())) return;
         boolean compatible = protocol < 0
                 ? published.compatibleForMigration(pinned)
-                : published.compatibleForSession(pinned, protocol);
+                : published.contentCompatibleForSession(pinned, protocol);
         if (!compatible) return;
+        boolean packsChanged = !published.resourcePacksMatch(pinned);
+        if (packsChanged && !canUpdateResourcePacks(session)) return;
         if (protocol >= 0) {
             // The session's translators read these fields; switch them under the same generation.
             session.setBlockMappings(published.blockMappings(protocol));
             session.setItemMappings(published.itemMappings(protocol));
         }
         session.setContentGeneration(published);
+        if (packsChanged) {
+            // The mappings stayed compatible, so only the resource pack changed: send the new pack to the
+            // connected client; it downloads and applies it in its resource pack phase without a reconnect.
+            try {
+                upstreamHandler(session).updateResourcePacks();
+            } catch (RuntimeException | LinkageError unavailable) {
+                // The session keeps its old pack visually; its custom content was already switched.
+            }
+        }
+    }
+
+    /** Whether a connected session can receive a new resource pack while it is playing. */
+    private static boolean canUpdateResourcePacks(GeyserSession session) {
+        try {
+            return !session.isClosed() && session.isSpawned() && upstreamHandler(session) != null;
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static org.geysermc.geyser.network.bedrock.UpstreamPacketHandler upstreamHandler(GeyserSession session) {
+        var upstream = session.getUpstream();
+        if (upstream == null || !upstream.isInitialized()) return null;
+        var connection = upstream.getSession();
+        if (connection == null) return null;
+        return connection.getPacketHandler() instanceof org.geysermc.geyser.network.bedrock.UpstreamPacketHandler handler
+                ? handler : null;
     }
 
     /** The Bedrock protocol of a session, or -1 when its connection is not available yet. */
@@ -221,8 +252,11 @@ public final class CustomContentManager {
         if (published == null || pinned == null) return false;
         if (pinned == published || pinned.id() == published.id()) return false;
         int protocol = protocolOf(session);
-        return protocol < 0 ? !published.compatibleForMigration(pinned)
-                : !published.compatibleForSession(pinned, protocol);
+        boolean contentCompatible = protocol < 0
+                ? published.compatibleForMigration(pinned)
+                : published.contentCompatibleForSession(pinned, protocol);
+        if (!contentCompatible) return true;
+        return !published.resourcePacksMatch(pinned) && !canUpdateResourcePacks(session);
     }
 
     /**
