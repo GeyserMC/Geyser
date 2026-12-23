@@ -33,6 +33,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIntPair;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.codec.v2168.Bedrock_v2168;
 import org.cloudburstmc.protocol.bedrock.codec.v2193.Bedrock_v2193;
 import org.cloudburstmc.protocol.bedrock.codec.v2225.Bedrock_v2225;
@@ -40,6 +41,7 @@ import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.registry.CustomContentBuildContext;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.type.ItemMapping;
@@ -58,6 +60,10 @@ public final class TagRegistryPopulator {
     private static final Gson GSON = new GsonBuilder().create(); // temporary
 
     public static void populate() {
+        populate(null);
+    }
+
+    public static void populate(@Nullable CustomContentBuildContext context) {
         Hash.Strategy<int[]> hashStrategy = new Hash.Strategy<>() {
             // Necessary so arrays can actually be compared
             @Override
@@ -82,7 +88,9 @@ public final class TagRegistryPopulator {
         GeyserBootstrap bootstrap = GeyserImpl.getInstance().getBootstrap();
 
         for (var palette : paletteVersions) {
-            ItemMappings mappings = Registries.ITEMS.forVersion(palette.rightInt());
+            ItemMappings mappings = context == null
+                ? Registries.ITEMS.forVersion(palette.rightInt())
+                : context.itemMappings(palette.rightInt());
 
             Map<String, List<String>> bedrockTags;
             try (InputStream stream = bootstrap.getResourceOrThrow(String.format("bedrock/item_tags.%s.json", palette.left()))) {
@@ -131,7 +139,11 @@ public final class TagRegistryPopulator {
             }
 
             javaItemsToBedrockTag.trim();
-            Registries.TAGS.register(palette.rightInt(), javaItemsToBedrockTag);
+            if (context == null) {
+                Registries.TAGS.register(palette.rightInt(), javaItemsToBedrockTag);
+            } else {
+                context.addTags(palette.rightInt(), javaItemsToBedrockTag);
+            }
         }
     }
 }

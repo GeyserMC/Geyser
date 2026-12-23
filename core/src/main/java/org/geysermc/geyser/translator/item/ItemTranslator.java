@@ -281,8 +281,8 @@ public final class ItemTranslator {
         // Finalize the Bedrock NBT
         builder.tag(nbtBuilder.build());
         if (bedrockItem.isBlock()) {
-            CustomBlockData customBlockData = BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.getOrDefault(
-                    bedrockItem.getJavaItem().javaKey().asString(), null);
+            CustomBlockData customBlockData = customBlockItemOverride(session,
+                    bedrockItem.getJavaItem().javaKey().asString());
             if (customBlockData != null) {
                 translateCustomBlock(customBlockData, session, builder);
             } else {
@@ -541,14 +541,14 @@ public final class ItemTranslator {
         ItemMapping mapping = itemStack.asItem().toBedrockDefinition(itemStack.getAllComponents(), session.getItemMappings());
 
         ItemDefinition itemDefinition = mapping.getBedrockDefinition();
-        CustomBlockData customBlockData = BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.getOrDefault(
-                mapping.getJavaItem().javaKey().asString(), null);
+        CustomBlockData customBlockData = customBlockItemOverride(session,
+                mapping.getJavaItem().javaKey().asString());
         if (customBlockData != null) {
             itemDefinition = session.getItemMappings().getCustomBlockItemDefinitions().get(customBlockData);
         }
 
         if (mapping.getJavaItem().equals(Items.PLAYER_HEAD)) {
-            CustomSkull customSkull = getCustomSkull(itemStack.getComponent(DataComponentTypes.PROFILE));
+            CustomSkull customSkull = getCustomSkull(session, itemStack.getComponent(DataComponentTypes.PROFILE));
             if (customSkull != null) {
                 itemDefinition = session.getItemMappings().getCustomBlockItemDefinitions().get(customSkull.getCustomBlockData());
             }
@@ -688,7 +688,14 @@ public final class ItemTranslator {
         builder.blockDefinition(blockDefinition);
     }
 
-    private static @Nullable CustomSkull getCustomSkull(@Nullable ResolvableProfile profile) {
+    private static @Nullable CustomBlockData customBlockItemOverride(GeyserSession session, String javaKey) {
+        var generation = session.getContentGeneration();
+        return generation == null
+            ? BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.getOrDefault(javaKey, null)
+            : generation.customBlockItemOverride(javaKey);
+    }
+
+    private static @Nullable CustomSkull getCustomSkull(GeyserSession session, @Nullable ResolvableProfile profile) {
         if (profile == null) {
             return null;
         }
@@ -704,11 +711,14 @@ public final class ItemTranslator {
         if (skinTexture == null) {
             return null;
         }
-        return BlockRegistries.CUSTOM_SKULLS.get(skinTexture.getHash());
+        var generation = session.getContentGeneration();
+        return generation == null
+            ? BlockRegistries.CUSTOM_SKULLS.get(skinTexture.getHash())
+            : generation.customSkull(skinTexture.getHash());
     }
 
     private static void translatePlayerHead(GeyserSession session, ResolvableProfile profile, ItemData.Builder builder) {
-        CustomSkull customSkull = getCustomSkull(profile);
+        CustomSkull customSkull = getCustomSkull(session, profile);
         if (customSkull != null) {
             CustomBlockData customBlockData = customSkull.getCustomBlockData();
             ItemDefinition itemDefinition = session.getItemMappings().getCustomBlockItemDefinitions().get(customBlockData);

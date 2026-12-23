@@ -40,7 +40,6 @@ import org.geysermc.geyser.entity.type.player.SkullPlayerEntity;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.WallSkullBlock;
-import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.type.CustomSkull;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.auth.GameProfile;
@@ -239,7 +238,10 @@ public class SkullCache {
             return null;
         }
 
-        CustomSkull customSkull = BlockRegistries.CUSTOM_SKULLS.get(skinHash);
+        var generation = session.getContentGeneration();
+        CustomSkull customSkull = generation == null
+            ? org.geysermc.geyser.registry.BlockRegistries.CUSTOM_SKULLS.get(skinHash)
+            : generation.customSkull(skinHash);
         if (customSkull != null) {
             CustomBlockState customBlockState;
             if (blockState.block() instanceof WallSkullBlock) {

@@ -77,7 +77,10 @@ public class SessionLoadResourcePacksEventImpl extends SessionLoadResourcePacksE
     public SessionLoadResourcePacksEventImpl(GeyserSession session) {
         super(session);
         this.session = session;
-        this.packs = new Object2ObjectLinkedOpenHashMap<>(Registries.RESOURCE_PACKS.get());
+        var generation = session.getContentGeneration();
+        this.packs = new Object2ObjectLinkedOpenHashMap<>(generation == null
+            ? Registries.RESOURCE_PACKS.get()
+            : generation.resourcePacks());
         this.sessionPackOptionOverrides = new Object2ObjectOpenHashMap<>();
     }
 

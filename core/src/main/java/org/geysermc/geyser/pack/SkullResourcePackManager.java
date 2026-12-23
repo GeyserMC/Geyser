@@ -87,26 +87,57 @@ public class SkullResourcePackManager {
             return packPath;
         }
 
-        // We need to create the resource pack from scratch
+        return createResourcePack(packPath, BlockRegistries.CUSTOM_SKULLS.get(), SKULL_SKINS, false);
+    }
+
+    public static @Nullable Path createResourcePack(Map<String, CustomSkull> skulls, Map<String, Path> skinCache, long generationId) {
+        if (skulls.isEmpty() || !GeyserImpl.getInstance().config().gameplay().enableCustomContent()) {
+            return null;
+        }
+
+        Path cachePath = GeyserImpl.getInstance().getBootstrap().getConfigFolder().resolve("cache");
+        try {
+            Files.createDirectories(cachePath);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Unable to create cache directory for staged skull pack", e);
+        }
+        Path packPath = cachePath.resolve("player_skulls-" + generationId + ".mcpack");
+        return createResourcePack(packPath, skulls, skinCache, true);
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    private static @Nullable Path createResourcePack(Path packPath, Map<String, CustomSkull> skulls, Map<String, Path> skinCache, boolean strict) {
+        File packFile = packPath.toFile();
         GeyserImpl.getInstance().getLogger().info("Creating skull resource pack.");
-        packFile.delete();
-        try (ZipOutputStream zipOS = new ZipOutputStream(Files.newOutputStream(packPath, StandardOpenOption.WRITE, StandardOpenOption.CREATE))) {
-            addBaseResources(zipOS);
-            addSkinTextures(zipOS);
-            addAttachables(zipOS);
+        try (ZipOutputStream zipOS = new ZipOutputStream(Files.newOutputStream(
+                packPath, StandardOpenOption.WRITE, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING))) {
+            addBaseResources(zipOS, skinCache);
+            addSkinTextures(zipOS, skinCache);
+            addAttachables(zipOS, skulls);
             GeyserImpl.getInstance().getLogger().info("Finished creating skull resource pack.");
             return packPath;
         } catch (IOException e) {
             GeyserImpl.getInstance().getLogger().severe("Unable to create player skull resource pack!", e);
+            if (strict) {
+                packFile.delete();
+                throw new UncheckedIOException("Unable to create staged player skull resource pack", e);
+            }
             GeyserImpl.getInstance().getLogger().severe("Bedrock players will see dirt blocks instead of custom skull blocks.");
             packFile.delete();
+            return null;
+        } catch (RuntimeException e) {
+            packFile.delete();
+            throw e;
         }
-        return null;
     }
 
     public static void cacheSkullSkin(String skinHash) throws IOException {
+        cacheSkullSkin(skinHash, SKULL_SKINS);
+    }
+
+    public static void cacheSkullSkin(String skinHash, Map<String, Path> skinCache) throws IOException {
         String skinUrl = Constants.MINECRAFT_SKIN_SERVER_URL + skinHash;
-        Path skinPath = SKULL_SKINS.get(skinHash);
+        Path skinPath = skinCache.get(skinHash);
         if (skinPath != null) {
             return;
         }
@@ -114,7 +145,7 @@ public class SkullResourcePackManager {
         Files.createDirectories(SKULL_SKIN_CACHE_PATH);
         skinPath = SKULL_SKIN_CACHE_PATH.resolve(skinHash + ".png");
         if (Files.exists(skinPath)) {
-            SKULL_SKINS.put(skinHash, skinPath);
+            skinCache.put(skinHash, skinPath);
             return;
         }
 
@@ -136,8 +167,10 @@ public class SkullResourcePackManager {
         g.dispose();
         image.flush();
 
-        ImageIO.write(skullTexture, "png", skinPath.toFile());
-        SKULL_SKINS.put(skinHash, skinPath);
+        if (!ImageIO.write(skullTexture, "png", skinPath.toFile())) {
+            throw new IOException("Unable to write cached skull skin image");
+        }
+        skinCache.put(skinHash, skinPath);
         GeyserImpl.getInstance().getLogger().debug("Cached player skull to " + skinPath + " for " + skinHash);
     }
 
@@ -167,7 +200,7 @@ public class SkullResourcePackManager {
         }
     }
 
-    private static void addBaseResources(ZipOutputStream zipOS) throws IOException {
+    private static void addBaseResources(ZipOutputStream zipOS, Map<String, Path> skinCache) throws IOException {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(GeyserImpl.getInstance().getBootstrap().getResourceOrThrow("bedrock/skull_resource_pack_files.txt")))) {
             List<String> lines = reader.lines().toList();
             for (String path : lines) {
@@ -177,9 +210,9 @@ public class SkullResourcePackManager {
                 String resourcePath = "bedrock/" + path;
                 switch (path) {
                     case "skull_resource_pack/manifest.json" ->
-                            fillTemplate(zipOS, resourcePath, SkullResourcePackManager::fillManifestJson);
+                            fillTemplate(zipOS, resourcePath, template -> fillManifestJson(template, skinCache));
                     case "skull_resource_pack/textures/terrain_texture.json" ->
-                            fillTemplate(zipOS, resourcePath, SkullResourcePackManager::fillTerrainTextureJson);
+                            fillTemplate(zipOS, resourcePath, template -> fillTerrainTextureJson(template, skinCache));
                     default -> zipOS.write(FileUtils.readAllBytes(resourcePath));
                 }
                 zipOS.closeEntry();
@@ -211,9 +244,9 @@ public class SkullResourcePackManager {
         }
     }
 
-    private static void addAttachables(ZipOutputStream zipOS) throws IOException {
+    private static void addAttachables(ZipOutputStream zipOS, Map<String, CustomSkull> skulls) throws IOException {
         String template = FileUtils.readToString("bedrock/skull_resource_pack/attachables/template_attachable.json");
-        for (CustomSkull skull : BlockRegistries.CUSTOM_SKULLS.get().values()) {
+        for (CustomSkull skull : skulls.values()) {
             ZipEntry entry = new ZipEntry("skull_resource_pack/attachables/" + truncateHash(skull.getSkinHash()) + ".json");
             zipOS.putNextEntry(entry);
             zipOS.write(fillAttachableJson(template, skull).getBytes(StandardCharsets.UTF_8));
@@ -221,8 +254,8 @@ public class SkullResourcePackManager {
         }
     }
 
-    private static void addSkinTextures(ZipOutputStream zipOS) throws IOException {
-        for (Path skinPath : SKULL_SKINS.values()) {
+    private static void addSkinTextures(ZipOutputStream zipOS, Map<String, Path> skinCache) throws IOException {
+        for (Path skinPath : skinCache.values()) {
             ZipEntry entry = new ZipEntry("skull_resource_pack/textures/blocks/" + truncateHash(skinPath.getFileName().toString()) + ".png");
             zipOS.putNextEntry(entry);
             try (InputStream stream = Files.newInputStream(skinPath)) {
@@ -243,15 +276,15 @@ public class SkullResourcePackManager {
                 .replace("${texture}", truncateHash(skull.getSkinHash()));
     }
 
-    private static String fillManifestJson(String template) {
-        Pair<UUID, UUID> uuids = generatePackUUIDs();
+    private static String fillManifestJson(String template, Map<String, Path> skinCache) {
+        Pair<UUID, UUID> uuids = generatePackUUIDs(skinCache);
         return template.replace("${uuid1}", uuids.first().toString())
                 .replace("${uuid2}", uuids.second().toString());
     }
 
-    private static String fillTerrainTextureJson(String template) {
+    private static String fillTerrainTextureJson(String template, Map<String, Path> skinCache) {
         StringBuilder textures = new StringBuilder();
-        for (String skinHash : SKULL_SKINS.keySet()) {
+        for (String skinHash : skinCache.keySet()) {
             String texture = String.format("\"geyser.%s_player_skin\":{\"textures\":\"textures/blocks/%s\"},\n", skinHash, truncateHash(skinHash));
             textures.append(texture);
         }
@@ -262,7 +295,7 @@ public class SkullResourcePackManager {
         return template.replace("${texture_data}", textures);
     }
 
-    private static Pair<UUID, UUID> generatePackUUIDs() {
+    private static Pair<UUID, UUID> generatePackUUIDs(Map<String, Path> skinCache) {
         UUID uuid1 = UUID.randomUUID();
         UUID uuid2 = UUID.randomUUID();
         try {
@@ -270,7 +303,7 @@ public class SkullResourcePackManager {
             for (int i = 0; i < 8; i++) {
                 md.update((byte) ((RESOURCE_PACK_VERSION >> (i * 8)) & 0xFF));
             }
-            SKULL_SKINS.keySet().stream()
+            skinCache.keySet().stream()
                     .sorted()
                     .map(hash -> hash.getBytes(StandardCharsets.UTF_8))
                     .forEach(md::update);
@@ -286,7 +319,7 @@ public class SkullResourcePackManager {
     }
 
     private static boolean canReusePack(File packFile) {
-        Pair<UUID, UUID> uuids = generatePackUUIDs();
+        Pair<UUID, UUID> uuids = generatePackUUIDs(SKULL_SKINS);
         try (ZipFile zipFile = new ZipFile(packFile)) {
             Optional<? extends ZipEntry> manifestEntry = zipFile.stream()
                     .filter(entry -> entry.getName().contains("manifest.json"))

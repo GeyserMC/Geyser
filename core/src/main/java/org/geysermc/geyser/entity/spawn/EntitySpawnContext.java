@@ -93,6 +93,20 @@ public class EntitySpawnContext {
             base.getPitch(), base.getHeadYaw(), null);
     }
 
+    private static @Nullable BedrockEntityDefinition resolveDefinition(GeyserSession session, @Nullable BedrockEntityDefinition definition) {
+        if (session == null || definition == null) return definition;
+        var generation = session.getContentGeneration();
+        if (generation == null) return definition;
+        return generation.entityDefinitions().getOrDefault(definition.identifier(), definition);
+    }
+
+    private static @Nullable BedrockEntityDefinition resolveRegisteredDefinition(GeyserSession session, BedrockEntityDefinition definition) {
+        if (session == null) return definition.registered() ? definition : null;
+        var generation = session.getContentGeneration();
+        if (generation == null) return definition.registered() ? definition : null;
+        return generation.entityDefinitions().get(definition.identifier());
+    }
+
     public EntitySpawnContext(GeyserSession session, EntityTypeDefinition<?> definition, int javaId, UUID uuid, BedrockEntityDefinition bedrockEntityDefinition, Vector3f position,
                               Vector3f motion, float yaw, float pitch, float headYaw, @Nullable Long geyserId) {
         this.session = session;
@@ -100,7 +114,7 @@ public class EntitySpawnContext {
         this.javaId = javaId;
         this.uuid = uuid;
         this.position = position;
-        this.bedrockEntityDefinition = bedrockEntityDefinition;
+        this.bedrockEntityDefinition = resolveDefinition(session, bedrockEntityDefinition);
         this.motion = motion;
         this.yaw = yaw;
         this.pitch = pitch;
@@ -158,11 +172,12 @@ public class EntitySpawnContext {
                     throw new IllegalStateException("Unknown implementation of GeyserEntityDefinition! Got: " + entityDefinition.getClass().getSimpleName());
                 }
 
-                if (!entityDefinition.registered()) {
+                BedrockEntityDefinition generationDefinition = resolveRegisteredDefinition(session, definition);
+                if (generationDefinition == null) {
                     throw new IllegalStateException("%s is not registered!".formatted(entityDefinition.identifier()));
                 }
 
-                bedrockEntityDefinition = definition;
+                bedrockEntityDefinition = generationDefinition;
             }
 
             @Override
@@ -218,11 +233,12 @@ public class EntitySpawnContext {
                     throw new IllegalStateException("Unknown implementation of GeyserEntityDefinition! Got: " + entityDefinition.getClass().getSimpleName());
                 }
 
-                if (!entityDefinition.registered()) {
+                BedrockEntityDefinition generationDefinition = resolveRegisteredDefinition(session, definition);
+                if (generationDefinition == null) {
                     throw new IllegalStateException("%s is not registered!".formatted(entityDefinition.identifier()));
                 }
 
-                bedrockEntityDefinition = definition;
+                bedrockEntityDefinition = generationDefinition;
             }
 
             @Override

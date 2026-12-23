@@ -30,6 +30,7 @@ import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.util.EntityUtils;
 
 import java.util.Objects;
 
@@ -46,7 +47,7 @@ public final class CustomBedrockEntityDefinition extends BedrockEntityDefinition
      */
     public static CustomBedrockEntityDefinition getOrCreate(@NonNull Identifier identifier) {
         Objects.requireNonNull(identifier, "identifier");
-        BedrockEntityDefinition existing = Registries.BEDROCK_ENTITY_DEFINITIONS.get().get(identifier);
+        BedrockEntityDefinition existing = EntityUtils.entityDefinitions().get(identifier);
         if (existing instanceof CustomBedrockEntityDefinition custom) {
             return custom;
         }

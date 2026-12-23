@@ -38,6 +38,7 @@ import org.cloudburstmc.protocol.bedrock.packet.LoginPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundLoadingScreenPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.registry.CustomContentGeneration;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.BlockMappings;
@@ -63,6 +64,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -119,6 +121,11 @@ class LoginPacketHandlerTest {
         connection.handle(requestNetworkSettings());
         connection.handle(login());
         connection.assertHandedOver();
+
+        verify(geyser.getCustomContentManager(), times(1)).current();
+        verify(connection.session).setContentGeneration(any(CustomContentGeneration.class));
+        verify(connection.session).setBlockMappings(any(BlockMappings.class));
+        verify(connection.session).setItemMappings(any(ItemMappings.class));
     }
 
     @Test

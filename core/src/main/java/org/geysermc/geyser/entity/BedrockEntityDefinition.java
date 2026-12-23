@@ -34,6 +34,7 @@ import org.geysermc.geyser.api.entity.property.GeyserEntityProperty;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.util.EntityUtils;
 
 import java.util.List;
 import java.util.Objects;
@@ -60,7 +61,7 @@ public class BedrockEntityDefinition implements GeyserEntityDefinition {
 
     public static BedrockEntityDefinition getVanilla(@NonNull Identifier identifier) {
         Objects.requireNonNull(identifier, "identifier");
-        BedrockEntityDefinition existing = Registries.BEDROCK_ENTITY_DEFINITIONS.get().get(identifier);
+        BedrockEntityDefinition existing = EntityUtils.entityDefinitions().get(identifier);
         if (existing == null || existing instanceof CustomBedrockEntityDefinition) {
             throw new IllegalArgumentException("Unknown vanilla Bedrock entity definition: " + identifier);
         }
@@ -74,6 +75,13 @@ public class BedrockEntityDefinition implements GeyserEntityDefinition {
 
     public @NonNull GeyserEntityProperties registeredProperties() {
         return registeredProperties;
+    }
+
+    public BedrockEntityDefinition copyForGeneration() {
+        GeyserEntityProperties properties = registeredProperties.copy();
+        return this instanceof CustomBedrockEntityDefinition
+            ? new CustomBedrockEntityDefinition(identifier, properties)
+            : new BedrockEntityDefinition(identifier, properties);
     }
 
     @Override
@@ -91,7 +99,7 @@ public class BedrockEntityDefinition implements GeyserEntityDefinition {
 
     @Override
     public boolean registered() {
-        return Registries.BEDROCK_ENTITY_DEFINITIONS.get().containsKey(identifier);
+        return EntityUtils.entityDefinitions().containsKey(identifier);
     }
 
     @Override

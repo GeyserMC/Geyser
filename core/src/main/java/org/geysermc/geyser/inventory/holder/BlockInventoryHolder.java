@@ -140,7 +140,10 @@ public class BlockInventoryHolder extends InventoryHolder {
             // Then, check to see if the interacted block is valid for this inventory by ensuring the block state identifier is valid
             // and the bedrock block is vanilla
             BlockState state = session.getGeyser().getWorldManager().blockAt(session, session.getLastInteractionBlockPosition());
-            if (!BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get().containsKey(state.javaId())) {
+            var generation = session.getContentGeneration();
+            if (generation == null
+                ? !BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get().containsKey(state.javaId())
+                : generation.customBlockStateOverride(state.javaId()) == null) {
                 if (isValidBlock(session, session.getLastInteractionBlockPosition(), state)) {
                     // We can safely use this block
                     container.setHolderPosition(session.getLastInteractionBlockPosition());

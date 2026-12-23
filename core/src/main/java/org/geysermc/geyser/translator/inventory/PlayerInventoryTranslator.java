@@ -70,10 +70,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.function.IntFunction;
+import java.util.function.Function;
 
 public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInventory> {
-    private static final IntFunction<ItemData> UNUSUABLE_CRAFTING_SPACE_BLOCK = InventoryUtils.createUnusableSpaceBlock(GeyserLocale.getLocaleStringLog("geyser.inventory.unusable_item.creative"));
+    private static final Function<GeyserSession, ItemData> UNUSUABLE_CRAFTING_SPACE_BLOCK = InventoryUtils.createUnusableSpaceBlock(GeyserLocale.getLocaleStringLog("geyser.inventory.unusable_item.creative"));
 
     public PlayerInventoryTranslator() {
         super(46);
@@ -139,7 +139,7 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
             slotPacket.setSlot(i + 27);
 
             if (session.getGameMode() == GameMode.CREATIVE) {
-                slotPacket.setItem(UNUSUABLE_CRAFTING_SPACE_BLOCK.apply(session.getUpstream().getProtocolVersion()));
+                slotPacket.setItem(UNUSUABLE_CRAFTING_SPACE_BLOCK.apply(session));
             } else {
                 slotPacket.setItem(inventory.getItem(i).getItemData(session));
             }

@@ -51,7 +51,6 @@ import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.LecternBlock;
 import org.geysermc.geyser.level.physics.Direction;
-import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.GeyserSession;
@@ -335,11 +334,17 @@ public class BlockBreakHandler {
             // If the block is custom or the breaking item is custom, we must keep track of break time ourselves
             ItemMapping mapping = item.getMapping(session);
             ItemDefinition customItem = item.has(DataComponentTypes.TOOL) ? CustomItemTranslator.getCustomItem(session, item.getAmount(), item.getAllComponents(), mapping) : null;
-            CustomBlockState blockStateOverride = BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(state.javaId());
+            var generation = session.getContentGeneration();
+            CustomBlockState blockStateOverride = generation == null
+                ? org.geysermc.geyser.registry.BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(state.javaId())
+                : generation.customBlockStateOverride(state.javaId());
             SkullCache.Skull skull = session.getSkullCache().getSkulls().get(position);
 
             this.serverSideBlockBreaking = false;
-            if (BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(state.javaId()) || blockStateOverride != null ||
+            boolean nonVanillaBlock = generation == null
+                ? org.geysermc.geyser.registry.BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(state.javaId())
+                : generation.hasNonVanillaBlock(state.javaId());
+            if (nonVanillaBlock || blockStateOverride != null ||
                 customItem != null || session.getItemMappings().getNonVanillaCustomItemIds().contains(item.getJavaId()) || (skull != null && skull.getBlockDefinition() != null)) {
                 this.serverSideBlockBreaking = true;
             }

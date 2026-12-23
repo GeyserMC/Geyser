@@ -31,6 +31,7 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
@@ -39,6 +40,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.CustomBlockPermutation;
 import org.geysermc.geyser.api.block.custom.CustomBlockState;
+import org.geysermc.geyser.api.block.custom.NonVanillaCustomBlockData;
 import org.geysermc.geyser.api.block.custom.component.BoxComponent;
 import org.geysermc.geyser.api.block.custom.component.CustomBlockComponents;
 import org.geysermc.geyser.api.block.custom.component.GeometryComponent;
@@ -59,6 +61,7 @@ import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.level.physics.PistonBehavior;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.registry.CustomContentBuildContext;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.mappings.MappingsConfigReader;
 import org.geysermc.geyser.registry.mappings.MappingsType;
@@ -104,15 +107,19 @@ public class CustomBlockRegistryPopulator {
      * @param stage the stage to populate
      */
     public static void populate(Stage stage) {
+        populate(stage, null);
+    }
+
+    public static void populate(Stage stage, @Nullable CustomContentBuildContext context) {
         if (!GeyserImpl.getInstance().config().gameplay().enableCustomContent()) {
             return;
         }
 
         switch (stage) {
             case DEFINITION -> populateBedrock();
-            case VANILLA_REGISTRATION -> populateVanilla();
-            case NON_VANILLA_REGISTRATION -> populateNonVanilla();
-            case CUSTOM_REGISTRATION -> registration();
+            case VANILLA_REGISTRATION -> populateVanilla(context);
+            case NON_VANILLA_REGISTRATION -> populateNonVanilla(context);
+            case CUSTOM_REGISTRATION -> registration(context);
             default -> throw new IllegalArgumentException("Unknown stage: " + stage);
         }
     }
@@ -178,16 +185,21 @@ public class CustomBlockRegistryPopulator {
     /**
      * Registers all vanilla custom blocks and skulls defined by API and mappings
      */
-    private static void populateVanilla() {
+    private static void populateVanilla(@Nullable CustomContentBuildContext context) {
         Int2ObjectMap<CustomBlockState> blockStateOverrides = new Int2ObjectOpenHashMap<>();
 
-        for (CustomSkull customSkull : BlockRegistries.CUSTOM_SKULLS.get().values()) {
+        for (CustomSkull customSkull : context == null
+            ? BlockRegistries.CUSTOM_SKULLS.get().values()
+            : context.customSkulls().values()) {
             CUSTOM_BLOCKS.add(customSkull.getCustomBlockData());
         }
 
         for(Map.Entry<String, CustomBlockState> entry : BLOCK_STATE_OVERRIDES_QUEUE.entrySet()) {
             int id = BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.getOrDefault(entry.getKey(), -1);
             if (id == -1) {
+                if (context != null) {
+                    throw new IllegalArgumentException("Invalid Java block state override: " + entry.getKey());
+                }
                 GeyserImpl.getInstance().getLogger().warning("Custom block state override for Java Identifier: " +
                         entry.getKey() + " could not be registered as it is not a valid block state.");
                 continue;
@@ -212,17 +224,28 @@ public class CustomBlockRegistryPopulator {
             }
             block.states().forEach((javaIdentifier, customBlockState) -> {
                 int id = BlockRegistries.JAVA_BLOCK_STATE_IDENTIFIER_TO_ID.getOrDefault(javaIdentifier, -1);
+                if (context != null && id == -1) {
+                    throw new IllegalArgumentException("Invalid Java block state override: " + javaIdentifier);
+                }
                 blockStateOverrides.put(id, customBlockState);
             });
         });
         CUSTOM_BLOCK_IDENTIFIERS = null;
 
-        BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.set(blockStateOverrides);
+        if (context == null) {
+            BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.set(blockStateOverrides);
+        } else {
+            context.customBlockStateOverrides(blockStateOverrides);
+        }
         if (!blockStateOverrides.isEmpty()) {
             GeyserImpl.getInstance().getLogger().info("Registered " + blockStateOverrides.size() + " custom block overrides.");
         }
 
-        BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.set(CUSTOM_BLOCK_ITEM_OVERRIDES);
+        if (context == null) {
+            BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.set(CUSTOM_BLOCK_ITEM_OVERRIDES);
+        } else {
+            context.customBlockItemOverrides(CUSTOM_BLOCK_ITEM_OVERRIDES);
+        }
         if (!CUSTOM_BLOCK_ITEM_OVERRIDES.isEmpty()) {
             GeyserImpl.getInstance().getLogger().info("Registered " + CUSTOM_BLOCK_ITEM_OVERRIDES.size() + " custom block item overrides.");
         }
@@ -231,7 +254,15 @@ public class CustomBlockRegistryPopulator {
     /**
      * Registers all non-vanilla custom blocks defined by API
      */
-    private static void populateNonVanilla() {
+    private static void populateNonVanilla(@Nullable CustomContentBuildContext context) {
+        if (context != null) {
+            if (!NON_VANILLA_BLOCK_STATE_OVERRIDES.isEmpty() ||
+                CUSTOM_BLOCKS.stream().anyMatch(NonVanillaCustomBlockData.class::isInstance)) {
+                throw new IllegalArgumentException("Runtime custom-content refresh does not support non-vanilla Java block registrations");
+            }
+            return;
+        }
+
         BlockRegistries.NON_VANILLA_BLOCK_STATE_OVERRIDES.set(NON_VANILLA_BLOCK_STATE_OVERRIDES);
 
         if (NON_VANILLA_BLOCK_STATE_OVERRIDES.isEmpty()) {
@@ -305,8 +336,12 @@ public class CustomBlockRegistryPopulator {
     /**
      * Registers all bedrock custom blocks defined in previous stages
      */
-    private static void registration() {
-        BlockRegistries.CUSTOM_BLOCKS.set(CUSTOM_BLOCKS.toArray(new CustomBlockData[0]));
+    private static void registration(@Nullable CustomContentBuildContext context) {
+        if (context == null) {
+            BlockRegistries.CUSTOM_BLOCKS.set(CUSTOM_BLOCKS.toArray(new CustomBlockData[0]));
+        } else {
+            context.customBlocks(new ArrayList<>(CUSTOM_BLOCKS));
+        }
         if (!CUSTOM_BLOCKS.isEmpty()) {
             GeyserImpl.getInstance().getLogger().info("Registered " + CUSTOM_BLOCKS.size() + " custom blocks.");
         }

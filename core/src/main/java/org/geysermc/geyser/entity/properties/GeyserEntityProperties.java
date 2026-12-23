@@ -37,6 +37,7 @@ import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityProperty;
 import org.geysermc.geyser.entity.properties.type.PropertyType;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.util.EntityUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +66,7 @@ public class GeyserEntityProperties {
     }
 
     public <T> void add(String entityType, @NonNull PropertyType<T, ? extends EntityProperty> property) {
-        if (!Registries.BEDROCK_ENTITY_PROPERTIES.get().isEmpty()) {
+        if (!EntityUtils.buildingCustomContentGeneration() && !Registries.BEDROCK_ENTITY_PROPERTIES.get().isEmpty()) {
             throw new IllegalStateException("Cannot add properties outside the GeyserDefineEntityProperties event!");
         }
 
@@ -90,6 +91,15 @@ public class GeyserEntityProperties {
         }
         this.properties.add(property);
         propertyIndices.put(name, properties.size() - 1);
+    }
+
+    public GeyserEntityProperties copy() {
+        GeyserEntityProperties copy = new GeyserEntityProperties();
+        if (properties != null) {
+            copy.properties = new ObjectArrayList<>(properties);
+            copy.propertyIndices = new Object2IntOpenHashMap<>(propertyIndices);
+        }
+        return copy;
     }
 
     public @NonNull List<PropertyType<?, ?>> getProperties() {

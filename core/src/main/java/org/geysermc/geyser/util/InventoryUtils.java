@@ -77,6 +77,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 
 public class InventoryUtils {
@@ -303,7 +304,7 @@ public class InventoryUtils {
      * @param description the description
      * @return the unusable space block
      */
-    public static IntFunction<ItemData> createUnusableSpaceBlock(String description) {
+    public static Function<GeyserSession, ItemData> createUnusableSpaceBlock(String description) {
         NbtMapBuilder root = NbtMap.builder();
         NbtMapBuilder display = NbtMap.builder();
 
@@ -312,14 +313,14 @@ public class InventoryUtils {
         display.putList("Lore", NbtType.STRING, Collections.singletonList(ChatColor.RESET + ChatColor.DARK_PURPLE + description));
 
         root.put("display", display.build());
-        return protocolVersion -> ItemData.builder()
-                .definition(getUnusableSpaceBlockDefinition(protocolVersion))
+        NbtMap tag = root.build();
+        return session -> ItemData.builder()
+                .definition(getUnusableSpaceBlockDefinition(session.getItemMappings()))
                 .count(1)
-                .tag(root.build()).build();
+                .tag(tag).build();
     }
 
-    private static ItemDefinition getUnusableSpaceBlockDefinition(int protocolVersion) {
-        ItemMappings mappings = Registries.ITEMS.forVersion(protocolVersion);
+    private static ItemDefinition getUnusableSpaceBlockDefinition(ItemMappings mappings) {
         String unusableSpaceBlock = GeyserImpl.getInstance().config().gameplay().unusableSpaceBlock();
         ItemDefinition itemDefinition = mappings.getDefinition(unusableSpaceBlock);
 

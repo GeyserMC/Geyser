@@ -217,7 +217,11 @@ public class RecipeUtil {
      */
     @Nullable
     private static List<ItemDescriptorWithCount> lookupBedrockTag(GeyserSession session, int[] items) {
-        var bedrockTags = Registries.TAGS.forVersion(session.getUpstream().getProtocolVersion());
+        int protocolVersion = session.getUpstream().getProtocolVersion();
+        var generation = session.getContentGeneration();
+        var bedrockTags = generation == null
+            ? Registries.TAGS.forVersion(protocolVersion)
+            : generation.tags(protocolVersion);
         String bedrockTag = bedrockTags.get(items);
         if (bedrockTag != null) {
             return Collections.singletonList(

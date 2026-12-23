@@ -50,6 +50,7 @@ import org.cloudburstmc.protocol.bedrock.codec.v2225.Bedrock_v2225;
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.cloudburstmc.protocol.bedrock.data.BlockPropertyData;
 import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.CustomBlockState;
@@ -60,6 +61,7 @@ import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.FlowerPotBlock;
 import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.registry.CustomContentBuildContext;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.populator.conversion.BlockRemapper;
 import org.geysermc.geyser.registry.populator.conversion.DeepFreezeConverter;
@@ -101,11 +103,27 @@ public final class BlockRegistryPopulator {
     }
 
     public static void populate(Stage stage) {
+        populate(stage, null);
+    }
+
+    public static void populate(Stage stage, @Nullable CustomContentBuildContext context) {
         switch (stage) {
             case PRE_INIT, POST_INIT -> nullifyBlocksNbt();
             case INIT_JAVA -> registerJavaBlocks();
-            case INIT_BEDROCK -> registerBedrockBlocks();
+            case INIT_BEDROCK -> registerBedrockBlocks(context);
             default -> throw new IllegalArgumentException("Unknown stage: " + stage);
+        }
+    }
+
+    public static void populateCustomContentMappings(CustomContentBuildContext context) {
+        if (!BlockRegistries.NON_VANILLA_BLOCK_STATE_OVERRIDES.get().isEmpty()) {
+            throw new IllegalArgumentException("Runtime custom-content refresh does not support non-vanilla Java block state registrations");
+        }
+        BLOCKS_NBT = loadBlockMappingsNbt();
+        try {
+            registerBedrockBlocks(context);
+        } finally {
+            BLOCKS_NBT = null;
         }
     }
 
@@ -123,7 +141,7 @@ public final class BlockRegistryPopulator {
         BLOCKS_NBT = null;
     }
 
-    private static void registerBedrockBlocks() {
+    private static void registerBedrockBlocks(@Nullable CustomContentBuildContext context) {
         ImmutableMap<ObjectIntPair<String>, BlockRemapper> blockMappers = ImmutableMap.<ObjectIntPair<String>, BlockRemapper>builder()
                 .put(ObjectIntPair.of("26_40", Bedrock_v2168.CODEC.getProtocolVersion()), ICanHasStates.INSTANCE)
                 .put(ObjectIntPair.of("26_50", Bedrock_v2193.CODEC.getProtocolVersion()), ICanHasMoreStates.INSTANCE)
@@ -180,9 +198,11 @@ public final class BlockRegistryPopulator {
                 }
             }
 
-            if (BlockRegistries.CUSTOM_BLOCKS.get().length != 0) {
+            CustomBlockData[] customBlocks = context == null ? BlockRegistries.CUSTOM_BLOCKS.get() :
+                context.customBlocks().toArray(CustomBlockData[]::new);
+            if (customBlocks.length != 0) {
                 CustomBlockRegistryPopulator.BLOCK_ID.set(CustomBlockRegistryPopulator.START_OFFSET);
-                for (CustomBlockData customBlock : BlockRegistries.CUSTOM_BLOCKS.get()) {
+                for (CustomBlockData customBlock : customBlocks) {
                     customBlockProperties.add(CustomBlockRegistryPopulator.generateBlockPropertyData(customBlock, protocolVersion));
                     CustomBlockRegistryPopulator.generateCustomBlockStates(customBlock, customBlockStates, customExtBlockStates);
                 }
@@ -207,7 +227,7 @@ public final class BlockRegistryPopulator {
             }
 
             Object2ObjectMap<CustomBlockState, GeyserBedrockBlock> customBlockStateDefinitions = Object2ObjectMaps.emptyMap();
-            if (BlockRegistries.CUSTOM_BLOCKS.get().length != 0) {
+            if (customBlocks.length != 0) {
                 customBlockStateDefinitions = new Object2ObjectOpenHashMap<>(customExtBlockStates.size());
                 for (int i = 0; i < customExtBlockStates.size(); i++) {
                     NbtMap tag = customBlockStates.get(i);
@@ -272,7 +292,9 @@ public final class BlockRegistryPopulator {
                 GeyserBedrockBlock vanillaBedrockDefinition = blockStateOrderedMap.get(bedrockTag);
 
                 GeyserBedrockBlock bedrockDefinition;
-                CustomBlockState blockStateOverride = BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaRuntimeId);
+                CustomBlockState blockStateOverride = context == null
+                    ? BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaRuntimeId)
+                    : context.customBlockStateOverride(javaRuntimeId);
                 if (blockStateOverride == null) {
                     bedrockDefinition = vanillaBedrockDefinition;
                     if (bedrockDefinition == null) {
@@ -343,7 +365,7 @@ public final class BlockRegistryPopulator {
                         || block == Blocks.BUBBLE_COLUMN || block == Blocks.KELP || block == Blocks.KELP_PLANT
                         || block == Blocks.SEAGRASS || block == Blocks.TALL_SEAGRASS;
 
-                if (waterlogged) {
+                if (context == null && waterlogged) {
                     BlockRegistries.WATERLOGGED.get().set(javaRuntimeId);
                 }
 
@@ -407,7 +429,7 @@ public final class BlockRegistryPopulator {
 
                     boolean waterlogged = javaState.waterlogged();
 
-                    if (waterlogged) {
+                    if (context == null && waterlogged) {
                         BlockRegistries.WATERLOGGED.register(set -> set.set(stateRuntimeId));
                     }
 
@@ -427,7 +449,7 @@ public final class BlockRegistryPopulator {
                 }
             });
 
-            BlockRegistries.BLOCKS.register(palette.valueInt(), builder.bedrockRuntimeMap(bedrockRuntimeMap)
+            BlockMappings mappings = builder.bedrockRuntimeMap(bedrockRuntimeMap)
                     .javaToBedrockBlocks(javaToBedrockBlocks)
                     .javaToVanillaBedrockBlocks(javaToVanillaBedrockBlocks)
                     .javaToBedrockIdentifiers(javaToBedrockIdentifiers)
@@ -439,18 +461,17 @@ public final class BlockRegistryPopulator {
                     .remappedVanillaIds(remappedVanillaIds)
                     .blockProperties(customBlockProperties)
                     .customBlockStateDefinitions(customBlockStateDefinitions)
-                    .build());
+                    .build();
+            if (context == null) {
+                BlockRegistries.BLOCKS.register(palette.valueInt(), mappings);
+            } else {
+                context.addBlockMappings(palette.valueInt(), mappings);
+            }
         }
     }
 
     private static void registerJavaBlocks() {
-        List<NbtMap> blocksNbt;
-        try (InputStream stream = GeyserImpl.getInstance().getBootstrap().getResourceOrThrow("mappings/blocks.nbt")) {
-            blocksNbt = ((NbtMap) NbtUtils.createGZIPReader(stream).readTag())
-                    .getList("bedrock_mappings", NbtType.COMPOUND);
-        } catch (Exception e) {
-            throw new AssertionError("Unable to load Java block mappings", e);
-        }
+        List<NbtMap> blocksNbt = loadBlockMappingsNbt();
 
         int javaRuntimeId = -1;
         for (BlockState javaBlockState : BlockRegistries.BLOCK_STATES.get()) {
@@ -472,6 +493,16 @@ public final class BlockRegistryPopulator {
 
         BlockRegistries.INTERACTIVE.set(toBlockStateSet(blockInteractionsJson.getAsJsonArray("always_consumes")));
         BlockRegistries.INTERACTIVE_MAY_BUILD.set(toBlockStateSet(blockInteractionsJson.getAsJsonArray("requires_may_build")));
+    }
+
+    private static List<NbtMap> loadBlockMappingsNbt() {
+        try (InputStream stream = GeyserImpl.getInstance().getBootstrap().getResourceOrThrow("mappings/blocks.nbt")) {
+            return ((NbtMap) NbtUtils.createGZIPReader(stream).readTag())
+                    .getList("bedrock_mappings", NbtType.COMPOUND);
+        } catch (Exception e) {
+            throw new AssertionError("Unable to load Java block mappings", e);
+        }
+
     }
 
     private static BitSet toBlockStateSet(JsonArray node) {

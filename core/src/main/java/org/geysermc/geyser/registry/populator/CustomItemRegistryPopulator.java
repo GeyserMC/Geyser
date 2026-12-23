@@ -112,6 +112,11 @@ public class CustomItemRegistryPopulator {
 
     public static void populate(Map<String, GeyserMappingItem> items, Multimap<Identifier, CustomItemDefinition> customItems,
                                 Multimap<Identifier, NonVanillaCustomItemDefinition> nonVanillaCustomItems) {
+        populate(items, customItems, nonVanillaCustomItems, false);
+    }
+
+    public static void populate(Map<String, GeyserMappingItem> items, Multimap<Identifier, CustomItemDefinition> customItems,
+                                Multimap<Identifier, NonVanillaCustomItemDefinition> nonVanillaCustomItems, boolean strict) {
         if (!GeyserImpl.getInstance().config().gameplay().enableCustomContent()) {
             return;
         }
@@ -122,6 +127,9 @@ public class CustomItemRegistryPopulator {
                 validateVanillaOverride(identifier, item, customItems, items);
                 customItems.get(identifier).add(item);
             } catch (CustomItemDefinitionRegisterException exception) {
+                if (strict) {
+                    throw new IllegalArgumentException("Invalid staged custom item definition " + item.bedrockIdentifier(), exception);
+                }
                 GeyserImpl.getInstance().getLogger().error("Not registering custom item definition (bedrock identifier=" + item.bedrockIdentifier() + "): " + exception.getMessage());
             }
         });

@@ -57,6 +57,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.PathMatcher;
 import java.util.ArrayList;
 import java.util.List;
@@ -146,6 +147,44 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
         cleanupRemotePacks();
 
         return defineEvent.getPacks();
+    }
+
+    /**
+     * Builds resource pack holders for a staged custom-content generation. Local packs are copied so
+     * changes to the source files cannot alter the packs retained by already-connected sessions.
+     */
+    public Map<UUID, ResourcePackHolder> loadCandidate(Path directory, Path generationDirectory, @Nullable Path skullResourcePack) throws IOException {
+        Files.createDirectories(directory);
+        Files.createDirectories(generationDirectory);
+        List<Path> resourcePacks;
+        try (Stream<Path> stream = Files.list(directory)) {
+            resourcePacks = new ArrayList<>(stream.filter(PACK_MATCHER::matches).toList());
+        }
+        if (skullResourcePack != null) {
+            resourcePacks = new ArrayList<>(resourcePacks);
+            resourcePacks.add(skullResourcePack);
+        }
+
+        GeyserLoadResourcePacksEvent loadEvent = new GeyserLoadResourcePacksEvent(resourcePacks);
+        GeyserImpl.getInstance().eventBus().fire(loadEvent);
+
+        Map<UUID, ResourcePackHolder> packs = new Object2ObjectOpenHashMap<>();
+        GeyserDefineResourcePacksEventImpl defineEvent = new GeyserDefineResourcePacksEventImpl(packs);
+        int index = 0;
+        for (Path path : loadEvent.resourcePacks()) {
+            Path snapshot = generationDirectory.resolve(index++ + "-" + path.getFileName());
+            Files.copy(path, snapshot, StandardCopyOption.REPLACE_EXISTING);
+            Path keyPath = path.resolveSibling(path.getFileName() + ".key");
+            if (Files.exists(keyPath)) {
+                Files.copy(keyPath, snapshot.resolveSibling(snapshot.getFileName() + ".key"), StandardCopyOption.REPLACE_EXISTING);
+            }
+            defineEvent.register(readPack(snapshot).build());
+        }
+        for (String url : GeyserImpl.getInstance().config().advanced().resourcePackUrls()) {
+            defineEvent.register(new GeyserUrlPackCodec(url).create());
+        }
+        GeyserImpl.getInstance().eventBus().fire(defineEvent);
+        return Map.copyOf(defineEvent.getPacks());
     }
 
     /**

@@ -39,6 +39,7 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomSkullsEvent;
 import org.geysermc.geyser.configuration.GeyserCustomSkullConfiguration;
 import org.geysermc.geyser.pack.SkullResourcePackManager;
 import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.registry.CustomContentBuildContext;
 import org.geysermc.geyser.registry.mappings.MappingsConfigReader;
 import org.geysermc.geyser.registry.mappings.MappingsType;
 import org.geysermc.geyser.registry.type.CustomSkull;
@@ -59,6 +60,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
@@ -68,26 +70,38 @@ public class CustomSkullRegistryPopulator {
     private static final Pattern SKULL_HASH_PATTERN = Pattern.compile("^[a-fA-F0-9]+$");
 
     public static void populate() {
-        SkullResourcePackManager.SKULL_SKINS.clear(); // Remove skins after reloading
-        BlockRegistries.CUSTOM_SKULLS.set(Object2ObjectMaps.emptyMap());
+        populate(null);
+    }
+
+    public static void populate(CustomContentBuildContext context) {
+        Map<String, Path> skinCache = context == null ? SkullResourcePackManager.SKULL_SKINS : new HashMap<>();
+        Map<String, CustomSkull> skulls = new Object2ObjectOpenHashMap<>();
+        if (context == null) {
+            skinCache.clear();
+            BlockRegistries.CUSTOM_SKULLS.set(Object2ObjectMaps.emptyMap());
+        }
 
         if (!GeyserImpl.getInstance().config().gameplay().enableCustomContent()) {
             return;
         }
 
-        // Try to migrate the legacy custom-skulls.yml file
-        try {
-            GeyserBootstrap bootstrap = GeyserImpl.getInstance().getBootstrap();
-            File skullConfigFile = bootstrap.getConfigFolder().resolve("custom-skulls.yml").toFile();
-            if (skullConfigFile.exists()) {
-                GeyserCustomSkullConfiguration skullConfig = FileUtils.loadConfig(skullConfigFile, GeyserCustomSkullConfiguration.class);
-                tryMigrateLegacyConfigToMappingsFile(skullConfig, skullConfigFile);
+        if (context == null) {
+            // Try to migrate the legacy custom-skulls.yml file
+            try {
+                GeyserBootstrap bootstrap = GeyserImpl.getInstance().getBootstrap();
+                File skullConfigFile = bootstrap.getConfigFolder().resolve("custom-skulls.yml").toFile();
+                if (skullConfigFile.exists()) {
+                    GeyserCustomSkullConfiguration skullConfig = FileUtils.loadConfig(skullConfigFile, GeyserCustomSkullConfiguration.class);
+                    tryMigrateLegacyConfigToMappingsFile(skullConfig, skullConfigFile);
+                }
+            } catch (IOException exception) {
+                GeyserImpl.getInstance().getLogger().severe(GeyserLocale.getLocaleStringLog("geyser.config.failed"), exception);
             }
-        } catch (IOException exception) {
-            GeyserImpl.getInstance().getLogger().severe(GeyserLocale.getLocaleStringLog("geyser.config.failed"), exception);
         }
 
-        BlockRegistries.CUSTOM_SKULLS.set(new Object2ObjectOpenHashMap<>());
+        if (context == null) {
+            BlockRegistries.CUSTOM_SKULLS.set(new Object2ObjectOpenHashMap<>());
+        }
 
         List<String> profiles = new ArrayList<>();
         List<String> usernames = new ArrayList<>();
@@ -116,6 +130,9 @@ public class CustomSkullRegistryPopulator {
 
         GeyserImpl.getInstance().getEventBus().fire(event);
 
+        // Unresolvable or invalid single skull definitions are skipped here just as they are at startup;
+        // a pack that lists a name Mojang cannot resolve (or is offline while refreshing) must not make
+        // the whole refresh unusable. Real build failures still abort the candidate generation.
         usernames.forEach((username) -> {
             String profile = getProfileFromUsername(username);
             if (profile != null) {
@@ -150,15 +167,23 @@ public class CustomSkullRegistryPopulator {
             }
 
             try {
-                SkullResourcePackManager.cacheSkullSkin(skinHash);
-                BlockRegistries.CUSTOM_SKULLS.register(skinHash, new CustomSkull(skinHash));
+                SkullResourcePackManager.cacheSkullSkin(skinHash, skinCache);
+                skulls.put(skinHash, new CustomSkull(skinHash));
             } catch (IOException e) {
                 GeyserImpl.getInstance().getLogger().error("Failed to cache skin for skull texture " + skinHash + " This skull will not be added as a custom block.", e);
             }
         });
 
-        if (!BlockRegistries.CUSTOM_SKULLS.get().isEmpty()) {
-            GeyserImpl.getInstance().getLogger().info("Registered " + BlockRegistries.CUSTOM_SKULLS.get().size() + " custom skulls as custom blocks.");
+        if (context == null) {
+            BlockRegistries.CUSTOM_SKULLS.set(skulls);
+        } else {
+            context.customSkulls(skulls);
+            for (Map.Entry<String, Path> entry : skinCache.entrySet()) {
+                context.addSkullSkin(entry.getKey(), entry.getValue());
+            }
+        }
+        if (!skulls.isEmpty()) {
+            GeyserImpl.getInstance().getLogger().info("Registered " + skulls.size() + " custom skulls as custom blocks.");
         }
     }
 

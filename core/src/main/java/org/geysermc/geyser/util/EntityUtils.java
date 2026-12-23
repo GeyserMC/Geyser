@@ -64,6 +64,7 @@ import org.geysermc.geyser.entity.type.living.animal.HappyGhastEntity;
 import org.geysermc.geyser.entity.type.living.animal.horse.CamelEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
+import org.geysermc.geyser.registry.CustomContentBuildContext;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
@@ -79,15 +80,20 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class EntityUtils {
 
     private static final AtomicInteger RUNTIME_ID_ALLOCATOR = new AtomicInteger(100000);
+    private static final ThreadLocal<CustomContentBuildContext> CUSTOM_CONTENT_CONTEXT = new ThreadLocal<>();
+    private static Map<Identifier, BedrockEntityDefinition> vanillaDefinitionTemplates;
 
     /**
      * A constant array of the two hands that a player can interact with an entity.
@@ -364,13 +370,45 @@ public final class EntityUtils {
     }
 
     public static void callEntityEvents() {
+        callEntityEvents(null);
+    }
+
+    public static void callEntityEvents(CustomContentBuildContext context) {
+        if (context == null && vanillaDefinitionTemplates == null) {
+            Map<Identifier, BedrockEntityDefinition> templates = new HashMap<>();
+            Registries.BEDROCK_ENTITY_DEFINITIONS.get().forEach((identifier, definition) -> {
+                if (definition.vanilla()) {
+                    templates.put(identifier, definition.copyForGeneration());
+                }
+            });
+            vanillaDefinitionTemplates = Map.copyOf(templates);
+        } else if (context != null) {
+            if (vanillaDefinitionTemplates == null) {
+                throw new IllegalStateException("Vanilla entity definitions have not been initialized");
+            }
+            Map<Identifier, BedrockEntityDefinition> definitions = new HashMap<>();
+            vanillaDefinitionTemplates.forEach((identifier, definition) -> definitions.put(identifier, definition.copyForGeneration()));
+            context.entityDefinitions(definitions);
+            CUSTOM_CONTENT_CONTEXT.set(context);
+        }
+
+        try {
+            callEntityEventsInternal(context);
+        } finally {
+            if (context != null) {
+                CUSTOM_CONTENT_CONTEXT.remove();
+            }
+        }
+    }
+
+    private static void callEntityEventsInternal(CustomContentBuildContext context) {
         // entities would be initialized before these events are called
         List<CustomBedrockEntityDefinition> customEntities = new ArrayList<>();
         GeyserImpl.getInstance().getEventBus().fire(new GeyserDefineEntitiesEvent() {
 
             @Override
             public @NonNull Collection<GeyserEntityDefinition> entities() {
-                return Collections.unmodifiableCollection(Registries.BEDROCK_ENTITY_DEFINITIONS.get().values());
+                return Collections.unmodifiableCollection(entityDefinitions().values());
             }
 
             @Override
@@ -387,14 +425,30 @@ public final class EntityUtils {
                 if (entityDefinition.registered()) {
                     throw new IllegalStateException("Duplicate custom entity definition: " + entityDefinition.identifier());
                 }
-                Registries.BEDROCK_ENTITY_DEFINITIONS.register(bedrockEntityDefinition.identifier(), bedrockEntityDefinition);
-                customEntities.add(bedrockEntityDefinition);
+                if (context == null) {
+                    Registries.BEDROCK_ENTITY_DEFINITIONS.register(bedrockEntityDefinition.identifier(), bedrockEntityDefinition);
+                    customEntities.add(bedrockEntityDefinition);
+                } else {
+                    CustomBedrockEntityDefinition candidateDefinition =
+                        (CustomBedrockEntityDefinition) bedrockEntityDefinition.copyForGeneration();
+                    context.addEntityDefinition(candidateDefinition);
+                    customEntities.add(candidateDefinition);
+                }
             }
         });
 
-        if (!customEntities.isEmpty()) {
+        if (!customEntities.isEmpty() || context != null) {
             NbtMap nbt = Registries.BEDROCK_ENTITY_IDENTIFIERS.get();
-            List<NbtMap> idlist = new ArrayList<>(nbt.getList("idlist", NbtType.COMPOUND));
+            List<NbtMap> idlist = new ArrayList<>();
+            if (context == null) {
+                idlist.addAll(nbt.getList("idlist", NbtType.COMPOUND));
+            } else {
+                for (NbtMap entry : nbt.getList("idlist", NbtType.COMPOUND)) {
+                    if (entry.getString("id").startsWith("minecraft:")) {
+                        idlist.add(entry);
+                    }
+                }
+            }
 
             for (BedrockEntityDefinition definition : customEntities) {
                 idlist.add(NbtMap.builder()
@@ -412,7 +466,11 @@ public final class EntityUtils {
                 .putList("idlist", NbtType.COMPOUND, idlist)
                 .build();
 
-            Registries.BEDROCK_ENTITY_IDENTIFIERS.set(newIdentifiers);
+            if (context == null) {
+                Registries.BEDROCK_ENTITY_IDENTIFIERS.set(newIdentifiers);
+            } else {
+                context.entityIdentifiers(newIdentifiers);
+            }
             if (!customEntities.isEmpty()) {
                 GeyserImpl.getInstance().getLogger().info("Registered " + customEntities.size() + " custom entities");
             }
@@ -484,7 +542,7 @@ public final class EntityUtils {
             @Override
             public @NonNull Collection<GeyserEntityProperty<?>> properties(@NonNull Identifier identifier) {
                 Objects.requireNonNull(identifier);
-                var definition = Registries.BEDROCK_ENTITY_DEFINITIONS.get(identifier);
+                var definition = entityDefinitions().get(identifier);
                 if (definition == null) {
                     throw new IllegalArgumentException("Unknown entity type: " + identifier);
                 }
@@ -492,20 +550,33 @@ public final class EntityUtils {
             }
         });
 
-        for (var definition : Registries.BEDROCK_ENTITY_DEFINITIONS.get().values()) {
+        Set<NbtMap> properties = context == null ? Registries.BEDROCK_ENTITY_PROPERTIES.get() : new java.util.HashSet<>();
+        for (var definition : entityDefinitions().values()) {
             if (!definition.registeredProperties().isEmpty()) {
-                Registries.BEDROCK_ENTITY_PROPERTIES.get().add(definition.registeredProperties().toNbtMap(definition.identifier().toString()));
+                properties.add(definition.registeredProperties().toNbtMap(definition.identifier().toString()));
             }
+        }
+        if (context != null) {
+            context.addEntityProperties(properties);
         }
     }
 
     private static <T> void registerProperty(Identifier entityType, PropertyType<T, ?> property) {
-        var definition = Registries.BEDROCK_ENTITY_DEFINITIONS.get(entityType);
+        var definition = entityDefinitions().get(entityType);
         if (definition == null) {
             throw new IllegalArgumentException("Unknown entity type: " + entityType);
         }
 
         definition.registeredProperties().add(entityType.toString(), property);
+    }
+
+    public static Map<Identifier, BedrockEntityDefinition> entityDefinitions() {
+        CustomContentBuildContext context = CUSTOM_CONTENT_CONTEXT.get();
+        return context == null ? Registries.BEDROCK_ENTITY_DEFINITIONS.get() : context.entityDefinitions();
+    }
+
+    public static boolean buildingCustomContentGeneration() {
+        return CUSTOM_CONTENT_CONTEXT.get() != null;
     }
 
     private EntityUtils() {

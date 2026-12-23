@@ -86,6 +86,7 @@ import org.geysermc.geyser.network.RaknetServer;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.network.bedrock.nethernet.NetherNetServer;
 import org.geysermc.geyser.ping.GeyserLegacyPingPassthrough;
+import org.geysermc.geyser.registry.CustomContentManager;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.loader.ResourcePackLoader;
 import org.geysermc.geyser.registry.mappings.BuiltInMappings;
@@ -158,6 +159,7 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
     private static final Pattern IP_REGEX = Pattern.compile("\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b");
 
     private final SessionManager sessionManager = new SessionManager();
+    private final CustomContentManager customContentManager = new CustomContentManager();
 
     private FloodgateCipher cipher;
     private @Nullable FloodgateSkinUploader skinUploader;
@@ -313,6 +315,7 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
         SkinProvider.registerCacheImageTask(this);
 
         Registries.RESOURCE_PACKS.load();
+        customContentManager.initialize();
         Registries.WAYPOINT_STYLE_MAPPINGS.load();
 
         if (!Boolean.getBoolean("Geyser.HideProxyProtocolWarnings")) {
@@ -792,6 +795,11 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
     @NonNull
     public Path packDirectory() {
         return bootstrap.getConfigFolder().resolve("packs");
+    }
+
+    @Override
+    public CompletableFuture<Void> refreshCustomContent() {
+        return customContentManager.refresh();
     }
 
     @Override

@@ -43,6 +43,7 @@ import org.jspecify.annotations.Nullable;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Represents the API used in Geyser.
@@ -121,6 +122,27 @@ public interface GeyserApi extends GeyserApiBase {
      * @return the path to the Geyser packs directory
      */
     Path packDirectory();
+
+    /**
+     * Rebuilds the supported custom Bedrock content and resource-pack catalogs without restarting Geyser.
+     * Calls are serialized and candidate construction runs asynchronously. The normal startup event sequence
+     * remains unchanged; this method re-invokes the custom-content and resource-pack registration callbacks
+     * against an unpublished staging generation. Callbacks must be safe to run more than once, register through
+     * the event APIs, and must not mutate active Geyser registries directly.
+     *
+     * <p>On successful completion, the complete pack and catalog generation is atomically published for
+     * new and reconnecting Bedrock sessions. Existing sessions retain the generation they captured at
+     * login and are not updated in place; callers that need them to receive the new content must
+     * disconnect them so they reconnect. Completion does not indicate that a client has accepted or
+     * downloaded any resource pack.</p>
+     *
+     * <p>Refresh currently supports vanilla-based custom items, vanilla-state custom blocks and their item
+     * forms, custom skulls, custom entity definitions/properties, and resource packs. Refreshes requiring
+     * non-vanilla Java item or block registry IDs fail without replacing the active generation.</p>
+     *
+     * @return a future completed after publication, or exceptionally if candidate construction or validation fails
+     */
+    CompletableFuture<Void> refreshCustomContent();
 
     /**
      * Gets {@link PlatformType} the extension is running on

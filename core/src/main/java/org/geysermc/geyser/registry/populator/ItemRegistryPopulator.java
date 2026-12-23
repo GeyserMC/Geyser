@@ -56,6 +56,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemGroup;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemVersion;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
@@ -81,6 +82,7 @@ import org.geysermc.geyser.item.type.BlockItem;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.registry.BlockRegistries;
+import org.geysermc.geyser.registry.CustomContentBuildContext;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.populator.conversion.ItemRemapper;
@@ -147,6 +149,10 @@ public class ItemRegistryPopulator {
 
     // TODO: ideally split the populating of the Java ITEM registry (non-vanilla items) from the populating of item mappings
     public static void populate() {
+        populate(null);
+    }
+
+    public static void populate(@Nullable CustomContentBuildContext context) {
         List<PaletteVersion> paletteVersions = new ArrayList<>(4);
         paletteVersions.add(new PaletteVersion("26_40", Bedrock_v2168.CODEC.getProtocolVersion(), WildernessBoundConverter.itemMappings()));
         paletteVersions.add(new PaletteVersion("26_50", Bedrock_v2193.CODEC.getProtocolVersion()));
@@ -168,7 +174,10 @@ public class ItemRegistryPopulator {
         Multimap<Identifier, CustomItemDefinition> customItems = MultimapBuilder.hashKeys().arrayListValues().build();
         Multimap<Identifier, NonVanillaCustomItemDefinition> nonVanillaCustomItems = MultimapBuilder.hashKeys().arrayListValues().build();
 
-        CustomItemRegistryPopulator.populate(items, customItems, nonVanillaCustomItems);
+        CustomItemRegistryPopulator.populate(items, customItems, nonVanillaCustomItems, context != null);
+        if (context != null && !nonVanillaCustomItems.isEmpty()) {
+            throw new IllegalArgumentException("Runtime custom-content refresh does not support non-vanilla Java item registrations");
+        }
 
         // We can reduce some operations as Java information is the same across all palette versions
         boolean firstMappingsPass = true;
@@ -254,8 +263,11 @@ public class ItemRegistryPopulator {
             noBlockDefinitions.add("minecraft:structure_block");
             noBlockDefinitions.add("minecraft:structure_void");
 
+            BlockMappings blockMappings = context == null
+                ? BlockRegistries.BLOCKS.forVersion(palette.protocolVersion())
+                : context.blockMappings(palette.protocolVersion());
             AtomicInteger creativeNetId = new AtomicInteger();
-            CreativeItemRegistryPopulator.populate(palette, definitions, items, (itemBuilder, groupId) -> {
+            CreativeItemRegistryPopulator.populate(palette, blockMappings, definitions, items, (itemBuilder, groupId) -> {
                 ItemData item = itemBuilder.netId(creativeNetId.incrementAndGet()).build();
                 creativeItems.add(new CreativeItemData(item, item.getNetId(), groupId));
 
@@ -283,8 +295,6 @@ public class ItemRegistryPopulator {
             Map<String, Integer> creativeGroupIds = new Object2IntOpenHashMap<>();
             Map<CreativeItemCategory, Integer> lastCreativeGroupIds = new Object2IntOpenHashMap<>();
             CreativeItemRegistryPopulator.readCreativeItemGroups(palette, creativeItems, creativeItemGroups, creativeGroupIds, lastCreativeGroupIds);
-
-            BlockMappings blockMappings = BlockRegistries.BLOCKS.forVersion(palette.protocolVersion());
 
             Set<Item> javaOnlyItems = new ObjectOpenHashSet<>();
             Collections.addAll(javaOnlyItems, Items.SPECTRAL_ARROW, Items.TIPPED_ARROW, Items.KNOWLEDGE_BOOK, Items.DEBUG_STICK);
@@ -325,7 +335,9 @@ public class ItemRegistryPopulator {
 
                     // We'll do this here for custom blocks we want in the creative inventory so we can piggyback off the existing logic to find these
                     // blocks in creativeItems
-                    CustomBlockData customBlockData = BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.getOrDefault(javaItem.javaKey().asString(), null);
+                    CustomBlockData customBlockData = context == null
+                        ? BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.getOrDefault(javaItem.javaKey().asString(), null)
+                        : context.customBlockItemOverride(javaItem.javaKey().asString());
                     if (customBlockData != null) {
                         // this block has a custom item override and thus we should use its runtime ID for the ItemMapping
                         if (customBlockData.includedInCreativeInventory()) {
@@ -552,6 +564,9 @@ public class ItemRegistryPopulator {
 
                             customIdMappings.put(customMapping.integerId(), customItemIdentifier.toString());
                         } catch (InvalidItemComponentsException exception) {
+                            if (context != null) {
+                                throw new IllegalArgumentException("Invalid staged custom item definition " + customItem.bedrockIdentifier(), exception);
+                            }
                             if (firstMappingsPass) {
                                 GeyserImpl.getInstance().getLogger().error("Not registering custom item (bedrock identifier=" + customItem.bedrockIdentifier() + ")!", exception);
                             }
@@ -648,17 +663,25 @@ public class ItemRegistryPopulator {
                         creativeItems.add(creativeItemData);
                     }
                 } catch (InvalidItemComponentsException exception) {
+                    if (context != null) {
+                        throw new IllegalArgumentException("Invalid staged non-vanilla custom item " + customItem.identifier(), exception);
+                    }
                     GeyserImpl.getInstance().getLogger().error("Not registering non-vanilla custom item (identifier=" + customItem.identifier() + ")!", exception);
                 }
             }
 
             Set<CustomBlockData> skullBlocks = new ObjectOpenHashSet<>();
-            for (CustomSkull skull : BlockRegistries.CUSTOM_SKULLS.get().values()) {
+            for (CustomSkull skull : context == null
+                ? BlockRegistries.CUSTOM_SKULLS.get().values()
+                : context.customSkulls().values()) {
                 skullBlocks.add(skull.getCustomBlockData());
             }
 
             // Register the item forms of custom blocks
-            for (CustomBlockData customBlock : BlockRegistries.CUSTOM_BLOCKS.get()) {
+            List<CustomBlockData> customBlocks = context == null
+                ? List.of(BlockRegistries.CUSTOM_BLOCKS.get())
+                : context.customBlocks();
+            for (CustomBlockData customBlock : customBlocks) {
                 // We might've registered it already with the vanilla blocks so check first
                 if (customBlockItemDefinitions.containsKey(customBlock)) {
                     continue;
@@ -680,6 +703,9 @@ public class ItemRegistryPopulator {
                     try {
                         definition = registerSkullItem(identifier, items.get("minecraft:player_head"), customProtocolId, palette.protocolVersion, firstMappingsPass);
                     } catch (InvalidItemComponentsException exception) {
+                        if (context != null) {
+                            throw new IllegalArgumentException("Unable to stage custom skull item " + identifier, exception);
+                        }
                         GeyserImpl.getInstance().getLogger().error("Failed to register the item form of custom skull " + identifier + "!", exception);
                     }
                 }
@@ -756,7 +782,11 @@ public class ItemRegistryPopulator {
                     .customBlockItemDefinitions(customBlockItemDefinitions)
                     .build();
 
-            Registries.ITEMS.register(palette.protocolVersion(), itemMappings);
+            if (context == null) {
+                Registries.ITEMS.register(palette.protocolVersion(), itemMappings);
+            } else {
+                context.addItemMappings(palette.protocolVersion(), itemMappings);
+            }
 
             firstMappingsPass = false;
         }
