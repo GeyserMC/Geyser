@@ -31,7 +31,7 @@ import org.cloudburstmc.protocol.bedrock.data.camera.CameraEase;
 import org.cloudburstmc.protocol.bedrock.data.camera.CameraSetInstruction;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.CameraInstructionPacket;
-import org.geysermc.geyser.api.bedrock.camera.CameraPerspective;
+import org.cloudburstmc.protocol.common.util.OptionalBoolean;
 import org.geysermc.geyser.api.entity.data.GeyserEntityDataTypes;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.impl.camera.CameraDefinitions;
@@ -42,7 +42,6 @@ import java.util.Objects;
 
 public final class EntitySpectateHelper {
 
-    private static final int FREE_PRESET = CameraPerspective.FREE.ordinal();
     private static final double DISTANCE = 4.0;
     private static final float EYE_HEIGHT_RATIO = 0.85f;
 
@@ -125,6 +124,10 @@ public final class EntitySpectateHelper {
     }
 
     private static void sendCamera(GeyserSession session, Entity entity, SpectateMode mode) {
+        // A camera switched to through the API, or an animation, replaces the spectator view for now
+        if (!session.getCameraData().isSpectatorViewActive()) {
+            return;
+        }
         float yaw = entity.getHeadYaw();
         float pitch = entity.getPitch();
         Vector3f forward = MathUtils.calculateViewVector(pitch, yaw);
@@ -156,11 +159,15 @@ public final class EntitySpectateHelper {
 
         CameraInstructionPacket packet = new CameraInstructionPacket();
         CameraSetInstruction set = new CameraSetInstruction();
-        set.setPreset(CameraDefinitions.getById(FREE_PRESET));
+        set.setPreset(CameraDefinitions.spectator());
         set.setPos(Vector3f.from(cx, cy, cz));
         set.setRot(rot);
         set.setEase(new CameraSetInstruction.EaseData(CameraEase.LINEAR, 0.15f));
         packet.setSetInstruction(set);
+        // A target sent through the API reaches every free preset, this one too, and a camera with a target does not
+        // move to an eased set's position. A remove target only reaches the active camera, which is this one from the
+        // second packet on, since the client switches cameras after the batch (1.26.70).
+        packet.setRemoveTarget(OptionalBoolean.of(true));
         session.sendUpstreamPacket(packet);
     }
 

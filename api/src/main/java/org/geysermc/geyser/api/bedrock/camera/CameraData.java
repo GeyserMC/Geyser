@@ -48,19 +48,19 @@ import java.util.concurrent.CompletableFuture;
  * This interface holds all the methods that relate to a client's camera.
  * Can be accessed through {@link GeyserConnection#camera()}.
  * <p>
- * The camera can be used from the {@link SessionJoinEvent} on, from any thread. Changes are applied in the order they
- * are asked for on the thread Geyser runs the connection on, and the getters show what was applied there; called from
- * another thread, they can lag behind a change asked for just before. Invalid arguments throw on the calling thread.
+ * Use the camera from the {@link SessionJoinEvent} on. Changes apply in call order on the thread of the connection.
+ * Getters such as {@link #currentSet()}, called from another thread, can briefly lag behind, and invalid arguments
+ * throw on the calling thread.
  * <p>
- * While the player spectates an entity in spectator mode, Geyser moves the camera itself. Camera changes asked for in
- * that time are remembered and applied once spectating ends, without their fades and eases. Of these, only
- * {@link #sendCameraFade(CameraFade)} still takes effect at once, and animations cannot be played. An animation that is
- * already playing keeps playing over the spectated view, since the client cannot end one early (1.26.70). Camera
- * shakes, the camera lock, fog and HUD elements are not part of this and work as usual.
+ * While the player spectates an entity, Geyser shows its view. A camera switched to with
+ * {@link #setCamera(CameraSet)}, {@link #sendCameraPosition(CameraPosition)} or
+ * {@link #forceCameraPerspective(CameraPerspective)} replaces it, also after spectating ends, and
+ * {@link #clearCameraInstructions()} brings it back. {@link #playAnimation(CameraAnimation)} pauses it, and
+ * {@link #setFov(Float)} and {@link #sendCameraFade(CameraFade)} apply as usual.
  * <p>
- * When the player moves to another dimension or world, a free camera is dropped and the player gets their own camera
- * back; other cameras stay. Dying and respawning in the same dimension keeps the camera. A switch to another server
- * behind a proxy gives the player their normal camera back, like {@link #clearCameraInstructions()}.
+ * A move to another dimension or world clears a free camera, since its position belongs to the old world; other
+ * cameras move with the player and stay. A respawn keeps the camera, and a server switch behind a proxy clears it
+ * like {@link #clearCameraInstructions()}.
  */
 public interface CameraData {
 
@@ -314,8 +314,7 @@ public interface CameraData {
      *
      * @param animation the animation to play
      * @return a future that completes with true once the animation has run out, or with false at once if it was not
-     *         played because an animation is still playing or the player spectates an entity, or when the player
-     *         disconnects first
+     *         played because an animation is still playing, or when the player disconnects first
      * @throws IllegalArgumentException if the animation's preset is not registered for this connection
      * @since 2.13.0
      */
@@ -370,7 +369,7 @@ public interface CameraData {
     boolean isFading();
 
     /**
-     * Gets the preset last switched to through this API. While the player spectates an entity, this is the preset that
+     * Gets the preset last switched to through this API. While Geyser shows the spectated view, this is the preset that
      * comes back once spectating ends. After {@link #sendCameraPosition(CameraPosition)} it can be one of Geyser's own
      * {@code geyser:free_*} presets.
      *

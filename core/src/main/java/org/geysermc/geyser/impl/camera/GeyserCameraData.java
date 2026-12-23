@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -67,7 +67,6 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -126,7 +125,7 @@ public class GeyserCameraData implements CameraData {
      * When the last animation ends on the client, from {@link System#nanoTime()}. The client only drops an animation's
      * key frames once it runs out, so this is kept through clears and server switches.
      */
-    private volatile long animationEndsAt;
+    volatile long animationEndsAt;
 
     /**
      * When the last fade ends on the client, from {@link System#nanoTime()}. Nothing ends a fade that is showing early,
@@ -165,21 +164,14 @@ public class GeyserCameraData implements CameraData {
     private int activations;
     private volatile @Nullable CompletableFuture<Boolean> runningAnimation;
     /**
-     * The last pose asked for per free preset. The client keeps each one, even through a clear, but spectating moves
-     * minecraft:free, so the pose is sent again when spectating ends.
-     */
-    private final Map<Identifier, Pose> poses = new HashMap<>();
-    /**
-     * While the player spectates an entity, Geyser moves the free camera every tick. Requests then only change what is
-     * recorded here, and the result is sent once spectating ends.
+     * While the player spectates an entity, Geyser's spectator view moves its own geysermc:spectator camera every tick.
      */
     private boolean spectating;
-    private final Set<Identifier> offsetOverridesBeforeSpectating = new HashSet<>();
-    private boolean fovChangedWhileSpectating;
     /**
-     * Whether spectating moved minecraft:free on the client and its pose in {@link #poses} was not sent again since.
+     * Whether a camera was switched to through the API while spectating, which replaces the spectator view until a
+     * clear or the end of spectating.
      */
-    private boolean freePoseStale;
+    private boolean spectatingOverridden;
 
     public GeyserCameraData(GeyserSession session) {
         this.session = session;
@@ -197,6 +189,8 @@ public class GeyserCameraData implements CameraData {
     }
 
     private void clear() {
+        // Hands the camera back to the spectator view, which takes over with its next tick
+        this.spectatingOverridden = false;
         CameraInstructionPacket packet = new CameraInstructionPacket();
         if (attachedEntity != null) {
             packet.setDetachFromEntity(OptionalBoolean.of(true));
@@ -241,7 +235,7 @@ public class GeyserCameraData implements CameraData {
         Identifier preset = Identifier.of(perspective.id());
         // Compared on the event loop, after the switches asked for before this one
         session.ensureInEventLoop(() -> {
-            if (!preset.equals(this.preset)) {
+            if (!preset.equals(this.preset) || isSpectatorViewActive()) {
                 setCamera(GeyserCameraPreset.builtIn(CameraPreset.class, preset));
             }
         });
@@ -466,7 +460,9 @@ public class GeyserCameraData implements CameraData {
         Entity lookAt = spawned(set.lookAt());
         Entity attach = spawned(set.attachedTo());
 
-        GeyserCameraSet current = this.currentSet;
+        // The client shows the spectator view, not the current set
+        GeyserCameraSet current = isSpectatorViewActive() ? null : this.currentSet;
+        this.spectatingOverridden = spectating;
         // Only a change to another entity: whether the client restores the set's rotation after a bare remove target is unverified
         boolean rebinds = lookAt != null || attach != null;
         if (rebinds && current != null && fade == null && !set.equals(current) && set.withoutBindings().equals(current.withoutBindings())) {
@@ -493,7 +489,6 @@ public class GeyserCameraData implements CameraData {
                 Vector2f rotation = set.rotation() != null ? set.rotation() : definedAs != null ? definedAs.rotation() : null;
                 instruction.setRot(rotation);
             }
-            restoreFreePose(instruction, entry);
         }
 
         applyOffsets(instruction, entry, set);
@@ -518,12 +513,11 @@ public class GeyserCameraData implements CameraData {
             this.fov = set.fov();
         }
 
-        // A set made while spectating is sent later without its fade
-        if (fade != null && !spectating) {
+        if (fade != null) {
             fadeSent(fade);
         }
         send(packet);
-        activated(entry, set, Pose.of(instruction));
+        activated(entry, set);
     }
 
     private static @Nullable Entity spawned(@Nullable GeyserEntity entity) {
@@ -599,10 +593,13 @@ public class GeyserCameraData implements CameraData {
     }
 
     private void play(GeyserCameraAnimation geyserAnimation, CameraPresetRegistry.Entry entry, CompletableFuture<Boolean> finished) {
-        if (isAnimationPlaying() || spectating) {
+        if (isAnimationPlaying()) {
             finished.complete(false);
             return;
         }
+        // Set first, so the spectator view pauses and the animation is sent
+        long length = (long) (geyserAnimation.durationSeconds() * 1e9) + NETWORK_MARGIN;
+        this.animationEndsAt = System.nanoTime() + length;
 
         // When the animation ends the client puts the camera at the pose of the last set, so this set carries the end pose
         CameraSetInstruction instruction = new CameraSetInstruction();
@@ -610,7 +607,6 @@ public class GeyserCameraData implements CameraData {
         instruction.setPos(geyserAnimation.restingPoint());
         CameraRotationKeyFrame end = geyserAnimation.lastRotation();
         instruction.setRot(upright(end.pitch(), end.yaw()));
-        restoreFreePose(instruction, entry);
 
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setSetInstruction(instruction);
@@ -622,10 +618,7 @@ public class GeyserCameraData implements CameraData {
         }
         dropUnsupportedBindings(packet, entry);
         send(packet);
-
-        long length = (long) (geyserAnimation.durationSeconds() * 1e9) + NETWORK_MARGIN;
-        this.animationEndsAt = System.nanoTime() + length;
-        activated(entry, null, Pose.of(instruction));
+        activated(entry, null);
 
         this.runningAnimation = finished;
         session.scheduleInEventLoop(() -> finished.complete(true), length, TimeUnit.NANOSECONDS);
@@ -732,7 +725,6 @@ public class GeyserCameraData implements CameraData {
      * The client would keep the previous server's camera.
      */
     public void onServerSwitch() {
-        poses.clear();
         if (preset != null || fov != null || attachedEntity != null || lookAtEntity != null
             || controlScheme != null || sentControlScheme != CameraPresetRegistry.DEFAULT_SCHEME) {
             clear();
@@ -744,7 +736,6 @@ public class GeyserCameraData implements CameraData {
      * free camera where it was, which in the new world is somewhere unrelated, so the camera goes back to the player.
      */
     public void onDimensionChange() {
-        poses.clear();
         CameraPresetRegistry.Entry entry = currentEntry();
         if (entry == null || !entry.canMove()) {
             return;
@@ -768,62 +759,47 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * Called when the player starts spectating an entity, before the first spectating camera is sent.
+     * Called when the player starts spectating an entity, before the first spectator view is sent.
      */
     public void onSpectatingStarted() {
-        if (spectating) {
-            return;
-        }
-        if (lookAtEntity != null) {
-            // The spectating camera is a free camera too, and would keep looking at the entity
-            CameraInstructionPacket packet = new CameraInstructionPacket();
-            packet.setRemoveTarget(OptionalBoolean.of(true));
-            send(packet);
-        }
         this.spectating = true;
-        this.offsetOverridesBeforeSpectating.clear();
-        this.offsetOverridesBeforeSpectating.addAll(offsetOverrides);
-        this.fovChangedWhileSpectating = false;
-        this.freePoseStale = true;
     }
 
     /**
-     * Called when the player stops spectating an entity. Sends the camera last asked for through this API without its
-     * fades, eases or animations, or the player's own camera if there is none.
+     * Called when the player stops spectating an entity. Unless a camera switched to in that time replaced the
+     * spectator view, sends the camera from before, or the player's own camera if there is none.
      */
     public void onSpectatingStopped() {
+        boolean overridden = this.spectatingOverridden;
         this.spectating = false;
-        // Offsets put back while spectating were never sent, so those presets may still have the old ones on the client
-        offsetOverrides.addAll(offsetOverridesBeforeSpectating);
+        this.spectatingOverridden = false;
+        if (overridden) {
+            return;
+        }
 
         CameraPresetRegistry.Entry entry = currentEntry();
         if (entry == null) {
-            CameraInstructionPacket reset = new CameraInstructionPacket();
-            if (fovChangedWhileSpectating) {
-                // Sent here, since the clear is skipped when a camera was asked for in the meantime
-                reset.setFovInstruction(currentFov());
-            }
-            handBackCamera(reset);
+            handBackCamera(new CameraInstructionPacket());
             updateControlScheme();
             return;
         }
 
+        // The client kept the preset's pose and offsets, since the spectator view has a preset of its own
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
-        Pose pose = poses.get(entry.identifier());
-        if (pose != null && entry.canMove()) {
-            pose.applyTo(instruction);
-        }
-        restoreFreePose(instruction, entry);
-        applyOffsets(instruction, entry, currentSet);
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setSetInstruction(instruction);
         resendBindings(packet);
-        if (fovChangedWhileSpectating) {
-            packet.setFovInstruction(currentFov());
-        }
         session.sendUpstreamPacket(packet);
-        activated(entry, currentSet, null);
+        activated(entry, currentSet);
+    }
+
+    /**
+     * Whether Geyser's spectator view moves the camera: the player spectates an entity, and no camera switched to
+     * through the API and no animation replaces it. Camera changes are then only recorded, except the field of view.
+     */
+    public boolean isSpectatorViewActive() {
+        return spectating && !spectatingOverridden && !isAnimationPlaying();
     }
 
     /**
@@ -841,7 +817,7 @@ public class GeyserCameraData implements CameraData {
         int activation = this.activations;
         session.scheduleInEventLoop(() -> {
             // A camera asked for in the meantime would be undone by the clear
-            if (activation != this.activations || spectating) {
+            if (activation != this.activations || isSpectatorViewActive()) {
                 return;
             }
             CameraInstructionPacket clear = new CameraInstructionPacket();
@@ -919,7 +895,7 @@ public class GeyserCameraData implements CameraData {
         Identifier active = this.preset;
         session.scheduleInEventLoop(() -> {
             // Sets of the same preset in the meantime, such as one every tick, must not put this off
-            if (active.equals(this.preset) && attachedEntity == null && !spectating && detachedPresets.add(active)) {
+            if (active.equals(this.preset) && attachedEntity == null && !isSpectatorViewActive() && detachedPresets.add(active)) {
                 CameraInstructionPacket packet = new CameraInstructionPacket();
                 packet.setDetachFromEntity(OptionalBoolean.of(true));
                 session.sendUpstreamPacket(packet);
@@ -929,16 +905,11 @@ public class GeyserCameraData implements CameraData {
 
     /**
      * Records a sent preset and brings the control scheme in line with it.
-     *
-     * @param pose the position and rotation the set sent, if any
      */
-    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set, @Nullable Pose pose) {
+    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set) {
         this.preset = entry.identifier();
         this.currentSet = set;
         this.activations++;
-        if (pose != null) {
-            poses.merge(entry.identifier(), pose, (before, now) -> now.over(before));
-        }
         if (attachSent && attachedEntity == null && entry.canAttach() && !detachedPresets.contains(entry.identifier())) {
             detachLater();
         }
@@ -946,14 +917,19 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * Sends a camera change, unless the player is spectating an entity. What it changed is sent when spectating ends.
+     * Sends a camera change. While the spectator view shows, only the field of view is sent, since it does not move
+     * the camera.
      */
     private void send(CameraInstructionPacket packet) {
-        if (spectating) {
-            if (packet.getFovInstruction() != null || packet.getClear().orElse(false)) {
-                this.fovChangedWhileSpectating = true;
+        if (isSpectatorViewActive()) {
+            // A clear also resets the field of view
+            CameraFovInstruction fovInstruction = packet.getClear().orElse(false) && fov != null
+                ? new CameraFovInstruction(0, 0, CameraEase.LINEAR, true) : packet.getFovInstruction();
+            if (fovInstruction == null) {
+                return;
             }
-            return;
+            packet = new CameraInstructionPacket();
+            packet.setFovInstruction(fovInstruction);
         }
         if (packet.getRemoveTarget().orElse(false)) {
             // The client ignores a remove target in the same batch as a teleport of the player, and the Java server
@@ -973,7 +949,7 @@ public class GeyserCameraData implements CameraData {
         CameraPresetRegistry.Entry entry = currentEntry();
         CameraControlScheme scheme = controlScheme != null ? controlScheme
             : entry != null ? entry.defaultScheme() : CameraPresetRegistry.DEFAULT_SCHEME;
-        if (scheme == sentControlScheme || spectating) {
+        if (scheme == sentControlScheme || isSpectatorViewActive()) {
             return;
         }
         this.sentControlScheme = scheme;
@@ -1003,22 +979,6 @@ public class GeyserCameraData implements CameraData {
         if (offsetOverrides.remove(entry.identifier())) {
             instruction.setViewOffset(ownViewOffset(entry));
             instruction.setEntityOffset(ownEntityOffset(entry));
-        }
-    }
-
-    /**
-     * Spectating moves minecraft:free on the client. The next set of that preset sends the parts of its last pose that
-     * the set leaves out, so the camera does not stay where spectating left it.
-     */
-    private void restoreFreePose(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry) {
-        if (!freePoseStale || spectating || !entry.identifier().equals(GeyserCameraPreset.FREE.identifier())) {
-            return;
-        }
-        this.freePoseStale = false;
-        Pose known = poses.get(entry.identifier());
-        if (known != null) {
-            Pose sent = Pose.of(instruction);
-            (sent == null ? known : sent.over(known)).applyTo(instruction);
         }
     }
 
@@ -1064,35 +1024,6 @@ public class GeyserCameraData implements CameraData {
         instruction.setColor(fade.color());
         instruction.setTimeData(new CameraFadeInstruction.TimeData(fade.fadeInSeconds(), fade.fadeHoldSeconds(), fade.fadeOutSeconds()));
         return instruction;
-    }
-
-    /**
-     * A free camera's position and rotation as sent in a set. Null parts were left out, so the client kept them.
-     */
-    private record Pose(@Nullable Vector3f position, @Nullable Vector2f rotation, @Nullable Vector3f facing) {
-
-        static @Nullable Pose of(CameraSetInstruction instruction) {
-            if (instruction.getPos() == null && instruction.getRot() == null && instruction.getFacing() == null) {
-                return null;
-            }
-            return new Pose(instruction.getPos(), instruction.getRot(), instruction.getFacing());
-        }
-
-        /**
-         * The pose the client ends up with when this one is sent after {@code before} to the same preset. Parts left
-         * out keep their earlier value, and a new rotation or facing replaces both.
-         */
-        Pose over(Pose before) {
-            boolean turned = rotation != null || facing != null;
-            return new Pose(position != null ? position : before.position,
-                turned ? rotation : before.rotation, turned ? facing : before.facing);
-        }
-
-        void applyTo(CameraSetInstruction instruction) {
-            instruction.setPos(position);
-            instruction.setRot(rotation);
-            instruction.setFacing(facing);
-        }
     }
 
     /**

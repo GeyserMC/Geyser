@@ -313,26 +313,74 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void requestsWhileSpectatingAreSentWithoutEaseWhenItEnds() {
+    void aCameraWhileSpectatingReplacesTheSpectatorViewWithItsEase() {
         withCamera(camera -> {
             camera.onSpectatingStarted();
+            assertTrue(camera.isSpectatorViewActive());
             camera.setCamera(new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE)
                 .position(POSITION).rotation(10, 90).ease(CameraEaseType.EASE_IN_OUT_SINE, 2).fov(80, CameraEaseType.LINEAR, 1)
                 .build());
-            camera.setFov(70f);
-            assertTrue(packets.isEmpty());
-            assertEquals(GeyserCameraPreset.FREE.identifier(), camera.currentPreset().identifier());
-
-            camera.onSpectatingStopped();
             CameraInstructionPacket packet = onlyPacket();
             CameraSetInstruction set = packet.getSetInstruction();
             assertEquals("minecraft:free", set.getPreset().getIdentifier());
             assertEquals(POSITION, set.getPos());
-            assertEquals(Vector2f.from(10, 90), set.getRot());
-            assertNull(set.getEase());
-            assertEquals(70f, packet.getFovInstruction().getFov());
-            assertEquals(0f, packet.getFovInstruction().getEaseTime());
-            assertTrue(scheduled.isEmpty(), "The camera must not be cleared afterwards");
+            assertEquals(2f, set.getEase().getTime());
+            assertEquals(80f, packet.getFovInstruction().getFov());
+            assertFalse(camera.isSpectatorViewActive());
+
+            camera.setFov(70f);
+            assertEquals(70f, onlyPacket().getFovInstruction().getFov());
+        });
+    }
+
+    @Test
+    void spectatingEndingAfterACameraWasSwitchedToSendsNothing() {
+        withCamera(camera -> {
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            camera.onSpectatingStarted();
+            camera.setCamera(free());
+            packets.clear();
+
+            camera.onSpectatingStopped();
+            assertTrue(packets.isEmpty(), "The client already shows that camera");
+            assertTrue(scheduled.isEmpty());
+            assertEquals(GeyserCameraPreset.FREE.identifier(), camera.currentPreset().identifier());
+        });
+    }
+
+    @Test
+    void everySwitchWhileSpectatingIsSentInFull() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            camera.onSpectatingStarted();
+            packets.clear();
+            camera.setCamera(freeLookingAt(entity(6)));
+            CameraInstructionPacket packet = onlyPacket();
+            assertNotNull(packet.getSetInstruction(), "The client shows the spectator view, not the current set");
+            assertEquals(6, packet.getTargetInstruction().getUniqueEntityId());
+        });
+        withCamera(camera -> {
+            camera.forceCameraPerspective(CameraPerspective.THIRD_PERSON);
+            camera.onSpectatingStarted();
+            packets.clear();
+            camera.forceCameraPerspective(CameraPerspective.THIRD_PERSON);
+            assertEquals("minecraft:third_person", onlyPacket().getSetInstruction().getPreset().getIdentifier());
+        });
+    }
+
+    @Test
+    void aClearAfterACameraWhileSpectatingGivesTheSpectatorViewBack() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.setCamera(free());
+            packets.clear();
+
+            camera.clearCameraInstructions();
+            assertTrue(packets.isEmpty(), "The spectator view takes over with its next tick");
+            assertTrue(camera.isSpectatorViewActive());
+
+            camera.onSpectatingStopped();
+            assertEquals("minecraft:first_person", onlyPacket().getSetInstruction().getPreset().getIdentifier());
         });
     }
 
@@ -347,21 +395,22 @@ class GeyserCameraDataTest {
             camera.onSpectatingStopped();
 
             CameraInstructionPacket packet = onlyPacket();
-            assertEquals(POSITION, packet.getSetInstruction().getPos());
-            assertEquals(Vector2f.from(10, 90), packet.getSetInstruction().getRot());
+            assertEquals("minecraft:free", packet.getSetInstruction().getPreset().getIdentifier());
+            assertNull(packet.getSetInstruction().getPos(), "The spectator view has a preset of its own, so the client kept the pose");
             assertNull(packet.getFovInstruction(), "The field of view did not change");
         });
     }
 
     @Test
-    void theTargetIsRemovedWhileSpectating() {
+    void theTargetComesBackAfterSpectating() {
         withCamera(camera -> {
             Entity target = entity(5);
             camera.setCamera(freeLookingAt(target));
             packets.clear();
 
+            // The first spectator view packet removes the target from the camera it leaves
             camera.onSpectatingStarted();
-            assertRemovesTarget();
+            assertTrue(packets.isEmpty());
 
             camera.onSpectatingStopped();
             assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId());
@@ -476,7 +525,7 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void animationsCannotPlayWhileSpectating() {
+    void anAnimationPausesTheSpectatorView() {
         withCamera(camera -> {
             GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.CATMULL_ROM, 2);
             for (int i = 0; i < 4; i++) {
@@ -484,9 +533,12 @@ class GeyserCameraDataTest {
             }
             GeyserCameraAnimation animation = (GeyserCameraAnimation) builder.rotation(10, 20, 30, 0).build();
             camera.onSpectatingStarted();
-            assertFalse(camera.playAnimation(animation).join());
-            assertTrue(packets.isEmpty());
-            assertFalse(camera.isAnimationPlaying());
+            camera.playAnimation(animation);
+            assertNotNull(onlyPacket().getSplineInstruction());
+            assertFalse(camera.isSpectatorViewActive());
+
+            camera.animationEndsAt = System.nanoTime() - 1;
+            assertTrue(camera.isSpectatorViewActive(), "The spectator view comes back once the animation ran out");
         });
     }
 
@@ -541,14 +593,13 @@ class GeyserCameraDataTest {
             camera.setCamera(freeLookingAt(target));
             packets.clear();
             camera.onSpectatingStarted();
-            assertRemovesTarget();
 
             // EntityCache does this before spectating stops
             camera.onEntityRemoved(target);
             assertTrue(packets.isEmpty());
             camera.onSpectatingStopped();
             CameraInstructionPacket packet = onlyPacket();
-            assertEquals(POSITION, packet.getSetInstruction().getPos());
+            assertEquals("minecraft:free", packet.getSetInstruction().getPreset().getIdentifier());
             assertNull(packet.getTargetInstruction());
             assertNull(camera.lookingAt());
         });
@@ -577,20 +628,17 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void theFieldOfViewFromSpectatingComesWithThePlayersCamera() {
+    void aFieldOfViewWhileSpectatingIsSentAtOnce() {
         withCamera(camera -> {
             camera.onSpectatingStarted();
             camera.setFov(80f);
+            assertEquals(80f, onlyPacket().getFovInstruction().getFov());
+            assertTrue(camera.isSpectatorViewActive(), "The field of view does not replace the spectator view");
+
             camera.onSpectatingStopped();
             CameraInstructionPacket packet = onlyPacket();
             assertEquals("minecraft:first_person", packet.getSetInstruction().getPreset().getIdentifier());
-            assertEquals(80f, packet.getFovInstruction().getFov());
-
-            // A camera right after spectating cancels the clear, and with it the field of view the clear sends again
-            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
-            packets.clear();
-            runScheduled();
-            assertTrue(packets.isEmpty());
+            assertNull(packet.getFovInstruction());
         });
     }
 
@@ -604,21 +652,6 @@ class GeyserCameraDataTest {
             camera.onDimensionChange();
             assertTrue(packets.isEmpty());
             assertEquals(orbit.identifier(), camera.currentPreset().identifier());
-        });
-    }
-
-    @Test
-    void aDimensionChangeForgetsFreePoses() {
-        withCamera(camera -> {
-            camera.setCamera(free());
-            camera.onDimensionChange();
-            camera.setCamera(GeyserCameraPreset.FREE);
-            packets.clear();
-
-            camera.onSpectatingStarted();
-            camera.onSpectatingStopped();
-            CameraSetInstruction set = onlyPacket().getSetInstruction();
-            assertNull(set.getPos(), "A position from the old dimension must not come back");
         });
     }
 
@@ -637,12 +670,6 @@ class GeyserCameraDataTest {
             assertNull(camera.fov());
             runScheduled();
             assertTrue(onlyPacket().getClear().orElse(false));
-
-            camera.setCamera(GeyserCameraPreset.FREE);
-            packets.clear();
-            camera.onSpectatingStarted();
-            camera.onSpectatingStopped();
-            assertNull(onlyPacket().getSetInstruction().getPos(), "A position from the previous server must not come back");
         });
     }
 
@@ -666,26 +693,6 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void theFreePoseComesBackAfterSpectatingOnAnotherCamera() {
-        withCamera(camera -> {
-            camera.setCamera(free());
-            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
-            camera.onSpectatingStarted();
-            camera.onSpectatingStopped();
-            packets.clear();
-
-            // Spectating moved minecraft:free on the client, so a set without a pose has to bring the last one back
-            camera.setCamera(GeyserCameraPreset.FREE);
-            CameraSetInstruction set = onlyPacket().getSetInstruction();
-            assertEquals(POSITION, set.getPos());
-            assertEquals(Vector2f.from(10, 90), set.getRot());
-
-            camera.setCamera(GeyserCameraPreset.FREE);
-            assertNull(onlyPacket().getSetInstruction().getPos(), "The pose only has to be sent again once");
-        });
-    }
-
-    @Test
     void aDelayedDetachOnlyReachesThePresetItWasMeantFor() {
         withCamera(camera -> {
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(5)));
@@ -702,21 +709,6 @@ class GeyserCameraDataTest {
             packets.clear();
             runScheduled();
             assertTrue(packets.isEmpty(), "The camera follows an entity again");
-        });
-    }
-
-    @Test
-    void theFreePoseOnlyCountsAsSentOnceSpectatingEnded() {
-        withCamera(camera -> {
-            camera.setCamera(free());
-            camera.onSpectatingStarted();
-            camera.setCamera(GeyserCameraPreset.FREE);
-            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
-            camera.onSpectatingStopped();
-            packets.clear();
-
-            camera.setCamera(GeyserCameraPreset.FREE);
-            assertEquals(POSITION, onlyPacket().getSetInstruction().getPos(), "Nothing was sent while spectating");
         });
     }
 
@@ -862,15 +854,11 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void aSetsFadeOnlyCountsOnceItIsSent() {
+    void aSetsFadeWhileSpectatingIsSentAtOnce() {
         withCamera(camera -> {
-            CameraSet fading = new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).fade(fade(10)).build();
             camera.onSpectatingStarted();
-            camera.setCamera(fading);
-            camera.onSpectatingStopped();
-            assertFalse(camera.isFading(), "A set made while spectating comes back without its fade");
-
-            camera.setCamera(fading);
+            camera.setCamera(new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).fade(fade(10)).build());
+            assertNotNull(onlyPacket().getFadeInstruction());
             assertTrue(camera.isFading());
         });
     }
