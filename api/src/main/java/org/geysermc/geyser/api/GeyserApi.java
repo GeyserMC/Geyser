@@ -133,10 +133,14 @@ public interface GeyserApi extends GeyserApiBase {
      * the event APIs, and must not mutate active Geyser registries directly.
      *
      * <p>On successful completion, the complete pack and catalog generation is atomically published for
-     * new and reconnecting Bedrock sessions. Existing sessions retain the generation they captured at
-     * login and are not updated in place; callers that need them to receive the new content must
-     * disconnect them so they reconnect. Completion does not indicate that a client has accepted or
-     * downloaded any resource pack.</p>
+     * new and reconnecting Bedrock sessions. Existing sessions that connected with a Bedrock protocol
+     * whose client-visible mappings (item/block mappings, tags), entity identifiers/properties and
+     * resource pack versions are unchanged switch to the published generation in place on their event
+     * loop; their pinned mappings and generation are updated together, so they need neither a reconnect
+     * nor a chat notice. Sessions with changed client-visible content retain the generation they captured
+     * at login; callers that need them to receive the new content, or that want to be explicit, can check
+     * {@link #customContentStale(GeyserConnection)} and disconnect them so they reconnect. Completion does
+     * not indicate that a client has accepted or downloaded any resource pack.</p>
      *
      * <p>Refresh currently supports vanilla-based custom items, vanilla-state custom blocks and their item
      * forms, custom skulls, custom entity definitions/properties, and resource packs (including their sounds,
@@ -166,9 +170,10 @@ public interface GeyserApi extends GeyserApiBase {
     /**
      * Whether the given connection cannot see the currently published custom content and should reconnect.
      * A session whose pinned generation is not the active one and whose client-visible startup registries
-     * differ (item/block mappings, entity definitions or properties, or resource packs) cannot be updated in
-     * place, because Bedrock clients learn those at login. Sessions whose content is compatible with the
-     * published generation are migrated to it automatically and are not stale.
+     * differ (item/block mappings for its Bedrock protocol, entity definitions or properties, or resource
+     * packs) cannot be updated in place, because Bedrock clients learn those at login. Sessions whose
+     * content is compatible with the published generation are switched to it automatically and are not
+     * stale, even when the refresh rebuilt catalogs for other protocols.
      *
      * @param connection the connection to check
      * @return true when the connection should reconnect to receive the published content

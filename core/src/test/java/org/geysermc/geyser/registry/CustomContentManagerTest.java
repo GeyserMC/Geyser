@@ -34,6 +34,7 @@ import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.type.BlockMappings;
 import org.geysermc.geyser.registry.type.ItemMappings;
+import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -53,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class CustomContentManagerTest {
 
@@ -246,6 +248,86 @@ class CustomContentManagerTest {
         context.addEntityProperties(properties);
         context.entityProperties(properties);
         return context;
+    }
+
+    @Test
+    void compatibilityOnlyChecksTheSessionsOwnProtocol() {
+        BlockMappings oldBlocks = mock(BlockMappings.class), newBlocks = mock(BlockMappings.class);
+        ItemMappings oldItems = mock(ItemMappings.class), newItems = mock(ItemMappings.class);
+        Int2ObjectOpenHashMap<BlockMappings> oldBlockMap = new Int2ObjectOpenHashMap<>();
+        oldBlockMap.put(2168, oldBlocks);
+        oldBlockMap.put(2259, oldBlocks);
+        Int2ObjectOpenHashMap<BlockMappings> newBlockMap = new Int2ObjectOpenHashMap<>();
+        newBlockMap.put(2168, newBlocks);
+        newBlockMap.put(2259, oldBlocks);
+        Int2ObjectOpenHashMap<ItemMappings> oldItemMap = new Int2ObjectOpenHashMap<>();
+        oldItemMap.put(2168, oldItems);
+        oldItemMap.put(2259, oldItems);
+        Int2ObjectOpenHashMap<ItemMappings> newItemMap = new Int2ObjectOpenHashMap<>();
+        newItemMap.put(2168, newItems);
+        newItemMap.put(2259, oldItems);
+        NbtMap identifiers = NbtMap.builder().putString("format_version", "1.19.0").build();
+        NbtMap properties = NbtMap.builder().putString("type", "minecraft:cow").build();
+        CustomContentGeneration old = new CustomContentGeneration(
+            1, oldBlockMap, oldItemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers, Set.of(properties), Map.of(), Map.of(), Set.of(1L));
+        CustomContentGeneration next = new CustomContentGeneration(
+            2, newBlockMap, newItemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers.toBuilder().build(), Set.of(properties), Map.of(), Map.of(), Set.of(1L));
+
+        assertFalse(next.compatibleForSession(old, 2168), "2168 has new mappings");
+        assertTrue(next.compatibleForSession(old, 2259), "2259 still uses the same mapping instances");
+        assertTrue(next.compatibleForSession(old, 2259), "tags are empty in both generations");
+        assertFalse(next.compatibleForMigration(old), "the full check sees the changed 2168 mappings");
+    }
+
+    @Test
+    void migratesASessionOnItsEventLoopWithTheNewMappingsAndGeneration() {
+        BlockMappings blocks = mock(BlockMappings.class);
+        ItemMappings items = mock(ItemMappings.class);
+        Int2ObjectOpenHashMap<BlockMappings> blockMap = new Int2ObjectOpenHashMap<>();
+        blockMap.put(2259, blocks);
+        Int2ObjectOpenHashMap<ItemMappings> itemMap = new Int2ObjectOpenHashMap<>();
+        itemMap.put(2259, items);
+        NbtMap identifiers = NbtMap.builder().putString("format_version", "1.19.0").build();
+        NbtMap properties = NbtMap.builder().putString("type", "minecraft:cow").build();
+        CustomContentGeneration old = new CustomContentGeneration(
+            1, blockMap, itemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers, Set.of(properties), Map.of(), Map.of(), Set.of(1L));
+        CustomContentGeneration next = new CustomContentGeneration(
+            2, blockMap, itemMap, new Int2ObjectOpenHashMap<>(), new CustomBlockData[0],
+            new Int2ObjectOpenHashMap<>(), Map.of(), Map.of(), new BitSet(),
+            Map.of(), identifiers.toBuilder().build(), Set.of(properties), Map.of(), Map.of(), Set.of(1L));
+
+        GeyserSession session = mock(GeyserSession.class);
+        org.geysermc.geyser.session.UpstreamSession upstream = mock(org.geysermc.geyser.session.UpstreamSession.class);
+        when(session.getContentGeneration()).thenReturn(old);
+        when(session.getUpstream()).thenReturn(upstream);
+        when(upstream.getProtocolVersion()).thenReturn(2259);
+        AtomicReference<Runnable> scheduled = new AtomicReference<>();
+        org.mockito.Mockito.doAnswer(invocation -> {
+            scheduled.set(invocation.getArgument(0));
+            return null;
+        }).when(session).executeInEventLoop(org.mockito.ArgumentMatchers.any(Runnable.class));
+
+        CustomContentManager manager = new CustomContentManager(
+            CustomContentManagerTest::generation,
+            (id, scopes, previous) -> next
+        );
+        manager.initialize();
+        int migrated = manager.migrateSessions(List.of(session), next);
+
+        assertEquals(1, migrated);
+        assertTrue(scheduled.get() != null, "migration runs on the session event loop");
+        org.mockito.Mockito.verify(session, org.mockito.Mockito.never()).setContentGeneration(next);
+        scheduled.get().run();
+        org.mockito.Mockito.verify(session).setBlockMappings(blocks);
+        org.mockito.Mockito.verify(session).setItemMappings(items);
+        org.mockito.Mockito.verify(session).setContentGeneration(next);
+        assertEquals(old.id(), 1);
     }
 
     private static CustomContentGeneration generation(long id) {

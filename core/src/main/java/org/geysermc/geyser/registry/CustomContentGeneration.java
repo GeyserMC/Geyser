@@ -228,6 +228,9 @@ public final class CustomContentGeneration {
      * block mappings, tags, custom block data, entity identifiers and properties, and resource packs
      * (same UUIDs and versions, i.e. the same pack manifests). New entity definitions or new resource
      * packs are only visible after a reconnect.
+     * <p>
+     * This checks every supported protocol version; a session only needs the version it connected with,
+     * so migration uses {@link #compatibleForSession(CustomContentGeneration, int)} instead.
      */
     public boolean compatibleForMigration(CustomContentGeneration other) {
         if (other == null) return false;
@@ -237,6 +240,44 @@ public final class CustomContentGeneration {
             && samePacks(resourcePacks, other.resourcePacks)
             && entityIdentifiers.equals(other.entityIdentifiers)
             && entityProperties.equals(other.entityProperties);
+    }
+
+    /**
+     * Whether a client session connected with {@code protocolVersion} and pinned to {@code other} can
+     * switch to this generation in place. Only the mappings that apply to that protocol are compared:
+     * a change in another protocol's palette does not make this session stale. Entity identifiers,
+     * entity properties and resource packs are shared across protocols and compared in full.
+     */
+    public boolean compatibleForSession(CustomContentGeneration other, int protocolVersion) {
+        if (other == null) return false;
+        return sameVersion(blockMappings, other.blockMappings, protocolVersion)
+            && sameVersion(itemMappings, other.itemMappings, protocolVersion)
+            && sameVersion(tags, other.tags, protocolVersion)
+            && samePacks(resourcePacks, other.resourcePacks)
+            && entityIdentifiers.equals(other.entityIdentifiers)
+            && entityProperties.equals(other.entityProperties);
+    }
+
+    private static <T> boolean sameVersion(Int2ObjectMap<T> first, Int2ObjectMap<T> second, int version) {
+        T left = forVersionOrNull(first, version);
+        T right = forVersionOrNull(second, version);
+        if (left == null || right == null) return left == right;
+        // Reused mapping instances are identical; a rebuilt mapping is only safe when it is the same object,
+        // because its arrays and lookup caches cannot be compared reliably across builds.
+        return left == right;
+    }
+
+    private static <T> T forVersionOrNull(Int2ObjectMap<T> mappings, int version) {
+        int selectedVersion = Integer.MIN_VALUE;
+        T selected = null;
+        for (Int2ObjectMap.Entry<T> entry : mappings.int2ObjectEntrySet()) {
+            int currentVersion = entry.getIntKey();
+            if (currentVersion <= version && currentVersion > selectedVersion) {
+                selectedVersion = currentVersion;
+                selected = entry.getValue();
+            }
+        }
+        return selected;
     }
 
     private static <T> boolean sameVersions(Int2ObjectMap<T> first, Int2ObjectMap<T> second) {

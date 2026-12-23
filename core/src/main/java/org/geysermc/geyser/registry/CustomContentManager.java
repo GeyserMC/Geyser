@@ -118,10 +118,12 @@ public final class CustomContentManager {
 
     /**
      * Switches connected sessions that are still pinned to an older generation to the published one when
-     * their client-visible startup content is unchanged. Sessions that need a reconnect keep their pinned
-     * generation until they leave.
+     * the client-visible content for their protocol and their resource packs are unchanged. Only the
+     * mappings of the session's own Bedrock protocol are compared, and the session's pinned mappings are
+     * updated on its event loop together with its generation, so translators never read a mix of both.
+     * Sessions that need a reconnect keep their pinned generation until they leave.
      *
-     * @return the number of sessions migrated
+     * @return the number of sessions migrated (or scheduled to migrate on their event loop)
      */
     int migrateCompatibleSessions(CustomContentGeneration published) {
         final GeyserImpl geyser;
@@ -137,6 +139,10 @@ public final class CustomContentManager {
         } catch (RuntimeException | LinkageError unavailable) {
             return 0;
         }
+        return migrateSessions(sessions, published);
+    }
+
+    int migrateSessions(List<GeyserSession> sessions, CustomContentGeneration published) {
         int migrated = 0;
         for (GeyserSession session : sessions) {
             if (session.isClosed()) continue;
@@ -147,29 +153,76 @@ public final class CustomContentManager {
                 continue;
             }
             if (pinned == null || pinned == published || pinned.id() == published.id()) continue;
-            if (!published.compatibleForMigration(pinned)) continue;
+            int protocol = protocolOf(session);
+            if (protocol < 0 ? !published.compatibleForMigration(pinned)
+                    : !published.compatibleForSession(pinned, protocol)) {
+                continue;
+            }
+            Runnable apply = () -> migrateSession(session, published, protocol);
             try {
-                session.setContentGeneration(published);
+                session.executeInEventLoop(apply);
                 migrated++;
             } catch (RuntimeException | LinkageError unavailable) {
-                // Leave the session on its pinned generation; it is treated as stale.
+                // The session event loop is gone; apply directly if the session is still open.
+                try {
+                    apply.run();
+                    migrated++;
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Leave the session on its pinned generation; it is treated as stale.
+                }
             }
         }
         lastMigratedGeneration = published.id();
         return migrated;
     }
 
+    void migrateSession(GeyserSession session, CustomContentGeneration published, int protocol) {
+        if (session.isClosed()) return;
+        CustomContentGeneration pinned = session.getContentGeneration();
+        if (pinned == published || (pinned != null && pinned.id() == published.id())) return;
+        boolean compatible = protocol < 0
+                ? published.compatibleForMigration(pinned)
+                : published.compatibleForSession(pinned, protocol);
+        if (!compatible) return;
+        if (protocol >= 0) {
+            // The session's translators read these fields; switch them under the same generation.
+            session.setBlockMappings(published.blockMappings(protocol));
+            session.setItemMappings(published.itemMappings(protocol));
+        }
+        session.setContentGeneration(published);
+    }
+
+    /** The Bedrock protocol of a session, or -1 when its connection is not available yet. */
+    private static int protocolOf(GeyserSession session) {
+        try {
+            var upstream = session.getUpstream();
+            if (upstream == null) return -1;
+            int protocol = upstream.getProtocolVersion();
+            return protocol > 0 ? protocol : -1;
+        } catch (RuntimeException | LinkageError unavailable) {
+            return -1;
+        }
+    }
+
     /**
      * Whether the connection's pinned generation can no longer receive the published custom content
-     * without reconnecting.
+     * without reconnecting. A session that connected with a protocol whose mappings and packs are
+     * unchanged is not stale, even if a refresh rebuilt catalogs for other protocols or other content.
      */
     public boolean isStale(GeyserSession session) {
         if (session == null) return false;
         CustomContentGeneration published = active.get();
-        CustomContentGeneration pinned = session.getContentGeneration();
+        CustomContentGeneration pinned;
+        try {
+            pinned = session.getContentGeneration();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
         if (published == null || pinned == null) return false;
         if (pinned == published || pinned.id() == published.id()) return false;
-        return !published.compatibleForMigration(pinned);
+        int protocol = protocolOf(session);
+        return protocol < 0 ? !published.compatibleForMigration(pinned)
+                : !published.compatibleForSession(pinned, protocol);
     }
 
     /**
