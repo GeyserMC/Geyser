@@ -340,11 +340,21 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void aFreeSetCannotBothEaseAndLookAtAnEntity() {
+    void anEasedSetLooksAtItsEntityOnceTheClientSwitched() {
         withCamera(camera -> {
-            FreeCameraSet.Builder builder = freeBuilder().lookAt(entity(5)).ease(CameraEaseType.LINEAR, 2);
-            assertThrows(IllegalArgumentException.class, builder::build);
+            camera.setCamera(freeBuilder().lookAt(entity(5)).ease(CameraEaseType.LINEAR, 2).build());
+            CameraInstructionPacket packet = onlyPacket();
+            assertEquals(2f, packet.getSetInstruction().getEase().getTime());
+            assertNull(packet.getTargetInstruction(), "Not with the eased set");
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId());
+        });
+    }
 
+    @Test
+    void anEasedSetDropsTheTarget() {
+        withCamera(camera -> {
             camera.setCamera(freeLookingAt(entity(5)));
             packets.clear();
             sentImmediately.clear();

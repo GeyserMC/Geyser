@@ -179,10 +179,6 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
 
             @Override
             public Free build() {
-                if (easeType != null && lookAt != null) {
-                    // The client does not move a free camera that looks at an entity for an eased set (1.26.70)
-                    throw new IllegalArgumentException("A free camera set cannot both ease and look at an entity");
-                }
                 return new Free(preset, position, rotation, facing, easeType, easeSeconds, fade, lookAt, lookAtOffset,
                     fov, fovEaseType, fovEaseSeconds);
             }
