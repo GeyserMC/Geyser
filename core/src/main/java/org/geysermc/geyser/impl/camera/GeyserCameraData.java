@@ -535,17 +535,7 @@ public class GeyserCameraData implements CameraData {
             instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
         }
 
-        // The client keeps a free camera's last pose, so the preset's own pose is sent when the set has none
-        CameraPresetData definedAs = entry.preset();
-        if (entry.canMove()) {
-            instruction.setPos(set.position() != null ? set.position() : definedAs != null ? definedAs.position() : null);
-            if (set.facing() != null) {
-                instruction.setFacing(set.facing());
-            } else {
-                Vector2f rotation = set.rotation() != null ? set.rotation() : definedAs != null ? definedAs.rotation() : null;
-                instruction.setRot(rotation);
-            }
-        }
+        applyPose(instruction, entry, set);
         // The client does not move a camera with a target to an eased set's position, so the target follows once the
         // camera is there (1.26.70). Until then the set faces the entity.
         boolean targetAfterEase = lookAt != null && set.easeType() != null;
@@ -683,6 +673,10 @@ public class GeyserCameraData implements CameraData {
             return;
         }
         Identifier shown = shownPreset();
+        // An animation over the spectator view does not replace the camera from before spectating
+        boolean overSpectatorView = isSpectatorViewActive();
+        Identifier presetBefore = this.preset;
+        GeyserCameraSet setBefore = this.currentSet;
         // Set first, so the spectator view pauses and the animation is sent
         long length = (long) (geyserAnimation.durationSeconds() * 1e9) + NETWORK_MARGIN;
         this.animationEndsAt = System.nanoTime() + length;
@@ -706,11 +700,35 @@ public class GeyserCameraData implements CameraData {
         send(packet);
         activated(entry, null, shown);
 
+        int activation = this.activations;
         this.runningAnimation = finished;
-        session.scheduleInEventLoop(() -> finished.complete(true), length, TimeUnit.NANOSECONDS);
+        session.scheduleInEventLoop(() -> {
+            // Unless the camera was switched or cleared since
+            if (overSpectatorView && activation == this.activations && this.preset != null) {
+                comeBackTo(presetBefore, setBefore);
+            }
+            finished.complete(true);
+        }, length, TimeUnit.NANOSECONDS);
         if (session.isClosed()) {
             // Played after onDisconnect(), so the scheduled completion never runs
             finished.complete(false);
+        }
+    }
+
+    /**
+     * Makes the camera from before an animation the current one again. While the player still spectates it is only
+     * recorded, since the spectator view shows again.
+     */
+    private void comeBackTo(@Nullable Identifier preset, @Nullable GeyserCameraSet set) {
+        this.preset = preset;
+        this.currentSet = set;
+        if (set != null) {
+            this.lookAtEntity = spawned(set.lookAt());
+            this.lookAtOffset = lookAtEntity == null ? null : set.lookAtOffset();
+            this.attachedEntity = spawned(set.attachedTo());
+        }
+        if (!spectating) {
+            showCurrentCamera();
         }
     }
 
@@ -859,10 +877,17 @@ public class GeyserCameraData implements CameraData {
         boolean overridden = this.spectatingOverridden;
         this.spectating = false;
         this.spectatingOverridden = false;
-        if (overridden) {
-            return;
+        // An animation is still showing, and brings the camera from before back itself if it replaced the spectator view
+        boolean animating = preset != null && currentSet == null && isAnimationPlaying();
+        if (!overridden && !animating) {
+            showCurrentCamera();
         }
+    }
 
+    /**
+     * Sends the current camera again, or gives the player their own back if there is none.
+     */
+    private void showCurrentCamera() {
         CameraPresetRegistry.Entry entry = currentEntry();
         if (entry == null) {
             handBackCamera(new CameraInstructionPacket());
@@ -870,9 +895,13 @@ public class GeyserCameraData implements CameraData {
             return;
         }
 
-        // The client kept the preset's pose and offsets, since the spectator view has a preset of its own
+        // The client kept the preset's offsets, since the spectator view has a preset of its own. An animation can have
+        // moved the camera, so its pose is sent again.
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
+        if (currentSet != null) {
+            applyPose(instruction, entry, currentSet);
+        }
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setSetInstruction(instruction);
         resendBindings(packet);
@@ -1083,6 +1112,22 @@ public class GeyserCameraData implements CameraData {
         ClientboundControlSchemeSetPacket packet = new ClientboundControlSchemeSetPacket();
         packet.setScheme(CameraPresetData.toBedrock(scheme));
         session.sendUpstreamPacket(packet);
+    }
+
+    /**
+     * Sends the set's pose. The client keeps a free camera's last pose, so the preset's own is sent when the set has none.
+     */
+    private static void applyPose(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry, GeyserCameraSet set) {
+        if (!entry.canMove()) {
+            return;
+        }
+        CameraPresetData definedAs = entry.preset();
+        instruction.setPos(set.position() != null ? set.position() : definedAs != null ? definedAs.position() : null);
+        if (set.facing() != null) {
+            instruction.setFacing(set.facing());
+        } else {
+            instruction.setRot(set.rotation() != null ? set.rotation() : definedAs != null ? definedAs.rotation() : null);
+        }
     }
 
     /**

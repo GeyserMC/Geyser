@@ -346,7 +346,8 @@ public interface CameraData {
      * Plays a camera animation. The camera switches to the animation's preset and stops looking at an entity. Once the
      * animation ends, the camera stays at the last point of the path with the last rotation, or at the first point if
      * the progress finishes below one half. An animation whose progress finishes between the two ends jumps to that
-     * point when it ends.
+     * point when it ends. An animation played over the view of a spectated entity does not stay: the view comes back, or
+     * the camera from before if spectating ended meanwhile.
      * <p>
      * Only one animation can play at a time. The client merges a new animation into one that is still playing, even
      * after {@link #clearCameraInstructions()}, so a new one is not played until the previous one has run out.

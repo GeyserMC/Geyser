@@ -34,6 +34,7 @@ import org.cloudburstmc.protocol.bedrock.data.camera.CameraSetInstruction;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.CameraInstructionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ClientboundControlSchemeSetPacket;
+import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
@@ -150,6 +151,19 @@ class GeyserCameraDataTest {
         when(entity.position()).thenReturn(Vector3f.from(geyserId, 64, 0));
         when(entity.getBoundingBoxHeight()).thenReturn(2f);
         return entity;
+    }
+
+    private static CameraAnimation animation(GeyserCameraPreset.Free preset) {
+        GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(preset, CameraSplineType.LINEAR, 2);
+        for (int i = 0; i < 3; i++) {
+            builder.point(Vector3f.from(i, 64, 0));
+        }
+        return builder.rotation(0, 0, 0, 0).build();
+    }
+
+    private void endAnimation() {
+        camera.animationEndsAt = System.nanoTime() - 1;
+        runScheduled();
     }
 
     private CameraInstructionPacket onlyPacket() {
@@ -527,7 +541,7 @@ class GeyserCameraDataTest {
 
             CameraInstructionPacket packet = onlyPacket();
             assertEquals("minecraft:free", packet.getSetInstruction().getPreset().getIdentifier());
-            assertNull(packet.getSetInstruction().getPos(), "The spectator view has a preset of its own, so the client kept the pose");
+            assertEquals(POSITION, packet.getSetInstruction().getPos(), "An animation may have moved it since");
             assertNull(packet.getFovInstruction(), "The field of view did not change");
         });
     }
@@ -670,6 +684,75 @@ class GeyserCameraDataTest {
 
             camera.animationEndsAt = System.nanoTime() - 1;
             assertTrue(camera.isSpectatorViewActive(), "The spectator view comes back once the animation ran out");
+        });
+    }
+
+    @Test
+    void theCameraFromBeforeSpectatingComesBackAfterAnAnimation() {
+        withCamera(camera -> {
+            Entity target = entity(5);
+            CameraSet before = freeLookingAt(target);
+            camera.setCamera(before);
+            camera.onSpectatingStarted();
+            camera.playAnimation(animation(GeyserCameraPreset.FREE));
+            assertNull(camera.currentSet());
+            packets.clear();
+
+            endAnimation();
+            assertTrue(packets.isEmpty(), "The spectator view takes over with its next tick");
+            assertEquals(before, camera.currentSet());
+            assertSame(target, camera.lookingAt());
+
+            camera.onSpectatingStopped();
+            CameraInstructionPacket packet = onlyPacket();
+            assertEquals(POSITION, packet.getSetInstruction().getPos(), "The animation moved the camera");
+            assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
+        });
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.playAnimation(animation(GeyserCameraPreset.FREE));
+            endAnimation();
+            packets.clear();
+            camera.onSpectatingStopped();
+            assertEquals("minecraft:first_person", onlyPacket().getSetInstruction().getPreset().getIdentifier());
+        });
+    }
+
+    @Test
+    void anAnimationOutlivingTheSpectatorViewRunsOutFirst() {
+        withCamera(camera -> {
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            camera.onSpectatingStarted();
+            camera.playAnimation(animation(GeyserCameraPreset.FREE));
+            packets.clear();
+
+            camera.onSpectatingStopped();
+            assertTrue(packets.isEmpty(), "The animation is still showing");
+            endAnimation();
+            assertEquals("minecraft:follow_orbit", onlyPacket().getSetInstruction().getPreset().getIdentifier());
+        });
+    }
+
+    @Test
+    void aCameraSwitchedToDuringAnAnimationWhileSpectatingStays() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.playAnimation(animation(GeyserCameraPreset.FREE));
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            packets.clear();
+
+            endAnimation();
+            camera.onSpectatingStopped();
+            assertTrue(packets.isEmpty());
+            assertEquals(GeyserCameraPreset.FOLLOW_ORBIT.identifier(), camera.currentPreset().identifier());
+        });
+        withCamera(camera -> {
+            camera.setCamera(free());
+            camera.onSpectatingStarted();
+            camera.playAnimation(animation(GeyserCameraPreset.FREE));
+            camera.clearCameraInstructions();
+            endAnimation();
+            assertNull(camera.currentPreset(), "Cleared since");
         });
     }
 
