@@ -46,6 +46,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
@@ -146,6 +147,8 @@ class GeyserCameraDataTest {
         when(entity.getSession()).thenReturn(session);
         when(entity.isValid()).thenReturn(true);
         when(entity.geyserId()).thenReturn(geyserId);
+        when(entity.position()).thenReturn(Vector3f.from(geyserId, 64, 0));
+        when(entity.getBoundingBoxHeight()).thenReturn(2f);
         return entity;
     }
 
@@ -377,9 +380,41 @@ class GeyserCameraDataTest {
             CameraInstructionPacket packet = onlyPacket();
             assertEquals(2f, packet.getSetInstruction().getEase().getTime());
             assertNull(packet.getTargetInstruction(), "Not with the eased set");
+            assertEquals(Vector3f.from(5, 65, 0), packet.getSetInstruction().getFacing(), "Faces the entity's center until then");
+            assertNull(packet.getSetInstruction().getRot());
             replyToLatency();
             camera.onPlayerAuthInput();
             assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
+    void easedSetsBeforeTheClientSwitchedFaceTheirEntity() {
+        withCamera(camera -> {
+            Entity target = entity(5);
+            for (int x = 1; x <= 3; x++) {
+                camera.setCamera(freeBuilder().position(Vector3f.from(x, 70, 0)).lookAt(target, Vector3f.UP).ease(CameraEaseType.LINEAR, 0.05f).build());
+                CameraInstructionPacket packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
+                assertEquals(Vector3f.from(5, 66, 0), packet.getSetInstruction().getFacing());
+            }
+            packets.clear();
+
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId(), "Only the last set gets its target");
+        });
+    }
+
+    @Test
+    void anEasedSetFacesAPassengerWhereItsVehicleIs() {
+        withCamera(camera -> {
+            Entity vehicle = entity(6);
+            Entity passenger = entity(5);
+            when(vehicle.getEntityType()).thenReturn(EntityType.PIG);
+            when(passenger.getEntityType()).thenReturn(EntityType.PIG);
+            when(passenger.getVehicle()).thenReturn(vehicle);
+            camera.setCamera(freeBuilder().lookAt(passenger).ease(CameraEaseType.LINEAR, 2).build());
+            assertEquals(Vector3f.from(6, 66.5f, 0), onlyPacket().getSetInstruction().getFacing());
         });
     }
 

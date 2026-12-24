@@ -64,6 +64,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 
 import java.util.ArrayList;
@@ -545,13 +546,17 @@ public class GeyserCameraData implements CameraData {
                 instruction.setRot(rotation);
             }
         }
+        // The client does not move a camera with a target to an eased set's position, so the target follows once the
+        // camera is there (1.26.70). Until then the set faces the entity.
+        boolean targetAfterEase = lookAt != null && set.easeType() != null;
+        if (targetAfterEase) {
+            instruction.setRot(null);
+            instruction.setFacing(center(lookAt, set.lookAtOffset()));
+        }
 
         applyOffsets(instruction, entry, set);
         packet.setSetInstruction(instruction);
 
-        // The client does not move a camera with a target to an eased set's position, so the target follows once the
-        // camera is there (1.26.70)
-        boolean targetAfterEase = lookAt != null && set.easeType() != null;
         boolean otherPresetMayHaveTarget = targetSent && !entry.identifier().equals(shown);
         // A set describes the camera completely, so an entity it does not look at or follow is dropped
         if (lookAtEntity != null && (targetAfterEase || lookAt == null || !entry.identifier().equals(preset))) {
@@ -606,6 +611,25 @@ public class GeyserCameraData implements CameraData {
 
     private static @Nullable Entity spawned(@Nullable GeyserEntity entity) {
         return entity instanceof Entity own && own.isValid() ? own : null;
+    }
+
+    /**
+     * The point a target with this offset makes the camera look at.
+     */
+    private static Vector3f center(Entity entity, @Nullable Vector3f offset) {
+        Vector3f center = positionOf(entity).up(entity.getBoundingBoxHeight() / 2);
+        return offset == null ? center : center.add(offset);
+    }
+
+    /**
+     * Where an entity is. Java sends no position for a passenger, so it is worked out from its vehicle.
+     */
+    private static Vector3f positionOf(Entity entity) {
+        Entity vehicle = entity.getVehicle();
+        if (vehicle == null) {
+            return entity.position();
+        }
+        return positionOf(vehicle).up(EntityUtils.getMountedHeightOffset(vehicle) + EntityUtils.getHeightOffset(entity));
     }
 
     @Override

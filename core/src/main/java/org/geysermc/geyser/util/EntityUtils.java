@@ -106,7 +106,7 @@ public final class EntityUtils {
         return identifiers;
     }
 
-    private static float getMountedHeightOffset(Entity mount) {
+    public static float getMountedHeightOffset(Entity mount) {
         if (mount instanceof BoatEntity boat && boat.getVariant() != BoatEntity.BoatVariant.BAMBOO) {
             return -0.1f;
         }
@@ -139,7 +139,7 @@ public final class EntityUtils {
         return mountedHeightOffset;
     }
 
-    private static float getHeightOffset(Entity passenger) {
+    public static float getHeightOffset(Entity passenger) {
         boolean isBaby;
         switch (passenger.getEntityType()) {
             case ALLAY, VEX:
