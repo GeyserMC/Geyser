@@ -580,40 +580,30 @@ public class GeyserNetwork implements Network {
     }
 
     private static int anchorIndex(MessageDefinition<?, ?> definition, List<MessageDefinition<?, ?>> ordered, List<MessageDefinition<?, ?>> pending) {
-        String anchor = definition.anchor();
-        boolean before = definition.beforeTag() != null;
-
-        if (anchor.endsWith(":*")) {
-            String source = anchor.substring(0, anchor.length() - 2);
-            // Wait until all of that extension's handlers are placed, so "after x:*" really is after all of them
-            for (MessageDefinition<?, ?> other : pending) {
-                if (other != definition && other.name().startsWith(source + ":")) {
-                    return -1;
-                }
-            }
-
-            int first = -1;
-            int last = -1;
-            for (int i = 0; i < ordered.size(); i++) {
-                if (ordered.get(i).name().startsWith(source + ":")) {
-                    if (first == -1) {
-                        first = i;
-                    }
-                    last = i;
-                }
-            }
-            if (first == -1) {
+        // Wait until all handlers it is anchored to are placed, so "after x:*" really is after all of them
+        for (MessageDefinition<?, ?> other : pending) {
+            if (other != definition && (matches(definition.beforeTag(), other) || matches(definition.afterTag(), other))) {
                 return -1;
             }
-            return before ? first : last + 1;
         }
 
+        int index = -1;
         for (int i = 0; i < ordered.size(); i++) {
-            if (anchor.equals(ordered.get(i).name())) {
-                return before ? i : i + 1;
+            if (matches(definition.beforeTag(), ordered.get(i))) {
+                return i;
+            }
+            if (matches(definition.afterTag(), ordered.get(i))) {
+                index = i + 1;
             }
         }
-        return -1;
+        return index;
+    }
+
+    private static boolean matches(@Nullable String anchor, MessageDefinition<?, ?> other) {
+        if (anchor == null) {
+            return false;
+        }
+        return anchor.endsWith(":*") ? other.name().startsWith(anchor.substring(0, anchor.length() - 1)) : other.name().equals(anchor);
     }
 
     @SuppressWarnings("unchecked")

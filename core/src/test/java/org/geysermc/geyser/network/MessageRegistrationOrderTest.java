@@ -27,6 +27,7 @@ package org.geysermc.geyser.network;
 
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent.Builder.Pipeline;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.message.DataType;
@@ -38,8 +39,10 @@ import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -192,6 +195,32 @@ public class MessageRegistrationOrderTest {
 
             network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
         });
+    }
+
+    @Test
+    void testBeforeAndAfter() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            List<String> order = new ArrayList<>();
+
+            register(network, order, "middle", pipeline -> pipeline.after("first").before("last"));
+            register(network, order, "last", pipeline -> {});
+            register(network, order, "first", pipeline -> pipeline.before("last"));
+            register(network, order, "second", pipeline -> pipeline.after("first").before("missing"));
+
+            network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
+            assertEquals(List.of("first", "second", "middle", "last"), order);
+        });
+    }
+
+    private void register(GeyserNetwork network, List<String> order, String tag, Consumer<Pipeline> anchors) {
+        new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                .clientbound(message -> {
+                    order.add(tag);
+                    return MessageHandler.State.UNHANDLED;
+                })
+                .pipeline(pipeline -> anchors.accept(pipeline.tag(tag)))
+                .register();
     }
 
     public record XuidMessage(String xuid) implements Message.Simple {
