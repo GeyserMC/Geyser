@@ -116,8 +116,8 @@ public class GeyserNetwork implements Network {
 
     @VisibleForTesting
     <M extends Message<MessageBuffer>> String onRegister(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory, NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
-        boolean bedrock = channel instanceof PacketChannel packetChannel && !packetChannel.isJava();
-        return this.onRegister(channel, bedrock ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE, messageFactory, registration);
+        boolean java = !(channel instanceof PacketChannel packetChannel) || packetChannel.isJava();
+        return this.onRegister(channel, java ? ByteBufCodec.INSTANCE : ByteBufCodec.INSTANCE_LE, messageFactory, registration);
     }
 
     @SuppressWarnings("unchecked")
