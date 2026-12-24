@@ -25,8 +25,11 @@
 
 package org.geysermc.geyser.api.network.message;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.jetbrains.annotations.ApiStatus;
+
+import java.util.Objects;
 
 /**
  * Represents a handler for processing messages.
@@ -78,19 +81,45 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     /**
      * Represents the state after handling a message.
      */
-    enum State {
+    final class State {
         /**
          * The message was handled and should not be processed further.
          */
-        HANDLED,
+        public static final State HANDLED = new State("HANDLED", null);
         /**
          * The message was not handled and should be passed through for further processing.
          */
-        UNHANDLED,
+        public static final State UNHANDLED = new State("UNHANDLED", null);
         /**
          * Indicates that the message has been modified but should still be
          * passed through to the next handler or processing step.
          */
-        MODIFIED
+        public static final State MODIFIED = new State("MODIFIED", null);
+
+        private final String name;
+        private final @Nullable Message<?> replacement;
+
+        private State(String name, @Nullable Message<?> replacement) {
+            this.name = name;
+            this.replacement = replacement;
+        }
+
+        static State replace(Message<?> message) {
+            return new State("REPLACED", Objects.requireNonNull(message, "message"));
+        }
+
+        /**
+         * Gets the message to continue with, see {@link Message.PacketWrapped#replace(Object)}.
+         *
+         * @return the replacement, or null if there is none
+         */
+        public @Nullable Message<?> replacement() {
+            return this.replacement;
+        }
+
+        @Override
+        public String toString() {
+            return this.name;
+        }
     }
 }

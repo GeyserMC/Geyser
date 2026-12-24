@@ -29,10 +29,12 @@ import net.kyori.adventure.key.Key;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.cloudburstmc.protocol.common.util.VarInts;
+import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.DataType;
@@ -59,6 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class PacketInterceptionTest {
 
@@ -209,6 +212,28 @@ public class PacketInterceptionTest {
     }
 
     @Test
+    void replacedPacketGoesToTheNextHandlers() {
+        mockContext(context -> {
+            GeyserImpl geyser = GeyserImpl.getInstance();
+            Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(Message.PacketWrapped.class), Mockito.any(Object.class));
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+
+            PacketChannelImpl keepAlive = new PacketChannelImpl(id("java"), true, ServerboundKeepAlivePacket.class);
+            registerReplacement(network, keepAlive, (ServerboundKeepAlivePacket packet) -> new ServerboundKeepAlivePacket(packet.getPingId() + 1));
+            registerReplacement(network, keepAlive, (ServerboundKeepAlivePacket packet) -> new ServerboundKeepAlivePacket(packet.getPingId() * 10));
+            assertEquals(new ServerboundKeepAlivePacket(60L), network.handleJavaPacket(new ServerboundKeepAlivePacket(5L), MessageDirection.SERVERBOUND));
+
+            SetTimePacket replacement = new SetTimePacket();
+            registerReplacement(network, new PacketChannelImpl(id("all"), false, BedrockPacket.class), packet -> replacement);
+            AtomicInteger old = register(network, bedrockChannel("old"));
+            AtomicInteger next = register(network, new PacketChannelImpl(id("next"), false, SetTimePacket.class));
+            assertSame(replacement, network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertEquals(0, old.get(), "The replaced packet must not go on");
+            assertEquals(1, next.get());
+        });
+    }
+
+    @Test
     void packetChannelEqualityAccountsForEditionAndPacketId() {
         assertNotEquals(new PacketChannelImpl(id("a"), true, AnimatePacket.class), new PacketChannelImpl(id("a"), false, AnimatePacket.class));
         assertNotEquals(new RawPacketChannelImpl(id("a"), false, null, 1, Message.Packet.class), new RawPacketChannelImpl(id("a"), false, null, 2, Message.Packet.class));
@@ -234,6 +259,12 @@ public class PacketInterceptionTest {
         Mockito.when(session.getDownstream().getSession().getPacketProtocol().getOutboundState())
                 .thenReturn(org.geysermc.mcprotocollib.protocol.data.ProtocolState.GAME);
         return session;
+    }
+
+    private static <P> void registerReplacement(GeyserNetwork network, PacketChannelImpl channel, UnaryOperator<P> change) {
+        new NetworkDefinitionBuilder<Message.PacketWrapped<MessageBuffer, P>>(registration -> network.onRegister(channel, buffer -> null, registration))
+                .bidirectional((message, direction) -> message.replace(change.apply(message.packet())))
+                .register();
     }
 
     private static <T> void registerChange(GeyserNetwork network, RawPacketChannelImpl channel, DataType<T> type, UnaryOperator<T> change) {

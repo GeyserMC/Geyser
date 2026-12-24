@@ -83,7 +83,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public class GeyserNetwork implements Network {
@@ -354,8 +354,9 @@ public class GeyserNetwork implements Network {
 
             boolean handled;
             if (impl.messageType().isInstance(packet)) {
-                Message<?> message = new BedrockPacketMessage<>(packet);
-                handled = !this.dispatch(channel, direction, def -> message);
+                AtomicReference<Message<?>> message = new AtomicReference<>(new BedrockPacketMessage<>(packet));
+                handled = !this.dispatch(channel, direction, def -> message.get(), (def, changed) -> message.set(changed));
+                packet = ((BedrockPacketMessage<?>) message.get()).packet();
             } else {
                 if (!(channel instanceof RawPacketChannel raw)) {
                     continue;
@@ -405,8 +406,9 @@ public class GeyserNetwork implements Network {
 
             boolean handled;
             if (impl.messageType().isInstance(packet)) {
-                Message<?> message = new JavaPacketMessage<>(packet);
-                handled = !this.dispatch(channel, direction, def -> message);
+                AtomicReference<Message<?>> message = new AtomicReference<>(new JavaPacketMessage<>(packet));
+                handled = !this.dispatch(channel, direction, def -> message.get(), (def, changed) -> message.set(changed));
+                packet = ((JavaPacketMessage<?>) message.get()).packet();
             } else {
                 if (!(channel instanceof RawPacketChannelImpl raw) || raw.protocolState() != this.javaState(direction)) {
                     continue;
@@ -475,9 +477,18 @@ public class GeyserNetwork implements Network {
     /**
      * @return null if a handler handled the packet, a new array if one modified it, otherwise the same data
      */
+    @SuppressWarnings("unchecked")
     private byte @Nullable [] dispatchRaw(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, byte @NonNull [] data) {
         AtomicReference<byte[]> current = new AtomicReference<>(data);
-        return this.dispatch(channel, direction, def -> this.decode(def, current.get(), direction), current::set) ? current.get() : null;
+        return this.dispatch(channel, direction, def -> this.decode(def, current.get(), direction), (def, changed) -> {
+            if (changed instanceof BedrockPacketMessage<?> packetMessage) {
+                current.set(this.serialize(packetMessage.packet()));
+            } else {
+                MessageBuffer buffer = def.codec().createBuffer();
+                encode(channel, (Message<MessageBuffer>) changed, buffer);
+                current.set(buffer.serialize());
+            }
+        }) ? current.get() : null;
     }
 
     private boolean dispatch(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, @NonNull Function<MessageDefinition<?, ?>, Message<?>> decoder) {
@@ -486,7 +497,7 @@ public class GeyserNetwork implements Network {
 
     @SuppressWarnings("unchecked")
     private boolean dispatch(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, @NonNull Function<MessageDefinition<?, ?>, Message<?>> decoder,
-                             @Nullable Consumer<byte[]> onModified) {
+                             @Nullable BiConsumer<MessageDefinition<MessageBuffer, ?>, Message<?>> onChanged) {
         // Each message type is decoded once and shared, so handlers of one type see each other's changes
         Map<Class<?>, Message<?>> decoded = new HashMap<>();
         for (MessageDefinition<?, ?> def : this.ordered(channel, direction)) {
@@ -526,15 +537,9 @@ public class GeyserNetwork implements Network {
                 return false;
             }
 
-            if (state == MessageHandler.State.MODIFIED && onModified != null) {
-                if (decodedMessage instanceof BedrockPacketMessage<?> packetMessage) {
-                    onModified.accept(this.serialize(packetMessage.packet()));
-                } else {
-                    MessageBuffer buffer = definition.codec().createBuffer();
-                    encode(channel, message, buffer);
-                    onModified.accept(buffer.serialize());
-                }
-                decoded.clear(); // The next handlers read the modified data
+            if (onChanged != null && (state == MessageHandler.State.MODIFIED || state.replacement() != null)) {
+                onChanged.accept(definition, state.replacement() != null ? state.replacement() : message);
+                decoded.clear(); // The next handlers get the changed message
             }
         }
 
