@@ -25,8 +25,6 @@
 
 package org.geysermc.geyser.registry.loader;
 
-import io.netty.buffer.ByteBuf;
-import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
@@ -146,6 +144,8 @@ import org.geysermc.geyser.pack.url.GeyserUrlPackCodec;
 import org.geysermc.geyser.registry.provider.ProviderSupplier;
 import org.geysermc.geyser.session.cache.waypoint.VanillaWaypoint;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import io.netty.buffer.ByteBuf;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
 import java.nio.file.Path;
 import java.util.Arrays;
