@@ -102,7 +102,7 @@ public class GeyserNetwork implements Network {
 
             @Override
             public <M extends Message<MessageBuffer>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory) {
-                return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, ByteBufCodec.INSTANCE, messageFactory, registration));
+                return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, messageFactory, registration));
             }
 
             @Override
@@ -116,7 +116,8 @@ public class GeyserNetwork implements Network {
 
     @VisibleForTesting
     <M extends Message<MessageBuffer>> String onRegister(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory, NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
-        return this.onRegister(channel, ByteBufCodec.INSTANCE, messageFactory, registration);
+        boolean bedrock = channel instanceof PacketChannel packetChannel && !packetChannel.isJava();
+        return this.onRegister(channel, bedrock ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE, messageFactory, registration);
     }
 
     @SuppressWarnings("unchecked")
@@ -238,7 +239,7 @@ public class GeyserNetwork implements Network {
             } else if (packetBase instanceof JavaPacketMessage<?> packetMessage) {
                 MinecraftPacket javaPacket = packetMessage.packet();
                 if (direction == MessageDirection.CLIENTBOUND) {
-                    Registries.JAVA_PACKET_TRANSLATORS.translate(javaPacket.getClass(), javaPacket, this.session, true);
+                    this.session.ensureInEventLoop(() -> Registries.JAVA_PACKET_TRANSLATORS.translate(javaPacket.getClass(), javaPacket, this.session, true));
                 } else {
                     this.session.sendDownstreamPacket(javaPacket);
                 }
@@ -277,7 +278,7 @@ public class GeyserNetwork implements Network {
                     }
 
                     if (direction == MessageDirection.CLIENTBOUND) {
-                        Registries.JAVA_PACKET_TRANSLATORS.translate(javaPacket.getClass(), javaPacket, this.session, true);
+                        this.session.ensureInEventLoop(() -> Registries.JAVA_PACKET_TRANSLATORS.translate(javaPacket.getClass(), javaPacket, this.session, true));
                     } else {
                         this.session.sendDownstreamPacket(javaPacket);
                     }
@@ -354,7 +355,7 @@ public class GeyserNetwork implements Network {
                     BedrockCodec codec = this.session.getUpstream().getSession().getCodec();
                     definition = codec.getPacketDefinition((Class<BedrockPacket>) packet.getClass());
                 }
-                if (raw.packetId() != definition.getId()) {
+                if (definition == null || raw.packetId() != definition.getId()) {
                     continue;
                 }
 

@@ -178,7 +178,7 @@ public final class DataType<T> {
             @Override
             public <B extends MessageBuffer, C extends MessageCodec<B>> List<T> read(C codec, B buffer) {
                 int size = codec.readUnsignedVarInt(buffer);
-                List<T> list = new ArrayList<>(size);
+                List<T> list = new ArrayList<>(Math.min(size, buffer.length())); // A client can claim any size
                 for (int i = 0; i < size; i++) {
                     list.add(type.read(codec, buffer));
                 }
