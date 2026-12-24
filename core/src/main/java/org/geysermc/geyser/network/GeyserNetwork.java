@@ -293,7 +293,12 @@ public class GeyserNetwork implements Network {
                     BedrockCodec codec = this.session.getUpstream().getSession().getCodec();
                     BedrockCodecHelper helper = this.session.getUpstream().getCodecHelper();
 
-                    BedrockPacket bedrockPacket = codec.tryDecode(helper, buffer.buffer(), packetId);
+                    BedrockPacket bedrockPacket;
+                    if (direction == MessageDirection.CLIENTBOUND && codec.getPacketDefinition(packetId) != null) {
+                        bedrockPacket = unknownPacket(packetId, buffer.buffer()); // Geyser doesn't read all packets that it sends
+                    } else {
+                        bedrockPacket = codec.tryDecode(helper, buffer.buffer(), packetId);
+                    }
                     if (bedrockPacket == null) {
                         throw new NetworkDispatchException(sourceOf(channel),
                                 "No Bedrock packet definition found for packet ID " + packetId + " (channel '" + channel.identifier()
@@ -369,10 +374,7 @@ public class GeyserNetwork implements Network {
                 if (!handled && result != data) {
                     if (direction == MessageDirection.CLIENTBOUND) {
                         // Geyser doesn't read all packets that it sends, so this one can't be read back
-                        UnknownPacket modified = new UnknownPacket();
-                        modified.setPacketId(raw.packetId());
-                        modified.setPayload(Unpooled.wrappedBuffer(result));
-                        packet = modified;
+                        packet = unknownPacket(raw.packetId(), Unpooled.wrappedBuffer(result));
                     } else {
                         BedrockPacketMessage<?> modified = new BedrockPacketMessage<>(definition.getFactory().get());
                         modified.postProcess(this.session, ByteBufCodec.INSTANCE_LE.createBuffer(result));
@@ -556,6 +558,13 @@ public class GeyserNetwork implements Network {
                     "Decoding a " + direction.name().toLowerCase(Locale.ROOT) + " message on channel '" + definition.channel().identifier()
                             + "' for handler '" + definition.name() + "' threw a " + t.getClass().getSimpleName() + ". This is a bug in the message factory.", t);
         }
+    }
+
+    private static UnknownPacket unknownPacket(int packetId, @NonNull ByteBuf payload) {
+        UnknownPacket packet = new UnknownPacket();
+        packet.setPacketId(packetId);
+        packet.setPayload(payload);
+        return packet;
     }
 
     private byte @NonNull [] serialize(@NonNull BedrockPacket packet) {

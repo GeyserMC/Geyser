@@ -29,6 +29,7 @@ import net.kyori.adventure.key.Key;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.cloudburstmc.protocol.common.util.VarInts;
@@ -45,6 +46,7 @@ import org.geysermc.mcprotocollib.network.packet.PacketRegistry;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.util.ArrayList;
@@ -169,6 +171,25 @@ public class PacketInterceptionTest {
             UnknownPacket sent = (UnknownPacket) network.handleBedrockPacket(packet, MessageDirection.CLIENTBOUND);
             assertEquals(packetId, sent.getPacketId());
             assertEquals(60, VarInts.readInt(sent.getPayload()));
+        });
+    }
+
+    @Test
+    void rawPacketThatGeyserCannotReadIsSent() {
+        mockContext(context -> {
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+            BedrockCodec codec = GameProtocol.getBedrockCodec(GameProtocol.DEFAULT_BEDROCK_PROTOCOL);
+            Mockito.when(session.getUpstream().getSession().getCodec()).thenReturn(codec);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            int packetId = codec.getPacketDefinition(SetEntityMotionPacket.class).getId();
+            Message.Packet message = buffer -> buffer.write(DataType.VAR_INT, 5);
+            network.send(new RawPacketChannelImpl(id("raw"), false, null, packetId, Message.Packet.class), message, MessageDirection.CLIENTBOUND);
+
+            ArgumentCaptor<UnknownPacket> sent = ArgumentCaptor.forClass(UnknownPacket.class);
+            Mockito.verify(session).sendUpstreamPacket(sent.capture());
+            assertEquals(packetId, sent.getValue().getPacketId());
+            assertEquals(5, VarInts.readInt(sent.getValue().getPayload()));
         });
     }
 
