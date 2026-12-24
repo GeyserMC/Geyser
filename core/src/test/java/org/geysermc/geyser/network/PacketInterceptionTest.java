@@ -26,14 +26,23 @@
 package org.geysermc.geyser.network;
 
 import net.kyori.adventure.key.Key;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
+import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
+import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.ProtocolState;
+import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.network.packet.PacketRegistry;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -41,12 +50,13 @@ import org.mockito.Mockito;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class PacketInterceptionTest {
 
@@ -59,7 +69,7 @@ public class PacketInterceptionTest {
             AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
             AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, AnimatePacket.class));
 
-            assertTrue(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
             assertEquals(1, first.get());
             assertEquals(1, second.get());
             assertEquals(0, java.get(), "Java packet channels must not see Bedrock packets");
@@ -74,7 +84,7 @@ public class PacketInterceptionTest {
             AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.HANDLED);
             AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
 
-            assertFalse(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
             assertEquals(1, first.get());
             assertEquals(0, second.get(), "Channels after a HANDLED result should not run");
         });
@@ -88,7 +98,7 @@ public class PacketInterceptionTest {
             AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, ServerboundKeepAlivePacket.class));
             AtomicInteger bedrock = register(network, new PacketChannelImpl(id("bedrock"), false, ServerboundKeepAlivePacket.class));
 
-            assertTrue(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
             assertEquals(1, java.get());
             assertEquals(0, bedrock.get(), "Bedrock packet channels must not see Java packets");
         });
@@ -103,7 +113,7 @@ public class PacketInterceptionTest {
             AtomicInteger game = register(network, new RawPacketChannelImpl(id("game"), true, ProtocolState.GAME, 0, Message.Packet.class));
             AtomicInteger config = register(network, new RawPacketChannelImpl(id("config"), true, ProtocolState.CONFIGURATION, 0, Message.Packet.class));
 
-            assertTrue(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
             assertEquals(1, game.get());
             assertEquals(0, config.get(), "Raw channels for another protocol state must not run");
         });
@@ -131,10 +141,49 @@ public class PacketInterceptionTest {
                     .pipeline(pipeline -> pipeline.tag("audit"))
                     .register().name();
 
-            assertTrue(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
             assertEquals(List.of("x", "y"), order);
             assertEquals("x:audit", xName);
             assertEquals("y:AnimatePacket#0", yName);
+        });
+    }
+
+    @Test
+    void modifiedRawBedrockPacketIsForwarded() {
+        mockContext(context -> {
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+            BedrockCodec codec = GameProtocol.getBedrockCodec(GameProtocol.DEFAULT_BEDROCK_PROTOCOL);
+            BedrockCodecHelper helper = codec.createHelper();
+            Mockito.when(session.getUpstream().getSession().getCodec()).thenReturn(codec);
+            Mockito.when(session.getUpstream().getCodecHelper()).thenReturn(helper);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            int packetId = codec.getPacketDefinition(SetTimePacket.class).getId();
+            registerChange(network, new RawPacketChannelImpl(id("raw"), false, null, packetId, Message.Packet.class), DataType.VAR_INT, value -> value + 1);
+            registerChange(network, new RawPacketChannelImpl(id("raw"), false, null, packetId, Message.Packet.class), DataType.VAR_INT, value -> value * 10);
+
+            SetTimePacket packet = new SetTimePacket();
+            packet.setTime(5);
+            assertEquals(60, ((SetTimePacket) network.handleBedrockPacket(packet, MessageDirection.SERVERBOUND)).getTime());
+
+            UnknownPacket sent = (UnknownPacket) network.handleBedrockPacket(packet, MessageDirection.CLIENTBOUND);
+            assertEquals(packetId, sent.getPacketId());
+            assertEquals(60, VarInts.readInt(sent.getPayload()));
+        });
+    }
+
+    @Test
+    void modifiedRawJavaPacketIsForwarded() {
+        mockContext(context -> {
+            GeyserSession session = gameStateSession();
+            PacketRegistry packets = MinecraftCodec.CODEC.getCodec(org.geysermc.mcprotocollib.protocol.data.ProtocolState.GAME);
+            Mockito.when(session.getDownstream().getSession().getPacketProtocol().getOutboundPacketRegistry()).thenReturn(packets);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            int packetId = packets.getServerboundId(ServerboundKeepAlivePacket.class);
+            registerChange(network, new RawPacketChannelImpl(id("raw"), true, ProtocolState.GAME, packetId, Message.Packet.class), DataType.LONG, value -> value + 1);
+
+            assertEquals(new ServerboundKeepAlivePacket(6L), network.handleJavaPacket(new ServerboundKeepAlivePacket(5L), MessageDirection.SERVERBOUND));
         });
     }
 
@@ -164,6 +213,13 @@ public class PacketInterceptionTest {
         Mockito.when(session.getDownstream().getSession().getPacketProtocol().getOutboundState())
                 .thenReturn(org.geysermc.mcprotocollib.protocol.data.ProtocolState.GAME);
         return session;
+    }
+
+    private static <T> void registerChange(GeyserNetwork network, RawPacketChannelImpl channel, DataType<T> type, UnaryOperator<T> change) {
+        new NetworkDefinitionBuilder<Message.Packet>(registration -> network.onRegister(channel, buffer -> {
+            T value = buffer.read(type);
+            return out -> out.write(type, change.apply(value));
+        }, registration)).bidirectional((message, direction) -> MessageHandler.State.MODIFIED).register();
     }
 
     private static AtomicInteger register(GeyserNetwork network, PacketChannelImpl channel) {

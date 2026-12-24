@@ -1230,7 +1230,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    if (packet == null) {
                         return;
                     }
 
@@ -1249,7 +1250,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    if (packet == null) {
                         return;
                     }
 

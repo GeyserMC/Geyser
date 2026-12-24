@@ -42,7 +42,8 @@ public class DownstreamSession {
     private final ClientNetworkSession session;
 
     public void sendPacket(@NonNull Packet packet) {
-        if (!this.geyserSession.getNetwork().handleJavaPacket((MinecraftPacket) packet, MessageDirection.SERVERBOUND)) {
+        packet = this.geyserSession.getNetwork().handleJavaPacket((MinecraftPacket) packet, MessageDirection.SERVERBOUND);
+        if (packet == null) {
             return;
         }
 

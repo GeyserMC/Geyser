@@ -50,7 +50,8 @@ public class LoggingPacketHandler implements BedrockPacketHandler {
 
     @Override
     public PacketSignal handlePacket(BedrockPacket packet) {
-        if (!this.session.getNetwork().handleBedrockPacket(packet, MessageDirection.SERVERBOUND)) {
+        packet = this.session.getNetwork().handleBedrockPacket(packet, MessageDirection.SERVERBOUND);
+        if (packet == null) {
             return PacketSignal.HANDLED;
         }
 

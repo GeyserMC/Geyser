@@ -26,6 +26,7 @@
 package org.geysermc.geyser.network;
 
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -34,6 +35,7 @@ import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
@@ -80,6 +82,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 public class GeyserNetwork implements Network {
@@ -331,9 +335,9 @@ public class GeyserNetwork implements Network {
     }
 
     @SuppressWarnings("unchecked")
-    public boolean handleBedrockPacket(BedrockPacket packet, MessageDirection direction) {
+    public @Nullable BedrockPacket handleBedrockPacket(BedrockPacket packet, MessageDirection direction) {
         if (this.packetChannels.isEmpty()) {
-            return true; // Avoid processing anything if we have nothing to handle
+            return packet; // Avoid processing anything if we have nothing to handle
         }
 
         BedrockPacketDefinition<BedrockPacket> definition = null;
@@ -359,29 +363,35 @@ public class GeyserNetwork implements Network {
                     continue;
                 }
 
-                ByteBuf buffer = Unpooled.buffer();
-                byte[] data;
-                try {
-                    definition.getSerializer().serialize(buffer, this.session.getUpstream().getCodecHelper(), packet);
-                    data = new byte[buffer.readableBytes()];
-                    buffer.getBytes(buffer.readerIndex(), data);
-                } finally {
-                    buffer.release();
+                byte[] data = this.serialize(packet);
+                byte[] result = this.dispatchRaw(channel, direction, data);
+                handled = result == null;
+                if (!handled && result != data) {
+                    if (direction == MessageDirection.CLIENTBOUND) {
+                        // Geyser doesn't read all packets that it sends, so this one can't be read back
+                        UnknownPacket modified = new UnknownPacket();
+                        modified.setPacketId(raw.packetId());
+                        modified.setPayload(Unpooled.wrappedBuffer(result));
+                        packet = modified;
+                    } else {
+                        BedrockPacketMessage<?> modified = new BedrockPacketMessage<>(definition.getFactory().get());
+                        modified.postProcess(this.session, ByteBufCodec.INSTANCE_LE.createBuffer(result));
+                        packet = modified.packet();
+                    }
                 }
-                handled = !this.dispatch(channel, direction, def -> this.decode(def, data, direction));
             }
 
             if (handled) {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        return packet;
     }
 
-    public boolean handleJavaPacket(MinecraftPacket packet, MessageDirection direction) {
+    public @Nullable MinecraftPacket handleJavaPacket(MinecraftPacket packet, MessageDirection direction) {
         if (this.packetChannels.isEmpty()) {
-            return true; // Avoid processing anything if we have nothing to handle
+            return packet; // Avoid processing anything if we have nothing to handle
         }
 
         Integer packetId = null;
@@ -420,15 +430,23 @@ public class GeyserNetwork implements Network {
                 } finally {
                     buffer.release();
                 }
-                handled = !this.dispatch(channel, direction, def -> this.decode(def, data, direction));
+                byte[] result = this.dispatchRaw(channel, direction, data);
+                handled = result == null;
+                if (!handled && result != data) {
+                    ByteBuf modified = Unpooled.wrappedBuffer(result);
+                    MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
+                    packet = (MinecraftPacket) (direction == MessageDirection.CLIENTBOUND
+                            ? protocol.getInboundPacketRegistry().createClientboundPacket(packetId, modified)
+                            : protocol.getOutboundPacketRegistry().createServerboundPacket(packetId, modified));
+                }
             }
 
             if (handled) {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        return packet;
     }
 
     public void handleCustomPayload(@NonNull String identifier, byte @NonNull [] data) {
@@ -452,8 +470,21 @@ public class GeyserNetwork implements Network {
         return true;
     }
 
-    @SuppressWarnings("unchecked")
+    /**
+     * @return null if a handler handled the packet, a new array if one modified it, otherwise the same data
+     */
+    private byte @Nullable [] dispatchRaw(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, byte @NonNull [] data) {
+        AtomicReference<byte[]> current = new AtomicReference<>(data);
+        return this.dispatch(channel, direction, def -> this.decode(def, current.get(), direction), current::set) ? current.get() : null;
+    }
+
     private boolean dispatch(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, @NonNull Function<MessageDefinition<?, ?>, Message<?>> decoder) {
+        return this.dispatch(channel, direction, decoder, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean dispatch(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, @NonNull Function<MessageDefinition<?, ?>, Message<?>> decoder,
+                             @Nullable Consumer<byte[]> onModified) {
         // Each message type is decoded once and shared, so handlers of one type see each other's changes
         Map<Class<?>, Message<?>> decoded = new HashMap<>();
         for (MessageDefinition<?, ?> def : this.ordered(channel, direction)) {
@@ -492,6 +523,17 @@ public class GeyserNetwork implements Network {
             if (state == MessageHandler.State.HANDLED) {
                 return false;
             }
+
+            if (state == MessageHandler.State.MODIFIED && onModified != null) {
+                if (decodedMessage instanceof BedrockPacketMessage<?> packetMessage) {
+                    onModified.accept(this.serialize(packetMessage.packet()));
+                } else {
+                    MessageBuffer buffer = definition.codec().createBuffer();
+                    encode(channel, message, buffer);
+                    onModified.accept(buffer.serialize());
+                }
+                decoded.clear(); // The next handlers read the modified data
+            }
         }
 
         return true;
@@ -513,6 +555,16 @@ public class GeyserNetwork implements Network {
             throw new NetworkDispatchException(definition.source(),
                     "Decoding a " + direction.name().toLowerCase(Locale.ROOT) + " message on channel '" + definition.channel().identifier()
                             + "' for handler '" + definition.name() + "' threw a " + t.getClass().getSimpleName() + ". This is a bug in the message factory.", t);
+        }
+    }
+
+    private byte @NonNull [] serialize(@NonNull BedrockPacket packet) {
+        ByteBuf buffer = Unpooled.buffer();
+        try {
+            this.session.getUpstream().getSession().getCodec().tryEncode(this.session.getUpstream().getCodecHelper(), buffer, packet);
+            return ByteBufUtil.getBytes(buffer);
+        } finally {
+            buffer.release();
         }
     }
 
@@ -629,6 +681,8 @@ public class GeyserNetwork implements Network {
 
         if (channel.isPacket() && channel instanceof PacketChannel packetChannel && !this.packetChannels.contains(packetChannel)) {
             this.packetChannels.add(packetChannel);
+            // Raw channels come last, as typed channels can't see what they modified
+            this.packetChannels.sort(Comparator.comparing(RawPacketChannel.class::isInstance));
         }
     }
 
