@@ -43,6 +43,7 @@ import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.event.GeyserEventBus;
+import org.geysermc.geyser.impl.camera.GeyserCameraData;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.WorldCache;
@@ -137,6 +138,9 @@ public class GeyserMockContext {
 
         var waypointCache = context.mock(WaypointCache.class);
         when(session.getWaypointCache()).thenReturn(waypointCache);
+
+        var cameraData = context.mock(GeyserCameraData.class);
+        when(session.getCameraData()).thenReturn(cameraData);
 
         // disable global scoreboard updater
         when(worldCache.increaseAndGetScoreboardPacketsPerSecond()).thenReturn(0);
