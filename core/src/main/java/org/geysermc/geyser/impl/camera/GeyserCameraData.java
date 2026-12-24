@@ -502,16 +502,17 @@ public class GeyserCameraData implements CameraData {
 
     /**
      * The set with another entity to look at or follow, or null if it is not of the kind that can. Its ease and fade
-     * are left out: they were the transition into the set, which has happened.
+     * are left out: they were the transition into the set, which has happened. So is its field of view, which can have
+     * changed since.
      */
     private static @Nullable GeyserCameraSet rebound(@Nullable GeyserCameraSet set, @Nullable GeyserEntity entity, @Nullable Vector3f offset, boolean lookAt) {
         if (lookAt && set instanceof GeyserCameraSet.Free free) {
             return new GeyserCameraSet.Free(free.preset(), free.position(), free.rotation(), free.facing(), null, 0, null,
-                entity, entity == null ? null : offset, free.fov(), null, 0);
+                entity, entity == null ? null : offset, null, null, 0);
         }
         if (!lookAt && set instanceof GeyserCameraSet.Follow follow) {
             return new GeyserCameraSet.Follow(follow.preset(), follow.viewOffset(), follow.entityOffset(), null, 0, null,
-                entity, follow.fov(), null, 0);
+                entity, null, null, 0);
         }
         return null;
     }
@@ -521,16 +522,8 @@ public class GeyserCameraData implements CameraData {
         Entity lookAt = spawned(set.lookAt());
         Entity attach = spawned(set.attachedTo());
 
-        // The client shows the spectator view, not the current set
-        GeyserCameraSet current = isSpectatorViewActive() ? null : this.currentSet;
         Identifier shown = shownPreset();
         this.spectatingOverridden = spectating;
-        // Only a change to another entity: whether the client restores the set's rotation after a bare remove target is unverified
-        boolean rebinds = lookAt != null || attach != null;
-        if (rebinds && current != null && fade == null && !set.equals(current) && set.withoutBindings().equals(current.withoutBindings())) {
-            rebind(set, lookAt, attach);
-            return;
-        }
 
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setFadeInstruction(fade);
@@ -613,29 +606,6 @@ public class GeyserCameraData implements CameraData {
 
     private static @Nullable Entity spawned(@Nullable GeyserEntity entity) {
         return entity instanceof Entity own && own.isValid() ? own : null;
-    }
-
-    /**
-     * Changes only the entity looked at or followed, for a set that differs from the current one in nothing else but
-     * names an entity. The client keeps the camera as it is, so no set is sent.
-     */
-    private void rebind(GeyserCameraSet set, @Nullable Entity lookAt, @Nullable Entity attach) {
-        this.currentSet = set;
-        CameraInstructionPacket packet = new CameraInstructionPacket();
-        if (lookAt != null && (lookAt != lookAtEntity || !Objects.equals(set.lookAtOffset(), lookAtOffset))) {
-            packet.setTargetInstruction(new CameraTargetInstruction(set.lookAtOffset(), lookAt.geyserId()));
-            this.targetSent = true;
-            this.lookAtEntity = lookAt;
-            this.lookAtOffset = set.lookAtOffset();
-        } else if (attach != null && attach != attachedEntity) {
-            packet.setAttachInstruction(new CameraAttachToEntityInstruction(attach.geyserId()));
-            this.attachSent = true;
-            this.attachedEntity = attach;
-        } else {
-            // Only the fade of the current set differed, and a fade happens once
-            return;
-        }
-        send(packet);
     }
 
     @Override

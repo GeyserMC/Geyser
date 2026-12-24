@@ -191,7 +191,7 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void anotherEntityToLookAtIsOnlyTargeted() {
+    void anotherEntityToLookAtReplacesTheTarget() {
         withCamera(camera -> {
             camera.setCamera(freeLookingAt(entity(5)));
             packets.clear();
@@ -202,8 +202,8 @@ class GeyserCameraDataTest {
 
             camera.setCamera(freeLookingAt(other));
             CameraInstructionPacket packet = onlyPacket();
-            assertNull(packet.getSetInstruction());
-            assertNull(packet.getFovInstruction());
+            assertEquals(POSITION, packet.getSetInstruction().getPos());
+            assertFalse(packet.getRemoveTarget().isPresent());
             assertEquals(6, packet.getTargetInstruction().getUniqueEntityId());
             assertNull(packet.getTargetInstruction().getTargetCenterOffset(), "The offset is gone");
             assertSame(other, camera.lookingAt());
@@ -211,14 +211,15 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void anotherEntityToFollowIsOnlyAttached() {
+    void anotherEntityToFollowReplacesTheAttach() {
         withCamera(camera -> {
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(5)));
             packets.clear();
 
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(6)));
             CameraInstructionPacket packet = onlyPacket();
-            assertNull(packet.getSetInstruction());
+            assertNotNull(packet.getSetInstruction());
+            assertFalse(packet.getDetachFromEntity().isPresent());
             assertEquals(6, packet.getAttachInstruction().getUniqueEntityId());
 
             camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
@@ -238,7 +239,7 @@ class GeyserCameraDataTest {
             packets.clear();
             camera.lookAt(entity(5));
             CameraInstructionPacket packet = onlyPacket();
-            assertNull(packet.getSetInstruction());
+            assertEquals(POSITION, packet.getSetInstruction().getPos());
             assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
 
             camera.lookAt(null);
@@ -257,7 +258,7 @@ class GeyserCameraDataTest {
             packets.clear();
             camera.attachTo(entity(6));
             packet = onlyPacket();
-            assertNull(packet.getSetInstruction());
+            assertNotNull(packet.getSetInstruction());
             assertEquals(6, packet.getAttachInstruction().getUniqueEntityId());
         });
     }
@@ -275,16 +276,46 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void theFadeOfTheCurrentSetDoesNotForceAFullSet() {
+    void aSetForAnotherEntityBringsItsFieldOfView() {
         withCamera(camera -> {
-            camera.setCamera(freeBuilder().lookAt(entity(5)).fade(fade(1)).build());
+            camera.setCamera(freeBuilder().lookAt(entity(5)).fov(40).build());
+            camera.setFov(100f);
             packets.clear();
 
-            camera.setCamera(freeLookingAt(entity(6)));
+            camera.setCamera(freeBuilder().lookAt(entity(6)).fov(40).build());
             CameraInstructionPacket packet = onlyPacket();
-            assertNull(packet.getSetInstruction());
-            assertNull(packet.getFadeInstruction());
             assertEquals(6, packet.getTargetInstruction().getUniqueEntityId());
+            assertEquals(40f, packet.getFovInstruction().getFov());
+            assertEquals(40f, camera.fov());
+        });
+    }
+
+    @Test
+    void anEasedSetForAnotherEntityStillMoves() {
+        withCamera(camera -> {
+            camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).lookAt(entity(5)).build());
+            packets.clear();
+
+            camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).lookAt(entity(6)).build());
+            // The remove target also goes out on its own first
+            CameraInstructionPacket packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
+            assertEquals(POSITION, packet.getSetInstruction().getPos());
+            assertNotNull(packet.getSetInstruction().getEase());
+            assertNull(packet.getTargetInstruction(), "The client does not ease with a target");
+        });
+    }
+
+    @Test
+    void lookAtKeepsTheFieldOfViewSetSince() {
+        withCamera(camera -> {
+            camera.setCamera(freeBuilder().fov(40).build());
+            camera.setFov(100f);
+            packets.clear();
+
+            camera.lookAt(entity(5));
+            CameraInstructionPacket packet = onlyPacket();
+            assertNull(packet.getFovInstruction(), "An ease of it goes on");
+            assertEquals(100f, camera.fov());
         });
     }
 

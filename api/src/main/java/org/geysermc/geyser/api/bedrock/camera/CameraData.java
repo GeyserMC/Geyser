@@ -228,9 +228,7 @@ public interface CameraData {
     void setCamera(CameraPreset preset);
 
     /**
-     * Switches to a camera. Everything in the set is sent to the client together. A set that differs from the
-     * current camera only in looking at or following another entity changes only that, without setting the camera
-     * again. A set that stops looking at or following an entity is set in full.
+     * Switches to a camera. Everything in the set is sent to the client together.
      *
      * @param camera the camera to switch to, created with {@link CameraSet#free(FreePreset)},
      *     {@link CameraSet#follow(FollowPreset)} or {@link CameraSet#perspective(PerspectivePreset)}
@@ -257,7 +255,7 @@ public interface CameraData {
     /**
      * Makes the current camera look at an entity, or stop looking at one. The current camera has to be a
      * {@link FreeCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without its
-     * ease and fade. When only the entity changes, only the entity is sent to the client.
+     * ease and fade. The field of view is kept.
      *
      * @param entity the entity to look at, or null to stop looking at it
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
@@ -286,7 +284,7 @@ public interface CameraData {
     /**
      * Makes the current camera follow an entity instead of the player, or the player again. The current camera has to
      * be a {@link FollowCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without
-     * its ease and fade. When only the entity changes, only the entity is sent to the client.
+     * its ease and fade. The field of view is kept.
      *
      * @param entity the entity to follow, or null to follow the player again
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item

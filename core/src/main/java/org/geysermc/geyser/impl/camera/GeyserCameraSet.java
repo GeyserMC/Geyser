@@ -84,12 +84,6 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
     }
 
     /**
-     * This set without the entity it looks at or follows and without its fade, which happens once, to tell whether
-     * two sets differ only in the entity.
-     */
-    GeyserCameraSet withoutBindings();
-
-    /**
      * A set of only the preset, as {@code CameraData#setCamera(CameraPreset)} sends.
      */
     static GeyserCameraSet of(CameraPreset preset) {
@@ -124,11 +118,6 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
         @Nullable CameraEaseType fovEaseType,
         float fovEaseSeconds
     ) implements GeyserCameraSet, FreeCameraSet {
-
-        @Override
-        public Free withoutBindings() {
-            return new Free(preset, position, rotation, facing, easeType, easeSeconds, null, null, null, fov, fovEaseType, fovEaseSeconds);
-        }
 
         public static final class Builder extends CommonBuilder<FreeCameraSet, FreeCameraSet.Builder> implements FreeCameraSet.Builder {
             private final GeyserCameraPreset.Free preset;
@@ -198,11 +187,6 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
         float fovEaseSeconds
     ) implements GeyserCameraSet, FollowCameraSet {
 
-        @Override
-        public Follow withoutBindings() {
-            return new Follow(preset, viewOffset, entityOffset, easeType, easeSeconds, null, null, fov, fovEaseType, fovEaseSeconds);
-        }
-
         public static final class Builder extends CommonBuilder<FollowCameraSet, FollowCameraSet.Builder> implements FollowCameraSet.Builder {
             private final GeyserCameraPreset.Follow preset;
             private Vector2f viewOffset;
@@ -247,11 +231,6 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
         @Nullable CameraEaseType fovEaseType,
         float fovEaseSeconds
     ) implements GeyserCameraSet, PerspectiveCameraSet {
-
-        @Override
-        public Perspective withoutBindings() {
-            return new Perspective(preset, easeType, easeSeconds, null, fov, fovEaseType, fovEaseSeconds);
-        }
 
         public static final class Builder extends CommonBuilder<PerspectiveCameraSet, PerspectiveCameraSet.Builder> implements PerspectiveCameraSet.Builder {
             private final GeyserCameraPreset.Perspective preset;
