@@ -29,6 +29,7 @@ import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
 import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageCodec;
@@ -85,6 +86,15 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
      * @return a registration builder to configure handlers
      */
     public abstract <M extends Message<MessageBuffer>> Builder.Initial<M> define(NetworkChannel channel, MessageFactory<MessageBuffer, M> messageFactory);
+
+    /**
+     * Defines the registration of a packet channel, whose handlers receive the packet itself.
+     *
+     * @param channel the packet channel to register
+     * @param <P> the packet class
+     * @return a registration builder to configure handlers
+     */
+    public abstract <P> Builder.Initial<Message.PacketWrapped<MessageBuffer, P>> define(PacketChannel<P> channel);
 
     /**
      * Defines the registration of a new network channel with a codec and message factory.

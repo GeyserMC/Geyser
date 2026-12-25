@@ -92,7 +92,7 @@ public class GeyserNetwork implements Network {
 
     // Registered from several threads (transport, auth, tick loop) and read on every packet
     private final Map<NetworkChannel, List<MessageDefinition<?, ?>>> definitions = new ConcurrentHashMap<>();
-    private final List<PacketChannel> packetChannels = new CopyOnWriteArrayList<>();
+    private final List<PacketChannelImpl> packetChannels = new CopyOnWriteArrayList<>();
     private final Map<PipelineKey, List<MessageDefinition<?, ?>>> orderCache = new ConcurrentHashMap<>();
     private final Set<String> reportedAnchors = ConcurrentHashMap.newKeySet();
 
@@ -110,6 +110,13 @@ public class GeyserNetwork implements Network {
             }
 
             @Override
+            public <P> Builder.@NonNull Initial<Message.PacketWrapped<MessageBuffer, P>> define(@NonNull PacketChannel<P> channel) {
+                return this.define(channel, buffer -> {
+                    throw new UnsupportedOperationException("Typed packet channels are not decoded from a buffer");
+                });
+            }
+
+            @Override
             public <T extends MessageBuffer, M extends Message<T>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageCodec<T> codec, @NonNull MessageFactory<T, M> messageFactory) {
                 return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, codec, messageFactory, registration));
             }
@@ -120,7 +127,7 @@ public class GeyserNetwork implements Network {
 
     @VisibleForTesting
     <M extends Message<MessageBuffer>> String onRegister(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory, NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
-        boolean java = !(channel instanceof PacketChannel packetChannel) || packetChannel.isJava();
+        boolean java = !(channel instanceof PacketChannelImpl packetChannel) || packetChannel.isJava();
         return this.onRegister(channel, java ? ByteBufCodec.INSTANCE : ByteBufCodec.INSTANCE_LE, messageFactory, registration);
     }
 
@@ -346,14 +353,13 @@ public class GeyserNetwork implements Network {
         }
 
         BedrockPacketDefinition<BedrockPacket> definition = null;
-        for (PacketChannel channel : this.packetChannels) {
-            PacketChannelImpl impl = (PacketChannelImpl) channel;
-            if (impl.isJava()) {
+        for (PacketChannelImpl channel : this.packetChannels) {
+            if (channel.isJava()) {
                 continue;
             }
 
             boolean handled;
-            if (impl.messageType().isInstance(packet)) {
+            if (channel.messageType().isInstance(packet)) {
                 AtomicReference<Message<?>> message = new AtomicReference<>(new BedrockPacketMessage<>(packet));
                 handled = !this.dispatch(channel, direction, def -> message.get(), (def, changed) -> message.set(changed));
                 packet = ((BedrockPacketMessage<?>) message.get()).packet();
@@ -398,14 +404,13 @@ public class GeyserNetwork implements Network {
         }
 
         Integer packetId = null;
-        for (PacketChannel channel : this.packetChannels) {
-            PacketChannelImpl impl = (PacketChannelImpl) channel;
-            if (!impl.isJava()) {
+        for (PacketChannelImpl channel : this.packetChannels) {
+            if (!channel.isJava()) {
                 continue;
             }
 
             boolean handled;
-            if (impl.messageType().isInstance(packet)) {
+            if (channel.messageType().isInstance(packet)) {
                 AtomicReference<Message<?>> message = new AtomicReference<>(new JavaPacketMessage<>(packet));
                 handled = !this.dispatch(channel, direction, def -> message.get(), (def, changed) -> message.set(changed));
                 packet = ((JavaPacketMessage<?>) message.get()).packet();
@@ -693,7 +698,7 @@ public class GeyserNetwork implements Network {
         this.definitions.computeIfAbsent(channel, key -> new CopyOnWriteArrayList<>()).add(definition);
         this.orderCache.keySet().removeIf(key -> key.channel().equals(channel));
 
-        if (channel.isPacket() && channel instanceof PacketChannel packetChannel && !this.packetChannels.contains(packetChannel)) {
+        if (channel.isPacket() && channel instanceof PacketChannelImpl packetChannel && !this.packetChannels.contains(packetChannel)) {
             this.packetChannels.add(packetChannel);
             // Raw channels come last, as typed channels can't see what they modified
             this.packetChannels.sort(Comparator.comparing(RawPacketChannel.class::isInstance));

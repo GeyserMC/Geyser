@@ -32,7 +32,7 @@ import org.geysermc.geyser.api.network.message.Message;
 import org.jetbrains.annotations.ApiStatus;
 
 /**
- * A {@link PacketChannel} that operates on raw packet buffers rather than
+ * A packet channel that operates on raw packet buffers rather than
  * a strongly typed packet class.
  * <p>
  * Use this when the message type does not correspond to an existing packet
@@ -43,7 +43,16 @@ import org.jetbrains.annotations.ApiStatus;
  * @since 2.13.0
  */
 @ApiStatus.Experimental
-public interface RawPacketChannel extends PacketChannel {
+public interface RawPacketChannel extends NetworkChannel {
+
+    /**
+     * Gets whether this channel handles Java edition packets
+     * (created via {@code java(...)}) rather than Bedrock edition
+     * packets (created via {@code bedrock(...)}).
+     *
+     * @return true if this channel handles Java edition packets
+     */
+    boolean isJava();
 
     /**
      * Gets the packet ID associated with this channel.
@@ -54,7 +63,7 @@ public interface RawPacketChannel extends PacketChannel {
     int packetId();
 
     /**
-     * Creates a new raw Bedrock {@link PacketChannel} for the given packet ID
+     * Creates a new raw Bedrock packet channel for the given packet ID
      * and message type.
      *
      * @param extension the extension creating the channel
@@ -67,7 +76,7 @@ public interface RawPacketChannel extends PacketChannel {
     }
 
     /**
-     * Creates a new raw Java {@link PacketChannel} for the given protocol
+     * Creates a new raw Java packet channel for the given protocol
      * state, packet ID and message type.
      * <p>
      * Java packet IDs are only unique within a protocol state, so the channel

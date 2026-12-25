@@ -35,12 +35,16 @@ import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.event.GeyserEventBus;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
@@ -230,6 +234,31 @@ public class PacketInterceptionTest {
             assertSame(replacement, network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
             assertEquals(0, old.get(), "The replaced packet must not go on");
             assertEquals(1, next.get());
+        });
+    }
+
+    @Test
+    void typedChannelNeedsNoMessageFactory() {
+        mockContext(context -> {
+            GeyserImpl geyser = GeyserImpl.getInstance();
+            Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(Message.PacketWrapped.class), Mockito.any(Object.class));
+            Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(PacketChannel.class), Mockito.any(), Mockito.any(), Mockito.any());
+            Extension extension = Mockito.mock(Extension.class, Mockito.RETURNS_DEEP_STUBS);
+            Mockito.when(extension.description().id()).thenReturn("test");
+
+            GeyserEventBus eventBus = Mockito.mock(GeyserEventBus.class);
+            Mockito.when(geyser.getEventBus()).thenReturn(eventBus);
+            Mockito.when(eventBus.fire(Mockito.any())).then(invocation -> {
+                SessionDefineNetworkChannelsEvent event = invocation.getArgument(0);
+                event.define(PacketChannel.java(extension, ServerboundKeepAlivePacket.class))
+                        .serverbound(message -> message.replace(message.packet().withPingId(6L)))
+                        .register();
+                return null;
+            });
+
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            network.defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.LOGGED_IN);
+            assertEquals(new ServerboundKeepAlivePacket(6L), network.handleJavaPacket(new ServerboundKeepAlivePacket(5L), MessageDirection.SERVERBOUND));
         });
     }
 
