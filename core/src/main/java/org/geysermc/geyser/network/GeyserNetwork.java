@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -39,6 +39,7 @@ import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.JavaState;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.MessageFlag;
@@ -344,6 +345,12 @@ public class GeyserNetwork implements Network {
 
         ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(channelKey, data);
         this.session.sendDownstreamPacket(packet);
+    }
+
+    @Override
+    public void sendPacket(@NonNull Extension sender, @NonNull Object packet, @NonNull MessageDirection direction, @NonNull MessageFlag... flags) {
+        PacketChannel<?> channel = packet instanceof BedrockPacket ? PacketChannel.bedrock(sender, packet.getClass()) : PacketChannel.java(sender, packet.getClass());
+        this.send(channel, Message.Packet.of(packet), direction, flags);
     }
 
     @SuppressWarnings("unchecked")

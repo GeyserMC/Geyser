@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network;
 
 import org.geysermc.geyser.api.connection.GeyserConnection;
+import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.jetbrains.annotations.ApiStatus;
@@ -64,4 +65,15 @@ public interface Network {
      * @param flags the message flags to use when sending the message
      */
     <T extends MessageBuffer> void send(NetworkChannel channel, Message<T> message, MessageDirection direction, MessageFlag... flags);
+
+    /**
+     * Sends a packet to this connection.
+     *
+     * @param sender the extension that sends the packet
+     * @param packet the Bedrock or Java packet to send
+     * @param direction the direction of the packet (clientbound or serverbound)
+     * @param flags the message flags to use when sending the packet
+     * @throws IllegalArgumentException if the packet is neither a Bedrock nor a Java packet
+     */
+    void sendPacket(Extension sender, Object packet, MessageDirection direction, MessageFlag... flags);
 }
