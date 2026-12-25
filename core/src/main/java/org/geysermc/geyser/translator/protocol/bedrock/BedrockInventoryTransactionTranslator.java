@@ -76,6 +76,7 @@ import org.geysermc.geyser.level.physics.Direction;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.BlockClick;
 import org.geysermc.geyser.session.cache.ItemUseHandLoop;
 import org.geysermc.geyser.skin.FakeHeadProvider;
 import org.geysermc.geyser.translator.item.ItemTranslator;
@@ -224,14 +225,14 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                         // Check to make sure the client isn't spamming interaction
                         // Based on Nukkit 1.0, with changes to ensure holding down still works
-                        boolean hasAlreadyClicked = System.currentTimeMillis() - session.getLastInteractionTime() < 110.0 &&
-                                packetBlockPosition.distanceSquared(session.getLastInteractionBlockPosition()) < 0.00001 &&
-                                packet.getBlockFace() == session.getLastInteractionBlockFace() &&
-                                packet.getHand() == session.getLastInteractionHand();
+                        // 26.70+ clients click with both hands in one press, so each hand is checked on its own
+                        BlockClick lastClick = session.getLastBlockClicks().get(packet.getHand());
+                        boolean hasAlreadyClicked = lastClick != null &&
+                                System.currentTimeMillis() - lastClick.time() < 110.0 &&
+                                packetBlockPosition.equals(lastClick.position()) &&
+                                packet.getBlockFace() == lastClick.face();
                         session.setLastInteractionBlockPosition(packetBlockPosition);
                         session.setLastInteractionPlayerPosition(session.getPlayerEntity().position());
-                        session.setLastInteractionBlockFace(packet.getBlockFace());
-                        session.setLastInteractionHand(packet.getHand());
 
                         if (hasAlreadyClicked) {
                             if (packet.getHand() == HandSlot.MAINHAND) {
@@ -242,7 +243,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             break;
                         } else {
                             // Only update the interaction time if it's valid - that way holding down still works.
-                            session.setLastInteractionTime(System.currentTimeMillis());
+                            session.getLastBlockClicks().put(packet.getHand(), new BlockClick(packetBlockPosition, packet.getBlockFace(), System.currentTimeMillis()));
                         }
 
                         if (isIncorrectHeldItem(session, packet)) {
@@ -588,14 +589,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                 //https://wiki.vg/Protocol#Interact_Entity
                 switch (packet.getActionType()) {
-                    case 0 -> { // Interact
-                        if (session.getItemUseHandLoop().entityClickStep()) {
-                            processEntityInteraction(session, packet, entity);
-                        } else {
-                            session.getPlayerInventoryHolder().updateSlot(packet.getHand() == HandSlot.OFFHAND
-                                ? PlayerInventory.OFFHAND_SLOT : session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
-                        }
-                    }
+                    case 0 -> processEntityInteraction(session, packet, entity); // Interact
                     case 1 -> { // Attack
                         if (session.isHandsBusy()) {
                             // See Minecraft#startAttack and LocalPlayer#isHandsBusy
@@ -627,6 +621,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
     }
 
     private void processEntityInteraction(GeyserSession session, InventoryTransactionPacket packet, Entity entity) {
+        if (!session.getItemUseHandLoop().entityClickStep()) {
+            session.getPlayerInventoryHolder().updateSlot(packet.getHand() == HandSlot.OFFHAND
+                ? PlayerInventory.OFFHAND_SLOT : session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+            return;
+        }
+
         Vector3f entityPosition = entity.position();
         if (!session.getWorldBorder().isInsideBorderBoundaries(entityPosition)) {
             // No transaction is able to go through (as of Java Edition 1.18.1)

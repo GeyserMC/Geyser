@@ -182,6 +182,7 @@ import org.geysermc.geyser.session.auth.AuthData;
 import org.geysermc.geyser.session.auth.BedrockClientData;
 import org.geysermc.geyser.session.cache.AdvancementsCache;
 import org.geysermc.geyser.session.cache.BlockBreakHandler;
+import org.geysermc.geyser.session.cache.BlockClick;
 import org.geysermc.geyser.session.cache.BookEditCache;
 import org.geysermc.geyser.session.cache.BundleCache;
 import org.geysermc.geyser.session.cache.ChunkCache;
@@ -261,6 +262,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -545,12 +547,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Setter
     private Vector3i lastInteractionBlockPosition = Vector3i.ZERO;
 
-    @Setter
-    private int lastInteractionBlockFace = -1;
-
-    @Setter
-    private HandSlot lastInteractionHand = HandSlot.MAINHAND;
-
     /**
      * Stores the Java position of the player the last time they interacted.
      * Used to verify that the player did not move since their last interaction. <br>
@@ -671,11 +667,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private boolean inClientPredictedVehicle;
 
     /**
-     * Store the last time the player interacted. Used to fix a right-click spam bug.
+     * Stores the last block click of each hand. Used to fix a right-click spam bug.
      * See <a href="https://github.com/GeyserMC/Geyser/issues/503">this</a> for context.
      */
-    @Setter
-    private long lastInteractionTime;
+    private final Map<HandSlot, BlockClick> lastBlockClicks = new EnumMap<>(HandSlot.class);
 
     /**
      * Stores whether the player intended to place a bucket.

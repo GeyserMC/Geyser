@@ -28,11 +28,118 @@ package org.geysermc.geyser.translator.protocol.bedrock;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
+import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
+import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
+import org.geysermc.geyser.inventory.PlayerInventory;
+import org.geysermc.geyser.level.block.Blocks;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.BlockClick;
+import org.geysermc.geyser.session.cache.ItemUseHandLoop;
+import org.geysermc.geyser.translator.item.ItemTranslator;
+import org.geysermc.geyser.util.InteractionResult;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundUseItemOnPacket;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class BedrockInventoryTransactionTranslatorTest {
+    private static final Vector3i BLOCK = Vector3i.from(1, 0, 1);
+    private static final Vector3i OTHER_BLOCK = Vector3i.from(2, 0, 1);
+    private static final int TOP_FACE = 1;
+    private static final int NORTH_FACE = 2;
+
+    /**
+     * One press of a 26.70 client: both hands click, and while the button is down the client repeats the main hand's click.
+     */
+    @Test
+    void repeatOfABlockClickIsDroppedForItsOwnHand() {
+        assertEquals(List.of(Hand.MAIN_HAND, Hand.OFF_HAND), handsSent(
+            blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND),
+            blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND)));
+    }
+
+    /**
+     * A bucket in the offhand clicks the water that the main hand clicks through.
+     */
+    @Test
+    void repeatIsDroppedWhenTheHandsClickDifferentBlocks() {
+        assertEquals(List.of(Hand.MAIN_HAND, Hand.OFF_HAND), handsSent(
+            blockClick(BLOCK, HandSlot.MAINHAND), blockClick(OTHER_BLOCK, HandSlot.OFFHAND),
+            blockClick(BLOCK, HandSlot.MAINHAND)));
+    }
+
+    /**
+     * The client repeats the click every 50 ms while the button is down, and Java should get one of them now and then.
+     */
+    @Test
+    void holdingTheButtonClicksAgain() {
+        mockContext(() -> {
+            GeyserSession session = session();
+            session.getLastBlockClicks().put(HandSlot.MAINHAND, new BlockClick(BLOCK, TOP_FACE, System.currentTimeMillis() - 200));
+            assertEquals(List.of(Hand.MAIN_HAND), handsSent(session, blockClick(BLOCK, HandSlot.MAINHAND)));
+
+            // A dropped repeat doesn't start the wait again
+            BlockClick recent = new BlockClick(BLOCK, TOP_FACE, Long.MAX_VALUE);
+            session.getLastBlockClicks().put(HandSlot.MAINHAND, recent);
+            assertEquals(List.of(), handsSent(session, blockClick(BLOCK, HandSlot.MAINHAND)));
+            assertSame(recent, session.getLastBlockClicks().get(HandSlot.MAINHAND));
+        });
+    }
+
+    @Test
+    void clickOnAnotherFaceIsNoRepeat() {
+        InventoryTransactionPacket otherFace = blockClick(BLOCK, HandSlot.MAINHAND);
+        otherFace.setBlockFace(NORTH_FACE);
+        assertEquals(List.of(Hand.MAIN_HAND, Hand.MAIN_HAND), handsSent(blockClick(BLOCK, HandSlot.MAINHAND), otherFace));
+    }
+
+    @Test
+    void itemFrameIsClickedWithOneHand() {
+        mockContext(() -> {
+            GeyserSession session = session();
+            when(session.getBlockMappings().isItemFrame(any())).thenReturn(true);
+            when(session.getWorldBorder().isInsideBorderBoundaries(any())).thenReturn(true);
+            ItemFrameEntity itemFrame = mock(ItemFrameEntity.class);
+            when(itemFrame.position()).thenReturn(Vector3f.ZERO);
+            when(itemFrame.bedrockPosition()).thenReturn(Vector3f.ZERO);
+            when(itemFrame.interactAt(any())).thenReturn(InteractionResult.PASS);
+            when(itemFrame.interact(any())).thenReturn(InteractionResult.SUCCESS);
+            when(session.getItemFrameCache().get(BLOCK)).thenReturn(itemFrame);
+
+            translate(session, blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND));
+            verify(session, times(1)).sendDownstreamGamePacket(any(ServerboundInteractPacket.class));
+        });
+    }
+
+    @Test
+    void clickOnAnotherBlockIsNoRepeat() {
+        assertEquals(List.of(Hand.MAIN_HAND, Hand.OFF_HAND, Hand.MAIN_HAND, Hand.OFF_HAND), handsSent(
+            blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND),
+            blockClick(OTHER_BLOCK, HandSlot.MAINHAND), blockClick(OTHER_BLOCK, HandSlot.OFFHAND)));
+    }
 
     @Test
     void rotationTowardsAimsAtTheClickedPoint() {
@@ -54,5 +161,78 @@ class BedrockInventoryTransactionTranslatorTest {
         assertEquals(expected.getX(), direction.getX(), 0.01);
         assertEquals(expected.getY(), direction.getY(), 0.01);
         assertEquals(expected.getZ(), direction.getZ(), 0.01);
+    }
+
+    private static InventoryTransactionPacket blockClick(Vector3i position, HandSlot hand) {
+        InventoryTransactionPacket packet = new InventoryTransactionPacket();
+        packet.setTransactionType(InventoryTransactionType.ITEM_USE);
+        packet.setActionType(0);
+        packet.setBlockPosition(position);
+        packet.setBlockFace(TOP_FACE);
+        packet.setHand(hand);
+        packet.setClickPosition(Vector3f.from(0.5f, 1, 0.5f));
+        return packet;
+    }
+
+    /**
+     * @return the hand of each block click that reaches the Java server
+     */
+    private static List<Hand> handsSent(InventoryTransactionPacket... clicks) {
+        List<Hand> hands = new ArrayList<>();
+        mockContext(() -> {
+            GeyserSession session = session();
+            // The first click loads classes, which could take longer than the time in which a click counts as a repeat
+            translate(session, blockClick(OTHER_BLOCK, HandSlot.MAINHAND));
+            session.getLastBlockClicks().clear();
+            hands.addAll(handsSent(session, clicks));
+        });
+        return hands;
+    }
+
+    private static List<Hand> handsSent(GeyserSession session, InventoryTransactionPacket... clicks) {
+        List<Hand> hands = new ArrayList<>();
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0) instanceof ServerboundUseItemOnPacket packet) {
+                hands.add(packet.getHand());
+            }
+            return null;
+        }).when(session).sendDownstreamGamePacket(any());
+
+        translate(session, clicks);
+        return hands;
+    }
+
+    private static void translate(GeyserSession session, InventoryTransactionPacket... clicks) {
+        try (var items = mockStatic(ItemTranslator.class)) {
+            // Both hands are empty
+            items.when(() -> ItemTranslator.getBedrockItemDefinition(any(), any())).thenReturn(ItemData.AIR.getDefinition());
+            BedrockInventoryTransactionTranslator translator = new BedrockInventoryTransactionTranslator();
+            for (InventoryTransactionPacket click : clicks) {
+                translator.translate(session, click);
+            }
+        }
+    }
+
+    private static GeyserSession session() {
+        GeyserSession session = mock(GeyserSession.class, RETURNS_DEEP_STUBS);
+        when(session.protocolVersion()).thenReturn(Bedrock_v2259.CODEC.getProtocolVersion());
+        ItemUseHandLoop handLoop = new ItemUseHandLoop(session);
+        when(session.getItemUseHandLoop()).thenReturn(handLoop);
+        when(session.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        when(session.getFishingHook()).thenReturn(null);
+        when(session.getMouseoverEntity()).thenReturn(null);
+        PlayerInventory inventory = new PlayerInventory(session);
+        when(session.getPlayerInventory()).thenReturn(inventory);
+        when(session.getWorldBorder().isInsideBorderBoundaries()).thenReturn(true);
+        when(session.getGeyser().getWorldManager().blockAt(any(), any(Vector3i.class))).thenReturn(Blocks.STONE.defaultBlockState());
+
+        SessionPlayerEntity player = mock(SessionPlayerEntity.class);
+        when(player.position()).thenReturn(Vector3f.ZERO);
+        when(player.getBlockInteractionRange()).thenReturn(4.5);
+        when(session.getPlayerEntity()).thenReturn(player);
+
+        Map<HandSlot, BlockClick> lastBlockClicks = new EnumMap<>(HandSlot.class);
+        when(session.getLastBlockClicks()).thenReturn(lastBlockClicks);
+        return session;
     }
 }
