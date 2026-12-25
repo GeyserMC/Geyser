@@ -2350,7 +2350,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             if (eventLoop.inEventLoop()) {
                 sendDownstreamPacket0(packet);
             } else {
-                eventLoop.execute(() -> sendDownstreamPacket0(packet));
+                eventLoop.execute(() -> executeRunnable(() -> sendDownstreamPacket0(packet)));
             }
         }
     }
