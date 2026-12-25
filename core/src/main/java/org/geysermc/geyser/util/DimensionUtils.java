@@ -58,6 +58,7 @@ public class DimensionUtils {
 
         session.getChunkCache().clear();
         session.getEntityCache().removeAllEntities();
+        session.getCameraData().onDimensionChange();
         session.getItemFrameCache().clear();
         session.getLodestoneCache().clear();
         session.getPistonCache().clear();

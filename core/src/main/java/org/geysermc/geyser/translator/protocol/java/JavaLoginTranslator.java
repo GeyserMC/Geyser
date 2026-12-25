@@ -89,6 +89,9 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 
             // Clear waypoints
             session.getWaypointCache().clear();
+
+            // Don't keep the previous server's camera
+            session.getCameraData().onServerSwitch();
         }
 
         session.setDimensionType(newDimension);
