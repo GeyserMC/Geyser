@@ -63,6 +63,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -103,7 +104,7 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
         if (object.has("creative_category")) {
             String categoryName = object.get("creative_category").getAsString();
             try {
-                creativeCategory = CreativeCategory.valueOf(categoryName.toUpperCase());
+                creativeCategory = CreativeCategory.valueOf(categoryName.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 throw new InvalidCustomMappingsFileException("Invalid creative category \"" + categoryName + "\" for block \"" + name + "\"");
             }
