@@ -228,6 +228,27 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void anEasedSetFacesThePlayersEyes() {
+        withCamera(camera -> {
+            Entity player = entity(5);
+            when(player.getOffset()).thenReturn(1.5f);
+            camera.setCamera(freeBuilder().lookAt(player).ease(CameraEaseType.LINEAR, 2).build());
+            assertEquals(Vector3f.from(5, 65.5f, 0), onlyPacket().getSetInstruction().getFacing());
+        });
+    }
+
+    @Test
+    void anEasedSetTurnsTheOffsetWithTheEntity() {
+        withCamera(camera -> {
+            Entity facingWest = entity(5);
+            when(facingWest.getYaw()).thenReturn(90f);
+            camera.setCamera(freeBuilder().lookAt(facingWest, Vector3f.from(1, 0, 2)).ease(CameraEaseType.LINEAR, 2).build());
+            Vector3f facing = onlyPacket().getSetInstruction().getFacing();
+            assertEquals(0, facing.distance(3, 64, 1), 0.001, "1 block to its left, 2 blocks in front");
+        });
+    }
+
+    @Test
     void anotherEntityToFollowReplacesTheAttach() {
         withCamera(camera -> {
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(5)));
@@ -394,7 +415,7 @@ class GeyserCameraDataTest {
             CameraInstructionPacket packet = onlyPacket();
             assertEquals(2f, packet.getSetInstruction().getEase().getTime());
             assertNull(packet.getTargetInstruction(), "Not with the eased set");
-            assertEquals(Vector3f.from(5, 65, 0), packet.getSetInstruction().getFacing(), "Faces the entity's center until then");
+            assertEquals(Vector3f.from(5, 64, 0), packet.getSetInstruction().getFacing(), "Faces the entity until then");
             assertNull(packet.getSetInstruction().getRot());
             replyToLatency();
             camera.onPlayerAuthInput();
@@ -409,7 +430,7 @@ class GeyserCameraDataTest {
             for (int x = 1; x <= 3; x++) {
                 camera.setCamera(freeBuilder().position(Vector3f.from(x, 70, 0)).lookAt(target, Vector3f.UP).ease(CameraEaseType.LINEAR, 0.05f).build());
                 CameraInstructionPacket packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
-                assertEquals(Vector3f.from(5, 66, 0), packet.getSetInstruction().getFacing());
+                assertEquals(Vector3f.from(5, 65, 0), packet.getSetInstruction().getFacing());
             }
             packets.clear();
 
@@ -428,7 +449,7 @@ class GeyserCameraDataTest {
             when(passenger.getEntityType()).thenReturn(EntityType.PIG);
             when(passenger.getVehicle()).thenReturn(vehicle);
             camera.setCamera(freeBuilder().lookAt(passenger).ease(CameraEaseType.LINEAR, 2).build());
-            assertEquals(Vector3f.from(6, 66.5f, 0), onlyPacket().getSetInstruction().getFacing());
+            assertEquals(Vector3f.from(6, 65.5f, 0), onlyPacket().getSetInstruction().getFacing());
         });
     }
 

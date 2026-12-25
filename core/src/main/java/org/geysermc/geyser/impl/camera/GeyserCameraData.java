@@ -65,6 +65,7 @@ import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.EntityUtils;
+import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 
 import java.util.ArrayList;
@@ -541,7 +542,7 @@ public class GeyserCameraData implements CameraData {
         boolean targetAfterEase = lookAt != null && set.easeType() != null;
         if (targetAfterEase) {
             instruction.setRot(null);
-            instruction.setFacing(center(lookAt, set.lookAtOffset()));
+            instruction.setFacing(targetPoint(lookAt, set.lookAtOffset()));
         }
 
         applyOffsets(instruction, entry, set);
@@ -604,11 +605,12 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * The point a target with this offset makes the camera look at.
+     * The point a target with this offset makes the camera look at. The client counts it from the entity's Bedrock
+     * position, which is at the feet of a mob and at the eyes of a player, and turns it with the entity's yaw (1.26.71).
      */
-    private static Vector3f center(Entity entity, @Nullable Vector3f offset) {
-        Vector3f center = positionOf(entity).up(entity.getBoundingBoxHeight() / 2);
-        return offset == null ? center : center.add(offset);
+    private static Vector3f targetPoint(Entity entity, @Nullable Vector3f offset) {
+        Vector3f point = positionOf(entity).up(entity.getOffset());
+        return offset == null ? point : point.add(MathUtils.xYRot(offset, 0, (float) -Math.toRadians(entity.getYaw())));
     }
 
     /**
