@@ -107,6 +107,11 @@ public class GeyserCameraData implements CameraData {
      * The timestamp of the latency packet behind a camera switch. Any value works: replies are matched by their order.
      */
     private static final long CAMERA_SWITCH_TIMESTAMP = -1357924680L;
+    /**
+     * Eases up to this long, in seconds, get their target only once they ended. They often follow each other every few
+     * ticks, and a target removed in the frame it arrives in turns the view to yaw 0 and pitch 0 (1.26.71).
+     */
+    private static final float SHORT_EASE = 0.25f;
 
     private final GeyserSession session;
 
@@ -585,7 +590,12 @@ public class GeyserCameraData implements CameraData {
         send(packet);
         activated(entry, set, shown);
         if (targetAfterEase) {
-            afterClientSwitched(() -> targetAfterEase(set, otherPresetMayHaveTarget));
+            Runnable target = () -> afterClientSwitched(() -> targetAfterEase(set, otherPresetMayHaveTarget));
+            if (set.easeSeconds() > SHORT_EASE) {
+                target.run();
+            } else {
+                session.scheduleInEventLoop(target, (long) (set.easeSeconds() * 1000) + 100, TimeUnit.MILLISECONDS);
+            }
         }
     }
 

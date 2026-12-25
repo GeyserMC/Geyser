@@ -509,11 +509,13 @@ class GeyserCameraDataTest {
                 camera.setCamera(freeBuilder().position(Vector3f.from(x, 70, 0)).lookAt(target, Vector3f.UP).ease(CameraEaseType.LINEAR, 0.05f).build());
                 CameraInstructionPacket packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
                 assertEquals(Vector3f.from(5, 65, 0), packet.getSetInstruction().getFacing());
+                clientApplied();
             }
+            assertEquals(3, packets.size(), "No target in between that would have to be removed again");
             packets.clear();
 
-            replyToLatency();
-            camera.onPlayerAuthInput();
+            runScheduled();
+            clientApplied();
             assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId(), "Only the last set gets its target");
         });
     }
