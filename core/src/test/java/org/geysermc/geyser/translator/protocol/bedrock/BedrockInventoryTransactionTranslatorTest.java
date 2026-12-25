@@ -147,6 +147,18 @@ class BedrockInventoryTransactionTranslatorTest {
     }
 
     @Test
+    void eachHandWaitsForTheUpdateOfTheBlockItClicked() {
+        mockContext(() -> {
+            GeyserSession session = session();
+            translate(session, blockClick(BLOCK, HandSlot.MAINHAND), blockClick(OTHER_BLOCK, HandSlot.OFFHAND));
+            assertEquals(Map.of(Hand.MAIN_HAND, BLOCK, Hand.OFF_HAND, OTHER_BLOCK), session.getPendingInteractions());
+            // The next press
+            translate(session, blockClick(OTHER_BLOCK, HandSlot.MAINHAND));
+            assertEquals(Map.of(Hand.MAIN_HAND, OTHER_BLOCK), session.getPendingInteractions());
+        });
+    }
+
+    @Test
     void clickOnAnotherBlockIsNoRepeat() {
         assertEquals(List.of(Hand.MAIN_HAND, Hand.OFF_HAND, Hand.MAIN_HAND, Hand.OFF_HAND), handsSent(
             blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND),
@@ -245,6 +257,8 @@ class BedrockInventoryTransactionTranslatorTest {
 
         Map<HandSlot, BlockClick> lastBlockClicks = new EnumMap<>(HandSlot.class);
         when(session.getLastBlockClicks()).thenReturn(lastBlockClicks);
+        Map<Hand, Vector3i> pendingInteractions = new EnumMap<>(Hand.class);
+        when(session.getPendingInteractions()).thenReturn(pendingInteractions);
         return session;
     }
 }

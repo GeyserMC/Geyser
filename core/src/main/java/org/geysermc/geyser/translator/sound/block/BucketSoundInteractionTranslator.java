@@ -43,7 +43,7 @@ public class BucketSoundInteractionTranslator implements BlockSoundInteractionTr
         if (!session.isPlacedBucket()) {
             return; // No bucket was really interacted with
         }
-        GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand();
+        GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand(session.getAnsweredInteractionHand());
         String handItemIdentifier = itemStack.asItem().javaKey().asString();
         if (!BlockSoundInteractionTranslator.canInteract(session, itemStack, identifier)) {
             return;

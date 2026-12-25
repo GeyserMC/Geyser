@@ -30,7 +30,9 @@ import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 
 import java.util.Map;
@@ -65,8 +67,8 @@ public interface BlockSoundInteractionTranslator extends SoundInteractionTransla
                 }
                 if (!contains) continue;
             }
-            GeyserItemStack itemInHand = session.getPlayerInventory().getItemInHand();
             if (interactionEntry.getKey().items().length != 0) {
+                GeyserItemStack itemInHand = session.getPlayerInventory().getItemInHand(session.getAnsweredInteractionHand());
                 if (itemInHand.isEmpty()) {
                     continue;
                 }
@@ -81,11 +83,12 @@ public interface BlockSoundInteractionTranslator extends SoundInteractionTransla
                     }
                 }
                 if (!contains) continue;
+            } else if (session.getAnsweredInteractionHand() == Hand.OFF_HAND) {
+                // Java only tries a block's own reaction with the main hand
+                continue;
             }
-            if (session.isSneaking() && !interactionEntry.getKey().ignoreSneakingWhileHolding()) {
-                if (!itemInHand.isEmpty()) {
-                    continue;
-                }
+            if (BedrockInventoryTransactionTranslator.sneakSkipsBlock(session) && !interactionEntry.getKey().ignoreSneakingWhileHolding()) {
+                continue;
             }
             ((BlockSoundInteractionTranslator) interactionEntry.getValue()).translate(session, position, state);
         }

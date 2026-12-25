@@ -35,6 +35,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.translator.sound.BlockSoundInteractionTranslator;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundBlockUpdatePacket;
 
 @Translator(packet = ClientboundBlockUpdatePacket.class)
@@ -93,17 +94,15 @@ public class JavaBlockUpdateTranslator extends PacketTranslator<ClientboundBlock
     }
 
     private void checkInteract(GeyserSession session, ClientboundBlockUpdatePacket packet) {
-        Vector3i lastInteractPos = session.getLastInteractionBlockPosition();
-        if (lastInteractPos == null || !session.isInteracting()) {
-            return;
+        Vector3i pos = packet.getEntry().getPosition();
+        // The server answers each click with updates of the clicked block and the one at its face. The main hand clicks
+        // first, so the first update of a block that both hands clicked is for the main hand.
+        for (Hand hand : Hand.values()) {
+            if (session.getPendingInteractions().remove(hand, pos)) {
+                session.setAnsweredInteractionHand(hand);
+                BlockSoundInteractionTranslator.handleBlockInteraction(session, pos.toFloat(), BlockState.of(packet.getEntry().getBlock()));
+                return;
+            }
         }
-        if ((lastInteractPos.getX() != packet.getEntry().getPosition().getX()
-                || lastInteractPos.getY() != packet.getEntry().getPosition().getY()
-                || lastInteractPos.getZ() != packet.getEntry().getPosition().getZ())) {
-            return;
-        }
-        BlockState state = BlockState.of(packet.getEntry().getBlock());
-        session.setInteracting(false);
-        BlockSoundInteractionTranslator.handleBlockInteraction(session, lastInteractPos.toFloat(), state);
     }
 }

@@ -439,7 +439,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             session.setLastBlockPlacePosition(blockPos);
                             session.setLastBlockPlaced(blockItem);
                         }
-                        session.setInteracting(true);
+                        if (hand == Hand.MAIN_HAND) {
+                            session.getPendingInteractions().clear();
+                        }
+                        session.getPendingInteractions().put(hand, packetBlockPosition);
                     }
                     case 1 -> {
                         PlayerInventory inventory = session.getPlayerInventory();
@@ -714,7 +717,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
     /**
      * Java skips the block's own reaction to a click when the player sneaks with an item in either hand.
      */
-    private static boolean sneakSkipsBlock(GeyserSession session) {
+    public static boolean sneakSkipsBlock(GeyserSession session) {
         return session.isSneaking()
             && (!session.getPlayerInventory().getItemInHand().isEmpty() || !session.getPlayerInventory().getOffhand().isEmpty());
     }

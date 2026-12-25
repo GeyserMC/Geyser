@@ -536,8 +536,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Setter
     private BlockItem lastBlockPlaced;
 
-    @Setter
-    private boolean interacting;
+    /**
+     * The block each hand clicked in the last press, until the Java server's update of that block arrives.
+     */
+    private final Map<Hand, Vector3i> pendingInteractions = new EnumMap<>(Hand.class);
 
     /**
      * Stores the last position of the block the player interacted with. This can either be a block that the client
@@ -546,6 +548,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     @Setter
     private Vector3i lastInteractionBlockPosition = Vector3i.ZERO;
+
+    /**
+     * The hand of the last block click that the Java server answered.
+     */
+    @Setter
+    private Hand answeredInteractionHand = Hand.MAIN_HAND;
 
     /**
      * Stores the Java position of the player the last time they interacted.
