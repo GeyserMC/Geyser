@@ -82,6 +82,7 @@ import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.BlockUtils;
+import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.CooldownUtils;
 import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.geyser.util.InteractionResult;
@@ -255,6 +256,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             Entity itemFrameEntity = ItemFrameEntity.getItemFrameEntity(session, packet.getBlockPosition());
                             if (itemFrameEntity != null) {
                                 processEntityInteraction(session, packet, itemFrameEntity);
+                                if (session.isSneaking()) {
+                                    // The client places the block it holds in front of the item frame (1.26.71)
+                                    ChunkUtils.updateBlockClientSide(session, session.getGeyser().getWorldManager().blockAt(session, blockPos), blockPos);
+                                    session.getPlayerInventoryHolder().updateSlot(packet.getHand() == HandSlot.OFFHAND
+                                        ? PlayerInventory.OFFHAND_SLOT : session.getPlayerInventory().getOffsetForHotbar(packet.getHotbarSlot()));
+                                }
                                 break;
                             }
                         }

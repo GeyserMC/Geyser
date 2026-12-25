@@ -32,7 +32,9 @@ import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
+import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.PlayerInventory;
@@ -57,10 +59,12 @@ import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mock
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -120,18 +124,49 @@ class BedrockInventoryTransactionTranslatorTest {
     void itemFrameIsClickedWithOneHand() {
         mockContext(() -> {
             GeyserSession session = session();
-            when(session.getBlockMappings().isItemFrame(any())).thenReturn(true);
-            when(session.getWorldBorder().isInsideBorderBoundaries(any())).thenReturn(true);
-            ItemFrameEntity itemFrame = mock(ItemFrameEntity.class);
-            when(itemFrame.position()).thenReturn(Vector3f.ZERO);
-            when(itemFrame.bedrockPosition()).thenReturn(Vector3f.ZERO);
-            when(itemFrame.interactAt(any())).thenReturn(InteractionResult.PASS);
-            when(itemFrame.interact(any())).thenReturn(InteractionResult.SUCCESS);
-            when(session.getItemFrameCache().get(BLOCK)).thenReturn(itemFrame);
-
+            itemFrame(session, BLOCK);
             translate(session, blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND));
             verify(session, times(1)).sendDownstreamGamePacket(any(ServerboundInteractPacket.class));
         });
+    }
+
+    @Test
+    void blockPlacedInFrontOfAnItemFrameIsTakenBack() {
+        mockContext(() -> {
+            GeyserSession session = session();
+            when(session.isSneaking()).thenReturn(true);
+            itemFrame(session, BLOCK);
+            translate(session, blockClick(BLOCK, HandSlot.OFFHAND));
+            verify(session).sendUpstreamPacket(argThat((BedrockPacket packet) -> packet instanceof UpdateBlockPacket update
+                && update.getBlockPosition().equals(BLOCK.up()) && update.getDataLayer() == 0));
+            verify(session.getPlayerInventoryHolder()).updateSlot(PlayerInventory.OFFHAND_SLOT);
+        });
+    }
+
+    @Test
+    void itemFrameInFrontOfAClickedItemFrameStays() {
+        mockContext(() -> {
+            GeyserSession session = session();
+            when(session.isSneaking()).thenReturn(true);
+            when(session.getGeyser().getWorldManager().blockAt(any(), any(Vector3i.class))).thenReturn(Blocks.AIR.defaultBlockState());
+            itemFrame(session, BLOCK);
+            ItemFrameEntity inFront = itemFrame(session, BLOCK.up());
+            translate(session, blockClick(BLOCK, HandSlot.MAINHAND));
+            verify(inFront).updateBlock(true);
+            verify(session, never()).sendUpstreamPacket(any(UpdateBlockPacket.class));
+        });
+    }
+
+    private static ItemFrameEntity itemFrame(GeyserSession session, Vector3i position) {
+        when(session.getBlockMappings().isItemFrame(any())).thenReturn(true);
+        when(session.getWorldBorder().isInsideBorderBoundaries(any())).thenReturn(true);
+        ItemFrameEntity itemFrame = mock(ItemFrameEntity.class);
+        when(itemFrame.position()).thenReturn(Vector3f.ZERO);
+        when(itemFrame.bedrockPosition()).thenReturn(Vector3f.ZERO);
+        when(itemFrame.interactAt(any())).thenReturn(InteractionResult.PASS);
+        when(itemFrame.interact(any())).thenReturn(InteractionResult.SUCCESS);
+        when(session.getItemFrameCache().get(position)).thenReturn(itemFrame);
+        return itemFrame;
     }
 
     @Test
