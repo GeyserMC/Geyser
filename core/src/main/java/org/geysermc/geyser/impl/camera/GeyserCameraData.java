@@ -170,6 +170,14 @@ public class GeyserCameraData implements CameraData {
      */
     private boolean attachSent;
     /**
+     * Whether the target for {@link #lookAtEntity} was sent. After an eased set it follows later.
+     */
+    private boolean lookAtSent;
+    /**
+     * What waits until the client applied a remove target, or null if there is none to wait for.
+     */
+    private @Nullable List<Runnable> afterRemoveTarget;
+    /**
      * Run with the next PlayerAuthInputPacket, see {@link #afterClientSwitched(Runnable)}.
      */
     private final List<Runnable> afterNextAuthInput = new ArrayList<>();
@@ -213,7 +221,7 @@ public class GeyserCameraData implements CameraData {
         } else {
             // The clear comes later, and not at all if another camera is asked for first, so what it would reset is sent here
             if (lookAtEntity != null) {
-                packet.setRemoveTarget(OptionalBoolean.of(true));
+                removeTarget();
             }
             if (fov != null) {
                 packet.setFovInstruction(new CameraFovInstruction(0, 0, CameraEase.LINEAR, true));
@@ -550,10 +558,9 @@ public class GeyserCameraData implements CameraData {
 
         boolean otherPresetMayHaveTarget = targetSent && !entry.identifier().equals(shown);
         // A set describes the camera completely, so an entity it does not look at or follow is dropped
-        if (lookAtEntity != null && (targetAfterEase || lookAt == null || !entry.identifier().equals(preset))) {
-            // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
-            // and the target that resendBindings adds applies to the new one.
-            packet.setRemoveTarget(OptionalBoolean.of(true));
+        if (lookAtEntity != null && lookAtSent && (targetAfterEase || lookAt == null || !entry.identifier().equals(preset))) {
+            // The client keeps a target on the camera being left
+            removeTarget();
         }
         if (attachedEntity != null && attach == null) {
             packet.setDetachFromEntity(OptionalBoolean.of(true));
@@ -564,6 +571,7 @@ public class GeyserCameraData implements CameraData {
         resendBindings(packet);
         if (targetAfterEase) {
             packet.setTargetInstruction(null);
+            this.lookAtSent = false;
         }
 
         if (set.fov() != null) {
@@ -589,14 +597,11 @@ public class GeyserCameraData implements CameraData {
         if (set != currentSet || isSpectatorViewActive() || lookAtEntity == null) {
             return;
         }
-        CameraInstructionPacket packet = new CameraInstructionPacket();
         if (removeFirst) {
-            packet.setRemoveTarget(OptionalBoolean.of(true));
-            send(packet);
-            afterClientSwitched(() -> targetAfterEase(set, false));
-            return;
+            removeTarget();
         }
-        packet.setTargetInstruction(new CameraTargetInstruction(lookAtOffset, lookAtEntity.geyserId()));
+        CameraInstructionPacket packet = new CameraInstructionPacket();
+        resendBindings(packet);
         send(packet);
     }
 
@@ -694,7 +699,7 @@ public class GeyserCameraData implements CameraData {
         packet.setSetInstruction(instruction);
         packet.setSplineInstruction(geyserAnimation.toBedrock());
         if (lookAtEntity != null) {
-            packet.setRemoveTarget(OptionalBoolean.of(true));
+            removeTarget();
             this.lookAtEntity = null;
             this.lookAtOffset = null;
         }
@@ -704,13 +709,17 @@ public class GeyserCameraData implements CameraData {
 
         int activation = this.activations;
         this.runningAnimation = finished;
-        session.scheduleInEventLoop(() -> {
+        Runnable ended = () -> {
             // Unless the camera was switched or cleared since
             if (overSpectatorView && activation == this.activations && this.preset != null) {
                 comeBackTo(presetBefore, setBefore);
             }
             finished.complete(true);
-        }, length, TimeUnit.NANOSECONDS);
+        };
+        inOrder(() -> {
+            this.animationEndsAt = System.nanoTime() + length;
+            session.scheduleInEventLoop(ended, length, TimeUnit.NANOSECONDS);
+        });
         if (session.isClosed()) {
             // Played after onDisconnect(), so the scheduled completion never runs
             finished.complete(false);
@@ -796,20 +805,17 @@ public class GeyserCameraData implements CameraData {
      * sky, also after the player moves (1.26.70).
      */
     public void onEntityRemoved(Entity entity) {
-        if (entity != attachedEntity && entity != lookAtEntity) {
-            return;
-        }
-        CameraInstructionPacket packet = new CameraInstructionPacket();
         if (entity == attachedEntity) {
+            CameraInstructionPacket packet = new CameraInstructionPacket();
             packet.setDetachFromEntity(OptionalBoolean.of(true));
+            send(packet);
             this.attachedEntity = null;
         }
         if (entity == lookAtEntity) {
-            packet.setRemoveTarget(OptionalBoolean.of(true));
+            removeTarget();
             this.lookAtEntity = null;
             this.lookAtOffset = null;
         }
-        send(packet);
     }
 
     /**
@@ -907,7 +913,7 @@ public class GeyserCameraData implements CameraData {
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setSetInstruction(instruction);
         resendBindings(packet);
-        session.sendUpstreamPacket(packet);
+        send(packet);
         activated(entry, currentSet, null);
     }
 
@@ -932,7 +938,7 @@ public class GeyserCameraData implements CameraData {
         send(reset);
 
         int activation = this.activations;
-        session.scheduleInEventLoop(() -> {
+        inOrder(() -> session.scheduleInEventLoop(() -> {
             // A camera asked for in the meantime would be undone by the clear
             if (activation != this.activations || isSpectatorViewActive()) {
                 return;
@@ -945,7 +951,7 @@ public class GeyserCameraData implements CameraData {
                 fovPacket.setFovInstruction(fovInstruction(fov, null, 0));
                 session.sendUpstreamPacket(fovPacket);
             }
-        }, 150, TimeUnit.MILLISECONDS);
+        }, 150, TimeUnit.MILLISECONDS));
     }
 
     private CameraPresetRegistry.Entry requirePreset(CameraPreset preset) {
@@ -997,6 +1003,7 @@ public class GeyserCameraData implements CameraData {
         if (lookAtEntity != null) {
             packet.setTargetInstruction(new CameraTargetInstruction(lookAtOffset, lookAtEntity.geyserId()));
             this.targetSent = true;
+            this.lookAtSent = true;
         }
         if (attachedEntity != null) {
             packet.setAttachInstruction(new CameraAttachToEntityInstruction(attachedEntity.geyserId()));
@@ -1018,16 +1025,51 @@ public class GeyserCameraData implements CameraData {
             if (!active.equals(shownPreset())) {
                 return;
             }
-            CameraInstructionPacket packet = new CameraInstructionPacket();
             if (entry.canLookAt() && lookAtEntity == null) {
-                packet.setRemoveTarget(OptionalBoolean.of(true));
+                removeTarget();
             } else if (entry.canAttach() && attachedEntity == null) {
+                CameraInstructionPacket packet = new CameraInstructionPacket();
                 packet.setDetachFromEntity(OptionalBoolean.of(true));
-            } else {
+                send(packet);
+            }
+        });
+    }
+
+    /**
+     * Removes the target from the camera shown. Whatever is sent next waits until the client applied that: in the same
+     * frame it loses a new target, the rotation of a set, and all of an eased set (1.26.71).
+     */
+    private void removeTarget() {
+        inOrder(() -> {
+            if (isSpectatorViewActive()) {
                 return;
             }
-            send(packet);
+            CameraInstructionPacket packet = new CameraInstructionPacket();
+            packet.setRemoveTarget(OptionalBoolean.of(true));
+            // The client ignores a remove target in the same batch as a teleport of the player, and the Java server
+            // sends such a teleport right before spectating starts. Sent on its own right away, it gets a batch of its
+            // own. Queued as well, it still comes after anything queued before it.
+            session.sendUpstreamPacketImmediately(packet);
+            session.sendUpstreamPacket(packet);
+
+            List<Runnable> waiting = new ArrayList<>();
+            afterClientSwitched(() -> {
+                this.afterRemoveTarget = null;
+                waiting.forEach(this::inOrder);
+            });
+            this.afterRemoveTarget = waiting;
         });
+    }
+
+    /**
+     * Runs a task right away, or in its turn if something waits for a remove target.
+     */
+    private void inOrder(Runnable task) {
+        if (afterRemoveTarget == null) {
+            task.run();
+        } else {
+            afterRemoveTarget.add(task);
+        }
     }
 
     /**
@@ -1036,7 +1078,15 @@ public class GeyserCameraData implements CameraData {
      * sent after that one after that update's camera tick (1.26.70).
      */
     private void afterClientSwitched(Runnable task) {
-        session.sendNetworkLatencyStackPacket(CAMERA_SWITCH_TIMESTAMP, true, () -> afterNextAuthInput.add(task));
+        inOrder(() -> session.sendNetworkLatencyStackPacket(CAMERA_SWITCH_TIMESTAMP, true, () -> {
+            afterNextAuthInput.add(task);
+            // The client of a dead player sends no PlayerAuthInputPacket (1.26.71)
+            session.scheduleInEventLoop(() -> {
+                if (afterNextAuthInput.remove(task)) {
+                    task.run();
+                }
+            }, 250, TimeUnit.MILLISECONDS);
+        }));
     }
 
     /**
@@ -1079,25 +1129,20 @@ public class GeyserCameraData implements CameraData {
      * the camera.
      */
     private void send(CameraInstructionPacket packet) {
-        if (isSpectatorViewActive()) {
+        inOrder(() -> {
+            if (!isSpectatorViewActive()) {
+                session.sendUpstreamPacket(packet);
+                return;
+            }
             // A clear also resets the field of view
             CameraFovInstruction fovInstruction = packet.getClear().orElse(false) && fov != null
                 ? new CameraFovInstruction(0, 0, CameraEase.LINEAR, true) : packet.getFovInstruction();
-            if (fovInstruction == null) {
-                return;
+            if (fovInstruction != null) {
+                CameraInstructionPacket fovPacket = new CameraInstructionPacket();
+                fovPacket.setFovInstruction(fovInstruction);
+                session.sendUpstreamPacket(fovPacket);
             }
-            packet = new CameraInstructionPacket();
-            packet.setFovInstruction(fovInstruction);
-        }
-        if (packet.getRemoveTarget().orElse(false)) {
-            // The client ignores a remove target in the same batch as a teleport of the player, and the Java server
-            // sends such a teleport right before spectating starts. Sent on its own right away, the remove target gets
-            // a batch of its own. The one in the packet stays, so it still comes after anything queued before it.
-            CameraInstructionPacket removeTarget = new CameraInstructionPacket();
-            removeTarget.setRemoveTarget(OptionalBoolean.of(true));
-            session.sendUpstreamPacketImmediately(removeTarget);
-        }
-        session.sendUpstreamPacket(packet);
+        });
     }
 
     /**

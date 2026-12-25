@@ -199,9 +199,9 @@ class GeyserCameraDataTest {
             packets.clear();
 
             camera.setCamera(free());
-            CameraSetInstruction set = assertInstanceOf(CameraInstructionPacket.class, packets.get(1)).getSetInstruction();
-            assertEquals(Vector2f.from(10, 90), set.getRot(), "The set's rotation comes with the remove target");
             assertRemovesTarget();
+            clientApplied();
+            assertEquals(Vector2f.from(10, 90), onlyPacket().getSetInstruction().getRot());
             assertNull(camera.lookingAt());
             assertEquals(free(), camera.currentSet());
         });
@@ -249,6 +249,82 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void whatFollowsARemoveTargetWaitsInItsOrder() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            packets.clear();
+            camera.clearCameraInstructions();
+            camera.setCamera(freeLookingAt(entity(6)));
+            assertRemovesTarget();
+
+            replyToLatency();
+            assertTrue(packets.isEmpty(), "Not before the next PlayerAuthInputPacket");
+            camera.onPlayerAuthInput();
+            assertEquals(2, packets.size());
+            CameraInstructionPacket handBack = assertInstanceOf(CameraInstructionPacket.class, packets.remove(0));
+            assertEquals("minecraft:first_person", handBack.getSetInstruction().getPreset().getIdentifier());
+            assertEquals(6, onlyPacket().getTargetInstruction().getUniqueEntityId());
+
+            camera.setCamera(freeLookingAt(entity(7)));
+            assertEquals(7, onlyPacket().getTargetInstruction().getUniqueEntityId(), "Nothing to wait for any more");
+        });
+    }
+
+    @Test
+    void aSecondRemoveTargetIsWaitedForAsWell() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            camera.setCamera(free());
+            camera.setCamera(freeLookingAt(entity(6)));
+            camera.setCamera(free());
+            packets.clear();
+            sentImmediately.clear();
+
+            clientApplied();
+            assertNull(((CameraInstructionPacket) packets.remove(0)).getTargetInstruction());
+            assertEquals(6, ((CameraInstructionPacket) packets.remove(0)).getTargetInstruction().getUniqueEntityId());
+            assertRemovesTarget();
+            clientApplied();
+            assertNotNull(onlyPacket().getSetInstruction());
+        });
+    }
+
+    @Test
+    void whatWaitsIsSentWithoutInputFromADeadPlayer() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            packets.clear();
+            camera.setCamera(free());
+            assertRemovesTarget();
+
+            replyToLatency();
+            assertTrue(packets.isEmpty());
+            runScheduled();
+            assertNotNull(onlyPacket().getSetInstruction());
+            camera.onPlayerAuthInput();
+            assertTrue(packets.isEmpty(), "Not a second time");
+        });
+    }
+
+    @Test
+    void anAnimationWaitsUntilTheClientRemovedTheTarget() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            packets.clear();
+
+            CompletableFuture<Boolean> finished = camera.playAnimation(animation(GeyserCameraPreset.FREE));
+            assertRemovesTarget();
+            assertTrue(camera.isAnimationPlaying());
+            assertTrue(scheduled.isEmpty(), "Its time starts with it");
+
+            clientApplied();
+            assertNotNull(onlyPacket().getSplineInstruction());
+            endAnimation();
+            assertTrue(finished.join());
+        });
+    }
+
+    @Test
     void anotherEntityToFollowReplacesTheAttach() {
         withCamera(camera -> {
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(5)));
@@ -281,11 +357,9 @@ class GeyserCameraDataTest {
             assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
 
             camera.lookAt(null);
-            // The remove target also goes out on its own first
-            packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
-            packets.clear();
-            assertNotNull(packet.getSetInstruction(), "Not looking at it any more sets the camera again");
-            assertTrue(packet.getRemoveTarget().orElse(false));
+            assertRemovesTarget();
+            clientApplied();
+            assertNotNull(onlyPacket().getSetInstruction(), "Not looking at it any more sets the camera again");
             assertNull(camera.lookingAt());
 
             camera.lookAt(null);
@@ -332,11 +406,13 @@ class GeyserCameraDataTest {
     void anEasedSetForAnotherEntityStillMoves() {
         withCamera(camera -> {
             camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).lookAt(entity(5)).build());
+            clientApplied();
             packets.clear();
 
             camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).lookAt(entity(6)).build());
-            // The remove target also goes out on its own first
-            CameraInstructionPacket packet = (CameraInstructionPacket) packets.get(packets.size() - 1);
+            assertRemovesTarget();
+            clientApplied();
+            CameraInstructionPacket packet = onlyPacket();
             assertEquals(POSITION, packet.getSetInstruction().getPos());
             assertNotNull(packet.getSetInstruction().getEase());
             assertNull(packet.getTargetInstruction(), "The client does not ease with a target");
@@ -394,6 +470,7 @@ class GeyserCameraDataTest {
             }
             camera.playAnimation(builder.rotation(0, 0, 0, 0).build());
             assertNull(camera.currentSet());
+            clientApplied();
             packets.clear();
 
             camera.setCamera(freeLookingAt(entity(6)));
@@ -401,6 +478,7 @@ class GeyserCameraDataTest {
 
             camera.clearCameraInstructions();
             assertNull(camera.currentSet());
+            clientApplied();
             packets.clear();
             sentImmediately.clear();
             camera.setCamera(freeLookingAt(entity(7)));
@@ -460,10 +538,18 @@ class GeyserCameraDataTest {
             packets.clear();
             sentImmediately.clear();
             camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).build());
-            CameraInstructionPacket packet = assertInstanceOf(CameraInstructionPacket.class, packets.get(packets.size() - 1));
-            assertEquals(2f, packet.getSetInstruction().getEase().getTime(), "The target is dropped with the set");
-            assertTrue(packet.getRemoveTarget().orElse(false));
+            assertRemovesTarget();
+            clientApplied();
+            assertEquals(2f, onlyPacket().getSetInstruction().getEase().getTime(), "The client does not ease with a target");
         });
+    }
+
+    /**
+     * The client answers that it applied everything sent so far.
+     */
+    private void clientApplied() {
+        replyToLatency();
+        camera.onPlayerAuthInput();
     }
 
     private void replyToLatency() {
@@ -634,13 +720,14 @@ class GeyserCameraDataTest {
 
             // A clear right after a set would leave the client on that set
             camera.clearCameraInstructions();
-            CameraInstructionPacket handBack = assertInstanceOf(CameraInstructionPacket.class, packets.get(1));
+            assertRemovesTarget();
+            clientApplied();
+            CameraInstructionPacket handBack = onlyPacket();
             assertEquals("minecraft:first_person", handBack.getSetInstruction().getPreset().getIdentifier());
             assertTrue(handBack.getSetInstruction().getDefaultPreset().orElse(false));
             assertFalse(handBack.getClear().orElse(false));
             // The clear that resets these two is not sent if another camera is asked for first
             assertTrue(handBack.getFovInstruction().isClear());
-            assertRemovesTarget();
             assertNull(camera.currentPreset());
             assertNull(camera.lookingAt());
             assertNull(camera.fov());
@@ -717,6 +804,7 @@ class GeyserCameraDataTest {
             camera.onSpectatingStarted();
             camera.playAnimation(animation(GeyserCameraPreset.FREE));
             assertNull(camera.currentSet());
+            clientApplied();
             packets.clear();
 
             endAnimation();
@@ -937,6 +1025,7 @@ class GeyserCameraDataTest {
         withCamera(camera -> {
             camera.setCamera(freeLookingAt(entity(5)));
             camera.sendCameraPosition(new GeyserCameraPosition.Builder().position(POSITION).playerPositionForAudio(true).build());
+            clientApplied();
             assertEquals(1, latencyReplies.size());
             packets.clear();
             sentImmediately.clear();
