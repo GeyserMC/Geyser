@@ -1866,9 +1866,14 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Override
     public void requestOffhandSwap() {
-        ServerboundPlayerActionPacket swapHandsPacket = new ServerboundPlayerActionPacket(PlayerAction.SWAP_ITEM_WITH_OFFHAND, Vector3i.ZERO,
-            Direction.DOWN, 0);
-        sendDownstreamGamePacket(swapHandsPacket);
+        ensureInEventLoop(() -> {
+            // Send book update before the book changes hands
+            bookEditCache.checkForSend();
+
+            ServerboundPlayerActionPacket swapHandsPacket = new ServerboundPlayerActionPacket(PlayerAction.SWAP_ITEM_WITH_OFFHAND, Vector3i.ZERO,
+                Direction.DOWN, 0);
+            sendDownstreamGamePacket(swapHandsPacket);
+        });
     }
 
     @Override

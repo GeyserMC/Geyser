@@ -130,6 +130,8 @@ public final class InventoryHolder<T extends Inventory> {
     }
 
     public void translateRequests(List<ItemStackRequest> requests) {
+        // Send book update before the book is moved to another slot
+        session.getBookEditCache().checkForSend();
         this.translator.translateRequests(session, inventory, requests);
     }
 

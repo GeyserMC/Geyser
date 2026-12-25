@@ -27,9 +27,11 @@ package org.geysermc.geyser.translator.protocol.bedrock;
 
 import org.cloudburstmc.protocol.bedrock.packet.BookEditPacket;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.WrittenBookItem;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.BookEditCache;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
@@ -55,8 +57,18 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
             return;
         }
 
-        GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand();
-        if (itemStack != null && itemStack.is(Items.WRITABLE_BOOK)) {
+        int hotbarSlot = packet.getInventorySlot();
+        if (hotbarSlot < 0 || hotbarSlot > 8) {
+            return;
+        }
+
+        PlayerInventory inventory = session.getPlayerInventory();
+        // The slot can be one that the client selected just now, which Geyser hears of later. It is also the selected slot
+        // for a book in the offhand, which the client only opens when the main hand has none (1.26.71).
+        boolean offhand = !inventory.getItem(inventory.getOffsetForHotbar(hotbarSlot)).is(Items.WRITABLE_BOOK);
+        int slot = offhand ? PlayerInventory.OFFHAND_SLOT : inventory.getOffsetForHotbar(hotbarSlot);
+        GeyserItemStack itemStack = inventory.getItem(slot);
+        if (itemStack.is(Items.WRITABLE_BOOK)) {
             DataComponents components = itemStack.getOrCreateComponents();
             ItemStack bookItem = new ItemStack(itemStack.getJavaId(), itemStack.getAmount(), components);
             List<String> pages = new LinkedList<>();
@@ -67,6 +79,7 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
                     pages.add(page.getRaw());
                 }
             }
+            List<String> oldPages = List.copyOf(pages);
 
             int page = packet.getPageNumber();
             if (page < 0 || WrittenBookItem.MAXIMUM_PAGE_COUNT <= page) {
@@ -93,7 +106,7 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
                             // The client only ever saw this page's truncated projection, so applying
                             // its edit would silently drop the rest of the page. Resync the held
                             // item instead; raw length is a close proxy for the converted length.
-                            session.getPlayerInventoryHolder().updateSlot(36 + session.getPlayerInventory().getHeldItemSlot());
+                            session.getPlayerInventoryHolder().updateSlot(slot);
                             return;
                         }
                         pages.set(page, MessageTranslator.convertIncomingToPlainText(packet.getText()));
@@ -136,6 +149,12 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
                 }
             }
 
+            // The client already sends two empty pages when it opens an empty book (1.26.71). Right after a hand swap, that
+            // edit would clear the book that came to its slot.
+            if (packet.getAction() != BookEditPacket.Action.SIGN_BOOK && pages.equals(oldPages)) {
+                return;
+            }
+
             List<Filterable<String>> filterablePages = new ArrayList<>(pages.size());
             for (String raw : pages) {
                 filterablePages.add(new Filterable<>(raw, null));
@@ -143,7 +162,7 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
             components.put(DataComponentTypes.WRITABLE_BOOK_CONTENT, new WritableBookContent(filterablePages));
 
             // Update local copy
-            session.getPlayerInventory().setItem(36 + session.getPlayerInventory().getHeldItemSlot(), GeyserItemStack.from(session, bookItem), session);
+            inventory.setItem(slot, GeyserItemStack.from(session, bookItem), session);
             session.getPlayerInventoryHolder().updateInventory();
 
             String title;
@@ -158,7 +177,8 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
                 title = null;
             }
 
-            session.getBookEditCache().setPacket(new ServerboundEditBookPacket(session.getPlayerInventory().getHeldItemSlot(), pages, title));
+            int javaSlot = offhand ? BookEditCache.JAVA_OFFHAND_SLOT : hotbarSlot;
+            session.getBookEditCache().setPacket(new ServerboundEditBookPacket(javaSlot, pages, title));
             // There won't be any more book updates after this, so we can try sending the edit packet immediately
             if (packet.getAction() == BookEditPacket.Action.SIGN_BOOK) {
                 session.getBookEditCache().checkForSend();

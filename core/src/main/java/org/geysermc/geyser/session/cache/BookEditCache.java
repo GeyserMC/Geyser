@@ -28,6 +28,7 @@ package org.geysermc.geyser.session.cache;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundEditBookPacket;
 import lombok.Setter;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.GeyserSession;
 
@@ -38,6 +39,11 @@ import org.geysermc.geyser.session.GeyserSession;
  * book packets. Because of this, we need to ensure packets are only send every second or so at maximum.
  */
 public class BookEditCache {
+    /**
+     * The offhand's index in a Java player's inventory, which a book edit refers to.
+     */
+    public static final int JAVA_OFFHAND_SLOT = 40;
+
     private final GeyserSession session;
     @Setter
     private ServerboundEditBookPacket packet;
@@ -62,9 +68,10 @@ public class BookEditCache {
         if ((System.currentTimeMillis() - lastBookUpdate) < 1000) {
             return;
         }
-        // Don't send the update if the player is not holding a book, shouldn't happen if we catch all interactions
-        GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand();
-        if (itemStack == null || !itemStack.is(Items.WRITABLE_BOOK)) {
+        // Don't send the update if the book is no longer in its slot, shouldn't happen if we catch all interactions
+        PlayerInventory inventory = session.getPlayerInventory();
+        GeyserItemStack itemStack = packet.getSlot() == JAVA_OFFHAND_SLOT ? inventory.getOffhand() : inventory.getItem(inventory.getOffsetForHotbar(packet.getSlot()));
+        if (!itemStack.is(Items.WRITABLE_BOOK)) {
             packet = null;
             return;
         }
