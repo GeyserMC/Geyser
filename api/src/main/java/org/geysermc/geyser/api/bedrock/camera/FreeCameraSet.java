@@ -87,9 +87,10 @@ public interface FreeCameraSet extends CameraSet {
     @Nullable GeyserEntity lookAt();
 
     /**
-     * Gets the offset from the center of the {@link #lookAt()} entity that the camera looks at.
+     * Gets the offset from the feet of the {@link #lookAt()} entity, or the eyes of a player, that the camera looks at.
+     * It turns with the entity's body: x is to its left, y is up and z the way it faces (1.26.71).
      *
-     * @return the offset, or null to look at the center
+     * @return the offset, or null for none
      * @since 2.13.0
      */
     @Nullable Vector3f lookAtOffset();
@@ -136,9 +137,10 @@ public interface FreeCameraSet extends CameraSet {
         Builder facing(Vector3f position);
 
         /**
-         * Sets the entity the camera keeps looking at, aiming at its center. The set then only works on the connection
-         * the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException}
-         * on any other. When the entity is removed, the camera stays where it is and keeps its last direction.
+         * Sets the entity the camera keeps looking at, aiming at its feet, or at the eyes of a player. The set then only
+         * works on the connection the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an
+         * {@link IllegalArgumentException} on any other. When the entity is removed, the camera stays where it is and
+         * keeps its last direction.
          *
          * @param entity the entity to look at
          * @return this builder
@@ -148,12 +150,13 @@ public interface FreeCameraSet extends CameraSet {
         Builder lookAt(GeyserEntity entity);
 
         /**
-         * Sets the entity the camera keeps looking at, aiming at a point offset from its center. The set then only works
-         * on the connection the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an
-         * {@link IllegalArgumentException} on any other.
+         * Sets the entity the camera keeps looking at, aiming at a point offset from its feet, or from the eyes of a
+         * player. The set then only works on the connection the entity belongs to;
+         * {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException} on any other.
          *
          * @param entity the entity to look at
-         * @param offset the offset from the center of the entity
+         * @param offset the offset from the feet of the entity, or the eyes of a player, with the axes of
+         *     {@link FreeCameraSet#lookAtOffset()}
          * @return this builder
          * @throws IllegalArgumentException if a value of the offset is not finite
          * @since 2.13.0
