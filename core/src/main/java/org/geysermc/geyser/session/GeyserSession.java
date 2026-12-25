@@ -27,6 +27,7 @@ package org.geysermc.geyser.session;
 
 import com.google.gson.JsonObject;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.EventLoop;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -118,12 +119,14 @@ import org.geysermc.cumulus.form.util.FormBuilder;
 import org.geysermc.floodgate.pluginmessage.PluginMessageChannels;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
-import org.geysermc.geyser.api.bedrock.camera.CameraShake;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionDisconnectEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionLoginEvent;
+import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.network.RemoteServer;
 import org.geysermc.geyser.api.skin.SkinData;
 import org.geysermc.geyser.api.util.PlatformType;
@@ -140,7 +143,6 @@ import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
-import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.erosion.AbstractGeyserboundPacketHandler;
@@ -165,6 +167,7 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
+import org.geysermc.geyser.network.GeyserNetwork;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -179,6 +182,7 @@ import org.geysermc.geyser.session.cache.BookEditCache;
 import org.geysermc.geyser.session.cache.BundleCache;
 import org.geysermc.geyser.session.cache.ChunkCache;
 import org.geysermc.geyser.session.cache.ComponentCache;
+import org.geysermc.geyser.session.cache.CustomBiomeCache;
 import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.EntityEffectCache;
 import org.geysermc.geyser.session.cache.FormCache;
@@ -203,6 +207,7 @@ import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
+import org.geysermc.geyser.translator.text.TextTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.CooldownUtils;
 import org.geysermc.geyser.util.EntityUtils;
@@ -213,12 +218,12 @@ import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.geyser.util.PluginMessageUtils;
 import org.geysermc.mcprotocollib.auth.GameProfile;
 import org.geysermc.mcprotocollib.network.BuiltinFlags;
-import org.geysermc.mcprotocollib.network.ClientSession;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
 import org.geysermc.mcprotocollib.protocol.ClientListener;
 import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 import org.geysermc.mcprotocollib.protocol.data.game.ServerLink;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
@@ -271,7 +276,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Getter
-public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider {
+public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider, TextTranslator {
     private static final String UNKNOWN_LOG_NAME = "This account";
 
     private final GeyserImpl geyser;
@@ -311,6 +316,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final BookEditCache bookEditCache;
     private final BundleCache bundleCache;
     private final ChunkCache chunkCache;
+    private final CustomBiomeCache customBiomeCache;
     private final EntityCache entityCache;
     private final EntityEffectCache effectCache;
     private final FormCache formCache;
@@ -887,9 +893,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     private boolean pendingSpectator = false;
 
+    private final GeyserNetwork network;
+
     public GeyserSession(GeyserImpl geyser, BedrockServerSession bedrockServerSession, EventLoop tickEventLoop) {
         this.geyser = geyser;
-        this.upstream = new UpstreamSession(bedrockServerSession);
+        this.upstream = new UpstreamSession(this, bedrockServerSession);
         this.tickEventLoop = tickEventLoop;
 
         this.erosionHandler = new GeyserboundHandshakePacketHandler(this);
@@ -898,6 +906,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.bookEditCache = new BookEditCache(this);
         this.bundleCache = new BundleCache(this);
         this.chunkCache = new ChunkCache(this);
+        this.customBiomeCache = new CustomBiomeCache(this);
         this.entityCache = new EntityCache(this);
         this.effectCache = new EntityEffectCache();
         this.formCache = new FormCache(this);
@@ -930,6 +939,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.loggedIn = false;
 
         this.remoteServer = geyser.defaultRemoteServer();
+        this.network = new GeyserNetwork(this);
     }
 
     /**
@@ -992,7 +1002,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     private void sendRegistryDefinitions() {
         BiomeDefinitionListPacket biomeDefinitionListPacket = new BiomeDefinitionListPacket();
-        biomeDefinitionListPacket.setBiomes(Registries.BIOMES.get());
+        biomeDefinitionListPacket.setBiomes(customBiomeCache.loginDefinitions());
         upstream.sendPacket(biomeDefinitionListPacket);
 
         AvailableEntityIdentifiersPacket entityPacket = new AvailableEntityIdentifiersPacket();
@@ -1212,6 +1222,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             return;
         }
 
+        this.network.defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.AUTHENTICATED);
+
         this.cookies = loginEvent.cookies();
         // Don't allow changing the remote server when it's not up to us
         // Just imagine the chaos of using an integrated world manager for an external server :)
@@ -1220,18 +1232,47 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Start ticking
         tickThread = tickEventLoop.scheduleAtFixedRate(this::tick, nanosecondsPerTick, nanosecondsPerTick, TimeUnit.NANOSECONDS);
 
-        ClientSession downstream;
+        ClientNetworkSession downstream;
         if (geyser.getBootstrap().getSocketAddress() != null) {
             // We're going to connect through the JVM and not through TCP
-            downstream = new LocalSession(geyser.getBootstrap().getSocketAddress(),
-                upstream.getAddress().getAddress().getHostAddress(),
-                this.protocol, this.tickEventLoop);
+            downstream = new LocalSession(
+                    geyser.getBootstrap().getSocketAddress(),
+                    upstream.getAddress().getAddress().getHostAddress(),
+                    this.protocol, this.tickEventLoop
+            ) {
+
+                @Override
+                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    if (packet == null) {
+                        return;
+                    }
+
+                    super.channelRead0(ctx, packet);
+                }
+            };
             downstream.setFlag(MinecraftConstants.CLIENT_HOST, this.remoteServer.address());
             downstream.setFlag(MinecraftConstants.CLIENT_PORT, this.remoteServer.port());
-            this.downstream = new DownstreamSession(downstream);
+            this.downstream = new DownstreamSession(this, downstream);
         } else {
-            downstream = new ClientNetworkSession(new InetSocketAddress(this.remoteServer.address(), this.remoteServer.port()), this.protocol, tickEventLoop, null, null);
-            this.downstream = new DownstreamSession(downstream);
+            downstream = new ClientNetworkSession(
+                    new InetSocketAddress(this.remoteServer.address(), this.remoteServer.port()),
+                    this.protocol, tickEventLoop,
+                    null, null
+            ) {
+
+                @Override
+                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    if (packet == null) {
+                        return;
+                    }
+
+                    super.channelRead0(ctx, packet);
+                }
+            };
+
+            this.downstream = new DownstreamSession(this, downstream);
 
             boolean resolveSrv = false;
             try {
@@ -1774,7 +1815,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Override
     public void requestOffhandSwap() {
-        ServerboundPlayerActionPacket swapHandsPacket = new ServerboundPlayerActionPacket(PlayerAction.SWAP_HANDS, Vector3i.ZERO,
+        ServerboundPlayerActionPacket swapHandsPacket = new ServerboundPlayerActionPacket(PlayerAction.SWAP_ITEM_WITH_OFFHAND, Vector3i.ZERO,
             Direction.DOWN, 0);
         sendDownstreamGamePacket(swapHandsPacket);
     }
@@ -2309,7 +2350,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             if (eventLoop.inEventLoop()) {
                 sendDownstreamPacket0(packet);
             } else {
-                eventLoop.execute(() -> sendDownstreamPacket0(packet));
+                eventLoop.execute(() -> executeRunnable(() -> sendDownstreamPacket0(packet)));
             }
         }
     }
@@ -2634,6 +2675,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     @Override
+    public String convertText(Component component) {
+        return MessageTranslator.convertMessage(component, locale);
+    }
+
+    @Override
     public @NonNull String bedrockUsername() {
         return authData != null ? authData.name() : "unknown (pre-login)";
     }
@@ -2757,31 +2803,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     @Override
-    public void shakeCamera(float intensity, float duration, @NonNull CameraShake type) {
-        this.cameraData.shakeCamera(intensity, duration, type);
-    }
-
-    @Override
-    public void stopCameraShake() {
-        this.cameraData.stopCameraShake();
-    }
-
-    @Override
-    public void sendFog(String... fogNameSpaces) {
-        this.cameraData.sendFog(fogNameSpaces);
-    }
-
-    @Override
-    public void removeFog(String... fogNameSpaces) {
-        this.cameraData.removeFog(fogNameSpaces);
-    }
-
-    @Override
-    public @NonNull Set<String> fogEffects() {
-        return this.cameraData.fogEffects();
-    }
-
-    @Override
     public int ping() {
         // Can otherwise cause issues if the player isn't logged in yet / already left
         if (!getUpstream().isInitialized() || getUpstream().isClosed()) {
@@ -2802,6 +2823,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Override
     public boolean hasFormOpen() {
         return formCache.hasFormOpen();
+    }
+
+    @Override
+    @NonNull
+    public Network network() {
+        return this.network;
     }
 
     @Override

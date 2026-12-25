@@ -25,49 +25,15 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.item.Items;
-import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.block.Blocks;
-import org.geysermc.geyser.level.block.type.Block;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+final class Bedrock26_40 extends ConversionHelper {
 
-public class WildernessBoundConverter extends ICanHasMoreStates {
-    public static final WildernessBoundConverter INSTANCE = new WildernessBoundConverter();
+    Bedrock26_40(@Nullable ConversionHelper parent) {
+        super(parent);
 
-    private static final Map<String, String> BLOCK_MAPPINGS = new HashMap<>();
-    private static final List<String> CLEAR_BLOCK_STATES = new ArrayList<>();
-    private static final Map<Item, Item> ITEM_MAPPINGS = new HashMap<>();
-
-    private static void addBlock(Block newBlock, Block fallback) {
-        addBlock(newBlock, fallback, false);
-    }
-
-    private static void addBlock(Block newBlock, Block fallback, boolean clearBlockStates) {
-        addBlock(newBlock.javaIdentifier().asString(), fallback.javaIdentifier().asString(), newBlock.asItem(), fallback.asItem(), clearBlockStates);
-    }
-
-    private static void addBlock(String newBlock, String blockFallback, Item newItem, Item itemFallback, boolean clearBlockStates) {
-        BLOCK_MAPPINGS.put(newBlock, blockFallback);
-        ITEM_MAPPINGS.put(newItem, itemFallback);
-        if (clearBlockStates) {
-            CLEAR_BLOCK_STATES.add(newBlock);
-        }
-    }
-
-    private static void addBlockOnly(String newBlock, String fallback) {
-        BLOCK_MAPPINGS.put(newBlock, fallback);
-    }
-
-    private static void addItem(Item newItem, Item fallback) {
-        ITEM_MAPPINGS.put(newItem, fallback);
-    }
-
-    static {
         addBlock(Blocks.WHITE_CONCRETE_STAIRS, Blocks.SMOOTH_QUARTZ_STAIRS);
         addBlock(Blocks.ORANGE_CONCRETE_STAIRS, Blocks.RED_SANDSTONE_STAIRS);
         addBlock(Blocks.MAGENTA_CONCRETE_STAIRS, Blocks.POLISHED_GRANITE_STAIRS);
@@ -225,24 +191,13 @@ public class WildernessBoundConverter extends ICanHasMoreStates {
         addItem(Items.GREEN_CUSHION, Items.GREEN_CARPET);
         addItem(Items.RED_CUSHION, Items.RED_CARPET);
         addItem(Items.BLACK_CUSHION, Items.BLACK_CARPET);
-    }
 
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        tag = super.remapBlock(tag);
-
-        String replacement = BLOCK_MAPPINGS.get(tag.getString("name"));
-        if (replacement != null) {
-            if (CLEAR_BLOCK_STATES.contains(tag.getString("name"))) {
-                tag = ConversionHelper.withoutStates(replacement);
-            } else {
-                tag = ConversionHelper.withId(tag, replacement);
-            }
-        }
-        return super.remapBlock(tag);
-    }
-
-    public static Map<Item, Item> itemMappings() {
-        return ITEM_MAPPINGS;
+        addBlockCustom(id -> id.contains("_stairs"), tag -> removeStates(tag, "minecraft:corner"));
+        addBlockCustom(id -> (id.contains("_fence") && !id.contains("_fence_gate")) ||
+            id.contains("glass_pane") ||
+            id.contains("_bars") ||
+            id.equals("minecraft:trip_wire"), tag -> removeStates(tag, "minecraft:connection_north",
+            "minecraft:connection_east", "minecraft:connection_south",
+            "minecraft:connection_west"));
     }
 }

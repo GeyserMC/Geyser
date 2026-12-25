@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,6 +31,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.Boolea
 
 public class ZombieEntity extends MonsterEntity {
     private boolean convertingToDrowned = false;
+    private boolean convertingToFrostbite = false;
 
     public ZombieEntity(EntitySpawnContext context) {
         super(context);
@@ -49,9 +50,14 @@ public class ZombieEntity extends MonsterEntity {
         setFlag(EntityFlag.SHAKING, isShaking());
     }
 
+    public void setConvertingToFrostbite(BooleanEntityMetadata entityMetadata) {
+        convertingToFrostbite = entityMetadata.getPrimitiveValue();
+        setFlag(EntityFlag.SHAKING, isShaking());
+    }
+
     @Override
     protected boolean isShaking() {
-        return convertingToDrowned || super.isShaking();
+        return convertingToDrowned || convertingToFrostbite || super.isShaking();
     }
 
     @Override

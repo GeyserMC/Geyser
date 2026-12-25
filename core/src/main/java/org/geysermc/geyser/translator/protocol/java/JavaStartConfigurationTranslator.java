@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -47,6 +47,8 @@ public class JavaStartConfigurationTranslator extends PacketTranslator<Clientbou
 
         // Reset code of conduct being accepted
         session.hasAcceptedCodeOfConduct(false);
+
+        session.getCustomBiomeCache().startConfiguration();
 
         session.setReconfigCount(session.getReconfigCount() + 1);
 

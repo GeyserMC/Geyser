@@ -25,32 +25,163 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
-import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.registry.populator.BlockRegistryPopulator;
+import org.geysermc.geyser.entity.BedrockEntityDefinition;
+import org.geysermc.geyser.entity.EntityTypeDefinition;
+import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.level.block.type.Block;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 // A variety of methods to help with re-mapping blocks and items to older versions.
-public class ConversionHelper {
+public abstract class ConversionHelper implements BlockRemapper, JavaItemRemapper, EntityRemapper {
+    public static final ConversionHelper NOOP = new ConversionHelper(null) {
 
-    static NbtMap withName(NbtMap tag, String name) {
-        return withId(tag, "minecraft:" + name);
+        @Override
+        public NbtMap remapBlock(NbtMap tag) {
+            return tag;
+        }
+
+        @Override
+        public Item remapItem(Item item) {
+            return item;
+        }
+
+        @Override
+        public boolean isJavaOnly(Item item) {
+            return false;
+        }
+
+        @Override
+        public BedrockEntityDefinition remapEntity(EntityTypeDefinition<?> entityType) {
+            return entityType.defaultBedrockDefinition();
+        }
+    };
+
+    private final @Nullable ConversionHelper parent;
+    private final Map<String, String> blockMappings = new Object2ObjectOpenHashMap<>();
+    private final List<CustomBlockMapper> customBlockMappers = new ObjectArrayList<>();
+    private final Set<String> clearBlockStates = new ObjectOpenHashSet<>();
+
+    private final Map<Item, Item> itemMappings = new Reference2ObjectOpenHashMap<>();
+    private final Map<EntityTypeDefinition<?>, BedrockEntityDefinition> entityMappings = new Object2ObjectOpenHashMap<>();
+
+    protected ConversionHelper(@Nullable ConversionHelper parent) {
+        this.parent = parent;
+        while (parent != null) {
+            assert parent.parent != this : "Parent may not reference back to this helper";
+            parent = parent.parent;
+        }
     }
 
-    static NbtMap withId(NbtMap tag, String id) {
-        NbtMapBuilder builder = tag.toBuilder();
-        builder.replace("name", id);
-        return builder.build();
+    @Override
+    public NbtMap remapBlock(NbtMap tag) {
+        if (parent != null) {
+            tag = parent.remapBlock(tag);
+        }
+
+        String name = tag.getString("name");
+        String replacement = blockMappings.getOrDefault(name, name);
+        if (clearBlockStates.contains(tag.getString("name"))) {
+            tag = ConversionHelper.withoutStates(replacement);
+        } else {
+            tag = ConversionHelper.withId(tag, replacement);
+        }
+
+        for (CustomBlockMapper custom : customBlockMappers) {
+            if (custom.idPredicate.test(replacement)) {
+                tag = custom.remapper.remapBlock(tag);
+            }
+        }
+
+        return tag;
     }
 
-    static NbtMap withoutStates(String id) {
-        NbtMapBuilder tagBuilder = NbtMap.builder();
-        tagBuilder.putString("name", id);
-        tagBuilder.putCompound("states", NbtMap.EMPTY);
-        return tagBuilder.build();
+    @Override
+    public Item remapItem(Item item) {
+        if (parent != null) {
+            item = parent.remapItem(item);
+        }
+        return itemMappings.getOrDefault(item, item);
     }
 
-    static NbtMap removeStates(NbtMap map, String firstState, String... otherStates) {
+    @Override
+    public boolean isJavaOnly(Item item) {
+        return itemMappings.containsKey(item) || (parent != null && parent.isJavaOnly(item));
+    }
+
+    @Override
+    public BedrockEntityDefinition remapEntity(EntityTypeDefinition<?> entityType) {
+        BedrockEntityDefinition mapped = entityMappings.get(entityType);
+        if (mapped != null) {
+            return mapped;
+        } else if (parent != null) {
+            return parent.remapEntity(entityType);
+        }
+        return entityType.defaultBedrockDefinition();
+    }
+
+    protected final void addBlock(Block newBlock, Block fallback) {
+        addBlock(newBlock, fallback, false);
+    }
+
+    protected final void addBlock(Block newBlock, Block fallback, boolean clearBlockStates) {
+        addBlock(newBlock.javaIdentifier().asString(), fallback.javaIdentifier().asString(), newBlock.asItem(), fallback.asItem(), clearBlockStates);
+    }
+
+    protected final void addBlock(String newBlock, String blockFallback, Item newItem, Item itemFallback, boolean clearStates) {
+        addBlockOnly(newBlock, blockFallback, clearStates);
+        // Explicit item mapping might've already been made
+        if (!itemMappings.containsKey(newItem)) {
+            addItem(newItem, itemFallback);
+        }
+    }
+
+    protected final void addBlockOnly(String newBlock, String fallback) {
+        addBlockOnly(newBlock, fallback, false);
+    }
+
+    protected final void addBlockOnly(String newBlock, String fallback, boolean clearStates) {
+        assert !blockMappings.containsKey(newBlock) : "duplicate fallback registered for " + newBlock;
+        blockMappings.put(newBlock, fallback);
+        if (clearStates) {
+            clearBlockStates.add(newBlock);
+        }
+    }
+
+    protected final void addBlockCustom(String block, BlockRemapper remapper) {
+        addBlockCustom(Predicate.isEqual(block), remapper);
+    }
+
+    protected final void addBlockCustom(Predicate<String> idPredicate, BlockRemapper remapper) {
+        customBlockMappers.add(new CustomBlockMapper(idPredicate, remapper));
+    }
+
+    protected final void addItem(Item newItem, Item fallback) {
+        assert !itemMappings.containsKey(newItem) : "duplicate fallback registered for " + newItem;
+        itemMappings.put(newItem, fallback);
+    }
+
+    protected final void addEntity(EntityTypeDefinition<?> entityType, EntityTypeDefinition<?> replacement) {
+        assert entityType != replacement : "replacement for an entity must be a different entity";
+        addEntity(entityType, replacement.defaultBedrockDefinition());
+    }
+
+    protected final void addEntity(EntityTypeDefinition<?> entityType, BedrockEntityDefinition replacement) {
+        assert !entityMappings.containsKey(entityType) : "duplicate entity mapping registered for " + entityType;
+        entityMappings.put(entityType, replacement);
+    }
+
+    protected static NbtMap removeStates(NbtMap map, String firstState, String... otherStates) {
         NbtMapBuilder builder = map.toBuilder();
         NbtMapBuilder states = map.getCompound("states").toBuilder();
         states.remove(firstState);
@@ -60,4 +191,19 @@ public class ConversionHelper {
         builder.putCompound("states", states.build());
         return builder.build();
     }
+
+    protected static NbtMap withId(NbtMap tag, String id) {
+        NbtMapBuilder builder = tag.toBuilder();
+        builder.replace("name", id);
+        return builder.build();
+    }
+
+    private static NbtMap withoutStates(String id) {
+        NbtMapBuilder tagBuilder = NbtMap.builder();
+        tagBuilder.putString("name", id);
+        tagBuilder.putCompound("states", NbtMap.EMPTY);
+        return tagBuilder.build();
+    }
+
+    private record CustomBlockMapper(Predicate<String> idPredicate, BlockRemapper remapper) {}
 }

@@ -87,17 +87,6 @@ public class SessionLoadResourcePacksEventImpl extends SessionLoadResourcePacksE
     }
 
     @Override
-    public boolean register(@NonNull ResourcePack resourcePack) {
-        try {
-            register(resourcePack, PriorityOption.NORMAL);
-        } catch (ResourcePackException e) {
-            GeyserImpl.getInstance().getLogger().error("An exception occurred while registering resource pack: " + e.getMessage(), e);
-            return false;
-        }
-        return true;
-    }
-
-    @Override
     public void register(@NonNull ResourcePack resourcePack, @Nullable ResourcePackOption<?>... options) {
         Objects.requireNonNull(resourcePack);
         if (!(resourcePack instanceof GeyserResourcePack pack)) {

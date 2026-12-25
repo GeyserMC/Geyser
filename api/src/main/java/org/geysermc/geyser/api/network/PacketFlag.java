@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,22 +23,20 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.registry.populator.conversion;
+package org.geysermc.geyser.api.network;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.jetbrains.annotations.ApiStatus;
 
-public class DeepFreezeConverter implements BlockRemapper {
-    public static final DeepFreezeConverter INSTANCE = new DeepFreezeConverter();
-
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        String name = tag.getString("name");
-
-        if (name.equals("minecraft:unpowered_repeater") || name.equals("minecraft:powered_repeater")) {
-            return ConversionHelper.removeStates(tag, "locked");
-        } else if (name.equals("minecraft:scaffolding")) {
-            return ConversionHelper.removeStates(tag, "bottom");
-        }
-        return tag;
-    }
+/**
+ * Represents flags that can be applied to packets
+ * to modify their behavior.
+ *
+ * @since 2.13.0
+ */
+@ApiStatus.Experimental
+public enum PacketFlag implements MessageFlag {
+    /**
+     * Indicates that the packet should be sent immediately.
+     */
+    IMMEDIATE;
 }

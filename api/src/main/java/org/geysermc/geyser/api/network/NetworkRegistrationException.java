@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,7 +23,34 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-@NullMarked
-package org.geysermc.geyser.api.event.downstream;
+package org.geysermc.geyser.api.network;
 
-import org.jspecify.annotations.NullMarked;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.jetbrains.annotations.ApiStatus;
+
+import java.io.Serial;
+
+/**
+ * Thrown when a {@link NetworkChannel} or message handler cannot be registered
+ * because the extension misused the registration builder.
+ * <p>
+ * These failures happen at startup or session-define time, not during message
+ * dispatch. They almost always indicate a programming mistake in the extension
+ * that owns the channel.
+ *
+ * @since 2.13.0
+ */
+@ApiStatus.Experimental
+public class NetworkRegistrationException extends NetworkApiException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    public NetworkRegistrationException(@Nullable String source, String message) {
+        super(source, message);
+    }
+
+    public NetworkRegistrationException(@Nullable String source, String message, Throwable cause) {
+        super(source, message, cause);
+    }
+}

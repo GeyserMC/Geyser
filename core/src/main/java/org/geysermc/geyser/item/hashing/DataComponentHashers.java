@@ -62,7 +62,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.UseEffects;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Weapon;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.WritableBookContent;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.WrittenBookContent;
-import org.geysermc.mcprotocollib.protocol.data.game.level.sound.BuiltinSound;
 import org.jetbrains.annotations.VisibleForTesting;
 
 import java.util.HashMap;
@@ -124,7 +123,7 @@ public class DataComponentHashers {
         registerMap(DataComponentTypes.CONSUMABLE, builder -> builder
             .optional("consume_seconds", MinecraftHasher.FLOAT, Consumable::consumeSeconds, 1.6F)
             .optional("animation", RegistryHasher.ITEM_USE_ANIMATION, Consumable::animation, Consumable.ItemUseAnimation.EAT)
-            .optional("sound", RegistryHasher.SOUND_EVENT, Consumable::sound, BuiltinSound.ENTITY_GENERIC_EAT)
+            .optionalNullable("sound", RegistryHasher.SOUND_EVENT, Consumable::sound)
             .optional("has_consume_particles", MinecraftHasher.BOOL, Consumable::hasConsumeParticles, true)
             .optionalList("on_consume_effects", RegistryHasher.CONSUME_EFFECT, Consumable::onConsumeEffects));
 
@@ -160,11 +159,12 @@ public class DataComponentHashers {
         register(DataComponentTypes.BLOCK_TRANSFORMER, RegistryHasher.BLOCK_TRANSFORMER);
         registerMap(DataComponentTypes.VILLAGER_FOOD, builder -> builder
             .accept("nutrition", MinecraftHasher.INT, Function.identity()));
+        register(DataComponentTypes.DISPENSE_BEHAVIOR, RegistryHasher.KEY_HOLDER);
         registerMap(DataComponentTypes.ENCHANTABLE, builder -> builder
             .accept("value", MinecraftHasher.INT, Function.identity()));
         registerMap(DataComponentTypes.EQUIPPABLE, builder -> builder
             .accept("slot", MinecraftHasher.EQUIPMENT_SLOT, Equippable::slot)
-            .optional("equip_sound", RegistryHasher.SOUND_EVENT, Equippable::equipSound, BuiltinSound.ITEM_ARMOR_EQUIP_GENERIC)
+            .optionalNullable("equip_sound", RegistryHasher.SOUND_EVENT, Equippable::equipSound)
             .optionalNullable("asset_id", MinecraftHasher.KEY, Equippable::model)
             .optionalNullable("camera_overlay", MinecraftHasher.KEY, Equippable::cameraOverlay)
             .optionalNullable("allowed_entities", RegistryHasher.ENTITY_TYPE.holderSet(), Equippable::allowedEntities)
@@ -173,7 +173,7 @@ public class DataComponentHashers {
             .optional("damage_on_hurt", MinecraftHasher.BOOL, Equippable::damageOnHurt, true)
             .optional("equip_on_interact", MinecraftHasher.BOOL, Equippable::equipOnInteract, false)
             .optional("can_be_sheared", MinecraftHasher.BOOL, Equippable::canBeSheared, false)
-            .optional("shearing_sound", RegistryHasher.SOUND_EVENT, Equippable::shearingSound, BuiltinSound.ITEM_SHEARS_SNIP));
+            .optionalNullable("shearing_sound", RegistryHasher.SOUND_EVENT, Equippable::shearingSound));
         registerMap(DataComponentTypes.REPAIRABLE, builder -> builder
             .accept("items", RegistryHasher.ITEM.holderSet(), Function.identity()));
 

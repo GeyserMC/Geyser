@@ -29,20 +29,14 @@ import net.kyori.adventure.key.Key;
 import org.geysermc.cumulus.component.Component;
 import org.geysermc.cumulus.component.InputComponent;
 import org.geysermc.cumulus.component.ToggleComponent;
-import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.geyser.translator.text.MessageTranslator;
-import org.geysermc.geyser.util.MinecraftKey;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.translator.text.TextTranslator;
 import org.geysermc.geyser.util.TypeAdapter;
 
 /**
  * GameRule types, used in the gamerule menu
  */
-public interface GameRule<T> {
-
-    /**
-     * The id of the gamerule; without the minecraft namespace
-     */
-    Key key();
+public sealed interface GameRule<T> {
 
     /**
      * The category of this gamerule
@@ -64,12 +58,9 @@ public interface GameRule<T> {
      */
     boolean validate(T value);
 
-    Component toComponent(GeyserSession session, String currentValue);
+    Component toComponent(TextTranslator translator, String currentValue);
 
-    record Int(Key key, GameRuleCategory category, int min, int max, Integer defaultValue) implements GameRule<Integer> {
-        public Int(String key, GameRuleCategory category, int min, int max, Integer defaultValue) {
-            this(MinecraftKey.key(key), category, min, max, defaultValue);
-        }
+    record Int(GameRuleCategory category, int min, int max, Integer defaultValue) implements GameRule<Integer> {
 
         @Override
         public TypeAdapter<Integer> adapter() {
@@ -82,15 +73,12 @@ public interface GameRule<T> {
         }
 
         @Override
-        public Component toComponent(GeyserSession session, String currentValue) {
-            return InputComponent.of(GameRule.translate(session, key), currentValue, currentValue);
+        public Component toComponent(TextTranslator translator, String currentValue) {
+            return InputComponent.of(GameRule.translate(translator, this), currentValue, currentValue);
         }
     }
 
-    record Bool(Key key, GameRuleCategory category, Boolean defaultValue) implements GameRule<Boolean> {
-        public Bool(String key, GameRuleCategory category, Boolean defaultValue) {
-            this(MinecraftKey.key(key), category, defaultValue);
-        }
+    record Bool(GameRuleCategory category, Boolean defaultValue) implements GameRule<Boolean> {
 
         @Override
         public TypeAdapter<Boolean> adapter() {
@@ -103,13 +91,14 @@ public interface GameRule<T> {
         }
 
         @Override
-        public Component toComponent(GeyserSession session, String currentValue) {
-            return ToggleComponent.of(GameRule.translate(session, key), adapter().parser().apply(currentValue));
+        public Component toComponent(TextTranslator translator, String currentValue) {
+            return ToggleComponent.of(GameRule.translate(translator, this), adapter().parser().apply(currentValue));
         }
     }
 
-    private static String translate(GeyserSession session, Key key) {
+    private static String translate(TextTranslator translator, GameRule<?> gameRule) {
+        Key key = BuiltInJavaRegistries.GAME_RULE.getKeyOrThrow(gameRule);
         String translatable = "gamerule." + key.namespace() + "." + key.value().replace('/', '.');
-        return MessageTranslator.convertMessage(net.kyori.adventure.text.Component.translatable(translatable), session.locale());
+        return translator.convertText(net.kyori.adventure.text.Component.translatable(translatable));
     }
 }

@@ -82,14 +82,6 @@ public interface NonVanillaCustomItemData extends CustomItemData {
     @Nullable String toolType();
 
     /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.6.0: no longer used
-     */
-    @Deprecated(since = "2.6.0", forRemoval = true)
-    @Nullable String toolTier();
-
-    /**
      * Gets the armor type of the item.
      *
      * @return the armor type of the item
@@ -109,14 +101,6 @@ public interface NonVanillaCustomItemData extends CustomItemData {
      * @return the item's translation string
      */
     @Nullable String translationString();
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.6.0: no longer used.
-     */
-    @Deprecated(since = "2.6.0", forRemoval = true)
-    @Nullable Set<String> repairMaterials();
 
     /**
      * Gets if the item is a hat. This is used to determine if the item should be rendered on the player's head, and
@@ -155,19 +139,6 @@ public interface NonVanillaCustomItemData extends CustomItemData {
     boolean isChargeable();
 
     /**
-     * Gets if the item is a tool. This is used to set the render type of the item, if the item is handheld.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @deprecated since 2.1.0: Use {@link #displayHandheld()} instead.
-     * @return if the item is a tool
-     */
-    @Deprecated(since = "2.1.0", forRemoval = true)
-    default boolean isTool() {
-        return displayHandheld();
-    }
-
-    /**
      * Gets the block the item places.
      *
      * @return the block the item places
@@ -194,23 +165,11 @@ public interface NonVanillaCustomItemData extends CustomItemData {
 
         Builder toolType(@Nullable String toolType);
 
-        /**
-         * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-         */
-        @Deprecated(since = "2.6.0", forRemoval = true)
-        Builder toolTier(@Nullable String toolTier);
-
         Builder armorType(@Nullable String armorType);
 
         Builder protectionValue(int protectionValue);
 
         Builder translationString(@Nullable String translationString);
-
-        /**
-         * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-         */
-        @Deprecated(since = "2.6.0", forRemoval = true)
-        Builder repairMaterials(@Nullable Set<String> repairMaterials);
 
         Builder hat(boolean isHat);
 
@@ -223,16 +182,6 @@ public interface NonVanillaCustomItemData extends CustomItemData {
         Builder chargeable(boolean isChargeable);
 
         Builder block(String block);
-
-        /**
-         * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-         *
-         * @deprecated Use {@link #displayHandheld(boolean)} instead.
-         */
-        @Deprecated(since = "2.1.0", forRemoval = true)
-        default Builder tool(boolean isTool) {
-            return displayHandheld(isTool);
-        }
 
         @Override
         Builder creativeCategory(int creativeCategory);

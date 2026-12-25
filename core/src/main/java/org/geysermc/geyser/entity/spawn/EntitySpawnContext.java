@@ -74,22 +74,22 @@ public class EntitySpawnContext {
     });
 
     public EntitySpawnContext(GeyserSession session, EntityTypeDefinition<?> type, int javaId, UUID uuid) {
-        this(session, type, javaId, uuid, type.defaultBedrockDefinition(), Vector3f.ZERO, Vector3f.ZERO, 0, 0, 0, null);
+        this(session, type, javaId, uuid, type.versionedBedrockDefinition(session.protocolVersion()), Vector3f.ZERO, Vector3f.ZERO, 0, 0, 0, null);
     }
 
     public EntitySpawnContext(GeyserSession session, EntityTypeDefinition<?> type, int entityId, long geyserId) {
-        this(session, type, entityId, null, type.defaultBedrockDefinition(), Vector3f.ZERO, Vector3f.ZERO, 0, 0, 0, geyserId);
+        this(session, type, entityId, null, type.versionedBedrockDefinition(session.protocolVersion()), Vector3f.ZERO, Vector3f.ZERO, 0, 0, 0, geyserId);
     }
 
     public static EntitySpawnContext fromPacket(GeyserSession session, EntityTypeDefinition<?> definition, ClientboundAddEntityPacket packet) {
         Vector3f position = Vector3f.from(packet.getX(), packet.getY(), packet.getZ());
         Vector3f motion = packet.getMovement().toFloat();
-        return new EntitySpawnContext(session, definition, packet.getEntityId(), packet.getUuid(), definition.defaultBedrockDefinition(),
+        return new EntitySpawnContext(session, definition, packet.getEntityId(), packet.getUuid(), definition.versionedBedrockDefinition(session.protocolVersion()),
             position, motion, packet.getYaw(), packet.getPitch(), packet.getHeadYaw(), null);
     }
 
     public static EntitySpawnContext inherited(GeyserSession session, EntityTypeDefinition<?> definition, Entity base, Vector3f position) {
-        return new EntitySpawnContext(session, definition, -1, null, definition.defaultBedrockDefinition(), position, base.getMotion(), base.getYaw(),
+        return new EntitySpawnContext(session, definition, -1, null, definition.versionedBedrockDefinition(session.protocolVersion()), position, base.getMotion(), base.getYaw(),
             base.getPitch(), base.getHeadYaw(), null);
     }
 

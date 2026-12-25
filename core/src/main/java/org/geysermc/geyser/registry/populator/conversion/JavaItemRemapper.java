@@ -25,32 +25,19 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
-import org.cloudburstmc.nbt.NbtMap;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.item.type.Item;
 
-/**
- * Har har funny icanhasbukkit reference, this class actually downgrades the palette for versions below 26.50,
- * as that version introduced new states for stairs and fences (server controlled now, wooo!)
- */
-public class ICanHasStates extends WildernessBoundConverter {
-    public static final ICanHasStates INSTANCE = new ICanHasStates();
+@FunctionalInterface
+public interface JavaItemRemapper {
 
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        tag = super.remapBlock(tag);
+    @Nullable Item remapItem(Item item);
 
-        String name = tag.getString("name");
-        if (name.contains("_stairs")) {
-            return ConversionHelper.removeStates(tag, "minecraft:corner");
-        } else if (
-            (name.contains("_fence") && !name.contains("_fence_gate")) ||
-                name.contains("glass_pane") ||
-                name.contains("_bars") ||
-                name.equals("minecraft:trip_wire")
-        ) {
-            return ConversionHelper.removeStates(tag, "minecraft:connection_north",
-                "minecraft:connection_east", "minecraft:connection_south",
-                "minecraft:connection_west");
-        }
-        return DeepFreezeConverter.INSTANCE.remapBlock(tag);
+    default boolean isJavaOnly(Item item) {
+        return remapItem(item) != null;
+    }
+
+    static JavaItemRemapper identity() {
+        return item -> item;
     }
 }

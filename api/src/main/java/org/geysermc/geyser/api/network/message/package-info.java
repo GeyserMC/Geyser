@@ -23,30 +23,7 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.registry.populator.conversion;
+@NullMarked
+package org.geysermc.geyser.api.network.message;
 
-import org.cloudburstmc.nbt.NbtMap;
-
-/**
- * I'm so original
- */
-public class ICanHasMoreStates implements BlockRemapper {
-    public static final ICanHasMoreStates INSTANCE = new ICanHasMoreStates();
-
-    @Override
-    public NbtMap remapBlock(NbtMap tag) {
-        String name = tag.getString("name");
-        return switch (name) {
-            case "minecraft:fire" -> ConversionHelper.removeStates(tag,
-                "minecraft:connection_north", "minecraft:connection_east",
-                "minecraft:connection_south", "minecraft:connection_west", "minecraft:connection_up");
-            case "minecraft:chorus_plant" -> ConversionHelper.removeStates(tag,
-                "minecraft:connection_north", "minecraft:connection_east",
-                "minecraft:connection_south", "minecraft:connection_west", "minecraft:connection_up",
-                "minecraft:connection_down");
-            case "minecraft:redstone_wire" -> ConversionHelper.removeStates(tag, "redstone_north",
-                "redstone_east", "redstone_south", "redstone_west");
-            default -> DeepFreezeConverter.INSTANCE.remapBlock(tag);
-        };
-    }
-}
+import org.jspecify.annotations.NullMarked;
