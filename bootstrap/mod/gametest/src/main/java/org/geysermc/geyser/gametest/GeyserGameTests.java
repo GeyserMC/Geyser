@@ -43,6 +43,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.references.BlockIds;
+import net.minecraft.references.BlockItemIds;
 import net.minecraft.references.ItemIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -109,6 +110,9 @@ public final  class GeyserGameTests {
 
     private static void registerResolvableComponentLoadingTests(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, GeyserGameTestPlatform platform, FabricDynamicRegistryProvider.Entries entries) {
         for (Holder<Item> item : findItemsWithResolvableComponents(platform)) {
+            if (item.is(BlockItemIds.AIR.item())) {
+                continue;
+            }
             entries.add(createKey(GeyserGameTestTypes.RESOLVABLE_COMPONENTS, item.unwrapKey().orElseThrow().identifier()),
                 new ResolvableComponentLoadingTestInstance(testEnvironments, true, item));
         }

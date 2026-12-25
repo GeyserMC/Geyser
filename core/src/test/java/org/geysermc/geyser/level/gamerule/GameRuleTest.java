@@ -25,10 +25,9 @@
 
 package org.geysermc.geyser.level.gamerule;
 
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,25 +42,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GameRuleTest {
 
     @Test
-    void integerRulesAcceptTheirOwnDefaultValue() throws IllegalAccessException {
+    void integerRulesAcceptTheirOwnDefaultValue() {
         List<GameRule.Int> rules = integerRules();
         assertFalse(rules.isEmpty());
         for (GameRule.Int rule : rules) {
             assertTrue(rule.validate(rule.defaultValue()),
-                rule.key() + " rejects its own default value " + rule.defaultValue());
+                BuiltInJavaRegistries.GAME_RULE.getKeyOrThrow(rule) + " rejects its own default value " + rule.defaultValue());
         }
     }
 
     @Test
-    void integerRulesAcceptOnlyTheirDeclaredRange() throws IllegalAccessException {
+    void integerRulesAcceptOnlyTheirDeclaredRange() {
         for (GameRule.Int rule : integerRules()) {
-            assertTrue(rule.validate(rule.min()), rule.key() + " rejects its minimum " + rule.min());
-            assertTrue(rule.validate(rule.max()), rule.key() + " rejects its maximum " + rule.max());
+            assertTrue(rule.validate(rule.min()), BuiltInJavaRegistries.GAME_RULE.getKeyOrThrow(rule) + " rejects its minimum " + rule.min());
+            assertTrue(rule.validate(rule.max()), BuiltInJavaRegistries.GAME_RULE.getKeyOrThrow(rule) + " rejects its maximum " + rule.max());
             if (rule.min() > Integer.MIN_VALUE) {
-                assertFalse(rule.validate(rule.min() - 1), rule.key() + " accepts a value below its minimum");
+                assertFalse(rule.validate(rule.min() - 1), BuiltInJavaRegistries.GAME_RULE.getKeyOrThrow(rule) + " accepts a value below its minimum");
             }
             if (rule.max() < Integer.MAX_VALUE) {
-                assertFalse(rule.validate(rule.max() + 1), rule.key() + " accepts a value above its maximum");
+                assertFalse(rule.validate(rule.max() + 1), BuiltInJavaRegistries.GAME_RULE.getKeyOrThrow(rule) + " accepts a value above its maximum");
             }
         }
     }
@@ -82,11 +81,11 @@ class GameRuleTest {
         assertFalse(GameRules.MAX_MINECART_SPEED.validate(0));
     }
 
-    private static List<GameRule.Int> integerRules() throws IllegalAccessException {
+    private static List<GameRule.Int> integerRules() {
         List<GameRule.Int> rules = new ArrayList<>();
-        for (Field field : GameRules.class.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) && field.get(null) instanceof GameRule.Int rule) {
-                rules.add(rule);
+        for (GameRule<?> rule : BuiltInJavaRegistries.GAME_RULE) {
+            if (rule instanceof GameRule.Int intRule) {
+                rules.add(intRule);
             }
         }
         return rules;

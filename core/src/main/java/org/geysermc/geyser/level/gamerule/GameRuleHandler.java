@@ -31,7 +31,8 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import org.geysermc.cumulus.form.CustomForm;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.registry.java.RegistryEntryData;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.geyser.translator.text.MessageTranslator;
@@ -43,6 +44,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.Serverbound
 import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 public class GameRuleHandler {
@@ -71,20 +73,20 @@ public class GameRuleHandler {
         if (state == State.WAITING) {
             state = State.SHOWN;
 
-            Map<GameRuleCategory, Map<GameRule<?>, String>> values = new Object2ObjectArrayMap<>();
+            Map<GameRuleCategory, Map<RegistryEntryData<GameRule<?>>, String>> values = new Object2ObjectArrayMap<>();
             for (Map.Entry<Key, String> entry : packet.getValues().entrySet()) {
-                GameRule<?> gameRule = Registries.GAME_RULES.get(entry.getKey());
-                if (gameRule == null) {
+                Optional<RegistryEntryData<GameRule<?>>> gameRule = BuiltInJavaRegistries.GAME_RULE.getByKey(entry.getKey());
+                if (gameRule.isEmpty()) {
                     GeyserImpl.getInstance().getLogger().debug("Unknown gamerule: " + entry.getKey());
                     continue;
                 }
-                values.computeIfAbsent(gameRule.category(), (category) -> new Object2ObjectArrayMap<>()).put(gameRule, entry.getValue());
+                values.computeIfAbsent(gameRule.get().data().category(), category -> new Object2ObjectArrayMap<>()).put(gameRule.get(), entry.getValue());
             }
 
             CustomForm.Builder builder = CustomForm.builder();
             builder.title(MessageTranslator.convertMessage(EDIT_TITLE, session.locale()));
 
-            Map<GameRule<?>, String> ordered = new Object2ObjectArrayMap<>(packet.getValues().size());
+            Map<RegistryEntryData<GameRule<?>>, String> ordered = new Object2ObjectArrayMap<>(packet.getValues().size());
             values.entrySet()
                 .stream()
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(GameRuleCategory::id)))
@@ -93,17 +95,18 @@ public class GameRuleHandler {
 
                     entry.getValue().entrySet()
                         .stream()
-                        .sorted(Map.Entry.comparingByKey(Comparator.comparing(GameRule::key)))
+                        .sorted(Map.Entry.comparingByKey(Comparator.comparing(RegistryEntryData::key)))
                         .forEach(nested -> {
-                            builder.component(nested.getKey().toComponent(session, nested.getValue()));
+                            builder.component(nested.getKey().data().toComponent(session, nested.getValue()));
                             ordered.put(nested.getKey(), nested.getValue());
                         });
                 });
 
             builder.validResultHandler((customForm, result) -> {
-                Map<Key, String> responses = new Object2ObjectArrayMap<>();
+                Map<Integer, String> responses = new Object2ObjectArrayMap<>();
                 for (var entry : ordered.entrySet()) {
-                    handleUpdate(entry.getKey(), entry.getValue(), result.next(), responses);
+                    //noinspection rawtypes,unchecked
+                    handleUpdate((RegistryEntryData) entry.getKey(), entry.getValue(), result.next(), responses);
                 }
                 if (session.getOpPermissionLevel() >= 2 && !responses.isEmpty()) {
                     session.sendDownstreamGamePacket(new ServerboundSetGameRulePacket(responses));
@@ -133,26 +136,26 @@ public class GameRuleHandler {
         session.sendForm(waitingForm);
     }
 
-    public <T> void handleUpdate(GameRule<T> gameRule, String previous, Object newValue, Map<Key, String> responses) {
+    public <T> void handleUpdate(RegistryEntryData<GameRule<T>> gameRule, String previous, Object newValue, Map<Integer, String> responses) {
         T value;
         try {
-            value = gameRule.adapter().parser().apply(newValue);
+            value = gameRule.data().adapter().parser().apply(newValue);
         } catch (Throwable e) {
             GeyserImpl.getInstance().getLogger().debug("Failed to parse value for gamerule %s (old value: %s, new value: %s)", gameRule.key(), previous, newValue);
             return;
         }
 
-        if (!gameRule.validate(value)) {
+        if (!gameRule.data().validate(value)) {
             GeyserImpl.getInstance().getLogger().debug("Got invalid value for gamerule %s (old value: %s, new value: %s)", gameRule.key(), previous, newValue);
             return;
         }
 
-        T oldValue = gameRule.adapter().parser().apply(previous);
+        T oldValue = gameRule.data().adapter().parser().apply(previous);
         if (Objects.equals(oldValue, value)) {
             return;
         }
 
-        responses.put(gameRule.key(), value.toString());
+        responses.put(gameRule.id(), value.toString());
     }
 
     public enum State {

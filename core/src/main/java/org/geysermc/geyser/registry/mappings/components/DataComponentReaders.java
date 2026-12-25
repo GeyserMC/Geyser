@@ -30,7 +30,7 @@ import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.item.custom.v2.CustomItemDefinition;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaItemDataComponents;
-import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.item.custom.impl.JavaPiercingWeaponImpl;
 import org.geysermc.geyser.item.exception.InvalidCustomMappingsFileException;
 import org.geysermc.geyser.registry.mappings.components.readers.AttackRangeReader;
@@ -58,7 +58,7 @@ public class DataComponentReaders {
     public static void readDataComponent(CustomItemDefinition.Builder builder, String key, @NonNull JsonElement element, String baseContext) throws InvalidCustomMappingsFileException {
         // Component removal
         if (key.startsWith("!")) {
-            builder.removeComponent(Identifier.of(key.substring(1)));
+            builder.removeComponent(IdentifierImpl.parse(key.substring(1)));
             return;
         }
 

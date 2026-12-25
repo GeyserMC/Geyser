@@ -28,9 +28,6 @@ package org.geysermc.geyser.inventory.recipe;
 import com.google.common.collect.Lists;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.ints.IntComparators;
-import it.unimi.dsi.fastutil.ints.IntObjectMutablePair;
-import it.unimi.dsi.fastutil.ints.IntObjectPair;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.MultiRecipeData;
@@ -70,13 +67,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-
-import static org.geysermc.geyser.util.InventoryUtils.LAST_RECIPE_NET_ID;
 
 public class RecipeUtil {
 
@@ -84,14 +78,11 @@ public class RecipeUtil {
      * Required to use the specified cartography table recipes
      */
     public static final List<MultiRecipeData> CARTOGRAPHY_RECIPES = List.of(
-            MultiRecipeData.of(UUID.fromString("8b36268c-1829-483c-a0f1-993b7156a8f2"), ++LAST_RECIPE_NET_ID), // Map extending
-            MultiRecipeData.of(UUID.fromString("442d85ed-8272-4543-a6f1-418f90ded05d"), ++LAST_RECIPE_NET_ID), // Map cloning
-            MultiRecipeData.of(UUID.fromString("98c84b38-1085-46bd-b1ce-dd38c159e6cc"), ++LAST_RECIPE_NET_ID), // Map upgrading
-            MultiRecipeData.of(UUID.fromString("602234e4-cac1-4353-8bb7-b1ebff70024b"), ++LAST_RECIPE_NET_ID) // Map locking
+            MultiRecipeData.of(UUID.fromString("8b36268c-1829-483c-a0f1-993b7156a8f2"), 1), // Map extending
+            MultiRecipeData.of(UUID.fromString("442d85ed-8272-4543-a6f1-418f90ded05d"), 2), // Map cloning
+            MultiRecipeData.of(UUID.fromString("98c84b38-1085-46bd-b1ce-dd38c159e6cc"), 3), // Map upgrading
+            MultiRecipeData.of(UUID.fromString("602234e4-cac1-4353-8bb7-b1ebff70024b"), 4) // Map locking
     );
-
-    // Arrays are usually an issue in maps, but because it's referencing the tag array that is unchanged, it actually works out for us.
-    private static final ThreadLocal<IntObjectPair<Map<int[], List<ItemDescriptorWithCount>>>> TAG_TO_ITEM_DESCRIPTOR_CACHE = ThreadLocal.withInitial(() -> IntObjectMutablePair.of(0, new Object2ObjectOpenHashMap<>()));
 
     public static List<ItemDescriptorWithCount> translateToInput(GeyserSession session, SlotDisplay slotDisplay) {
         // TODO possible code duplication with InventoryUtils#acceptsAsInput?
@@ -153,27 +144,20 @@ public class RecipeUtil {
             } else if (items.length == 1) {
                 return Collections.singletonList(fromItem(session, items[0]));
             } else {
-                // Cache is implemented as, presumably, an item tag will be used multiple times in succession
-                // (E.G. a chest with planks tags)
-                if (TAG_TO_ITEM_DESCRIPTOR_CACHE.get().firstInt() != session.protocolVersion()) {
-                    TAG_TO_ITEM_DESCRIPTOR_CACHE.get().first(session.protocolVersion()).second().clear();
+                List<ItemDescriptorWithCount> tagDescriptor = lookupBedrockTag(session, items);
+                if (tagDescriptor != null) {
+                    return tagDescriptor;
                 }
-                return TAG_TO_ITEM_DESCRIPTOR_CACHE.get().second().computeIfAbsent(items, key -> {
-                    List<ItemDescriptorWithCount> tagDescriptor = lookupBedrockTag(session, key);
-                    if (tagDescriptor != null) {
-                        return tagDescriptor;
-                    }
 
-                    // In the future, we can probably search through and use subsets of tags as well.
-                    // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses [stone stone_brick bricks]
-                    // we can still use that Bedrock tag alongside plain item descriptors for "bricks".
+                // In the future, we can probably search through and use subsets of tags as well.
+                // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses [stone stone_brick bricks]
+                // we can still use that Bedrock tag alongside plain item descriptors for "bricks".
 
-                    Set<ItemDescriptorWithCount> itemDescriptors = new HashSet<>();
-                    for (int item : key) {
-                        itemDescriptors.add(fromItem(session, item));
-                    }
-                    return List.copyOf(itemDescriptors); // This, or a list from the start with contains -> add?
-                });
+                Set<ItemDescriptorWithCount> itemDescriptors = new HashSet<>();
+                for (int item : items) {
+                    itemDescriptors.add(fromItem(session, item));
+                }
+                return List.copyOf(itemDescriptors); // This, or a list from the start with contains -> add?
             }
         }
         if (slotDisplay instanceof OnlyWithComponentSlotDisplay(SlotDisplay source, DataComponentType<?> ignored)) {

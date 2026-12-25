@@ -43,6 +43,7 @@ import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.event.GeyserEventBus;
+import org.geysermc.geyser.impl.camera.GeyserCameraData;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.WorldCache;
@@ -75,8 +76,9 @@ public class GeyserMockContext {
         var eventBus = new GeyserEventBus();
         when(geyserImpl.eventBus()).thenReturn(eventBus);
 
-        // GeyserEntityDataTypes static fields call Identifier.of(), which goes through GeyserApi.api().provider()
-        doAnswer(InvocationOnMock::callRealMethod).when(geyserImpl).provider(any(Class.class), any(), any());
+        // GeyserEntityDataTypes static fields call Identifier.of(), and the custom biome API creates its
+        // objects the same way; both go through GeyserApi.api().provider() with varying argument counts
+        doAnswer(InvocationOnMock::callRealMethod).when(geyserImpl).provider(any(Class.class), any(Object[].class));
 
         try (var geyserImplMock = mockStatic(GeyserImpl.class);
              var geyserMock = mockStatic(Geyser.class)) {
@@ -136,6 +138,9 @@ public class GeyserMockContext {
 
         var waypointCache = context.mock(WaypointCache.class);
         when(session.getWaypointCache()).thenReturn(waypointCache);
+
+        var cameraData = context.mock(GeyserCameraData.class);
+        when(session.getCameraData()).thenReturn(cameraData);
 
         // disable global scoreboard updater
         when(worldCache.increaseAndGetScoreboardPacketsPerSecond()).thenReturn(0);

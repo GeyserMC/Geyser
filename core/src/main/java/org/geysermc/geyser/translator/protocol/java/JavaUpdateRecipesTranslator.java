@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,6 +29,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.PotionMixData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.RecipeUnlockingRequirement;
@@ -37,11 +38,10 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.Smithing
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.DefaultDescriptor;
 import org.cloudburstmc.protocol.bedrock.data.inventory.descriptor.ItemDescriptorWithCount;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
+import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TrimDataPacket;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
-import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
-import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
+import org.geysermc.geyser.inventory.InventoryHolder;
 import org.geysermc.geyser.inventory.recipe.GeyserStonecutterData;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
@@ -105,14 +105,24 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             craftingDataPacket.setCleanRecipes(true);
             craftingDataPacket.getMultiData().addAll(CARTOGRAPHY_RECIPES);
 
-            for (GeyserRecipe recipe : session.getCraftingRecipes().values()) {
-                if (recipe instanceof GeyserShapedRecipe shapedRecipe) {
-                    craftingDataPacket.getShapedData().addAll(shapedRecipe.asRecipeData(session));
-                } else if (recipe instanceof GeyserShapelessRecipe shapelessRecipe) {
-                    craftingDataPacket.getShapelessData().addAll(shapelessRecipe.asRecipeData(session));
+            // Java follows up with the full recipe book, where the same recipe may have a different ID than before
+            session.getCraftingRecipes().clear();
+            session.getJavaToBedrockRecipeIds().clear();
+            session.getTrimRecipes().clearSmithingRecipes();
+
+            // The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes frees,
+            // and it uses that recipe again on its next change. So empty the grid until the recipe book has sent the recipes again.
+            if (session.getInventoryHolder() instanceof InventoryHolder<?> holder && holder.translator().getGridSize() != -1) {
+                int offset = holder.translator().getGridSize() == 4 ? 28 : 32;
+                for (int i = 0; i < holder.translator().getGridSize(); i++) {
+                    InventorySlotPacket slotPacket = new InventorySlotPacket();
+                    slotPacket.setContainerId(ContainerId.UI);
+                    slotPacket.setSlot(offset + i);
+                    slotPacket.setItem(ItemData.AIR);
+                    session.sendUpstreamPacket(slotPacket);
                 }
+                session.setCraftingGridHidden(true);
             }
-            session.getTrimRecipes().addAllSmithingRecipes(session, craftingDataPacket);
         }
 
         // As we now populate recipes that can differ,

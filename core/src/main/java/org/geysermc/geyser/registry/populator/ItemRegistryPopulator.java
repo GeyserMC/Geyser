@@ -83,8 +83,9 @@ import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.registry.populator.conversion.ConversionHelpers;
 import org.geysermc.geyser.registry.populator.conversion.ItemRemapper;
-import org.geysermc.geyser.registry.populator.conversion.WildernessBoundConverter;
+import org.geysermc.geyser.registry.populator.conversion.JavaItemRemapper;
 import org.geysermc.geyser.registry.type.BlockMappings;
 import org.geysermc.geyser.registry.type.CustomSkull;
 import org.geysermc.geyser.registry.type.GeyserBedrockBlock;
@@ -118,25 +119,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ItemRegistryPopulator {
 
     @SuppressWarnings("unused") // kept here for convenience when updating
-    record PaletteVersion(String version, int protocolVersion, String creativeVersion, Map<Item, Item> javaOnlyItems, ItemRemapper remapper) {
+    record PaletteVersion(String version, int protocolVersion, String creativeVersion, JavaItemRemapper javaOnlyItems, ItemRemapper remapper) {
 
         public PaletteVersion(String version, int protocolVersion) {
-            this(version, protocolVersion, null, Collections.emptyMap(), (item, mapping) -> mapping);
+            this(version, protocolVersion, null, JavaItemRemapper.identity(), (item, mapping) -> mapping);
         }
 
-        public PaletteVersion(String version, int protocolVersion, Map<Item, Item> javaOnlyItems) {
+        public PaletteVersion(String version, int protocolVersion, JavaItemRemapper javaOnlyItems) {
             this(version, protocolVersion, null, javaOnlyItems, (item, mapping) -> mapping);
         }
 
         public PaletteVersion(String version, int protocolVersion, ItemRemapper remapper) {
-            this(version, protocolVersion, null, Collections.emptyMap(), remapper);
+            this(version, protocolVersion, null, JavaItemRemapper.identity(), remapper);
         }
 
         public PaletteVersion(String version, int protocolVersion, String creativeVersion) {
-            this(version, protocolVersion, creativeVersion, Collections.emptyMap(), (item, mapping) -> mapping);
+            this(version, protocolVersion, creativeVersion, JavaItemRemapper.identity(), (item, mapping) -> mapping);
         }
 
-        public PaletteVersion(String version, int protocolVersion, Map<Item, Item> javaOnlyItems, String creativeVersion) {
+        public PaletteVersion(String version, int protocolVersion, JavaItemRemapper javaOnlyItems, String creativeVersion) {
             this(version, protocolVersion, creativeVersion, javaOnlyItems, (item, mapping) -> mapping);
         }
 
@@ -148,9 +149,9 @@ public class ItemRegistryPopulator {
     // TODO: ideally split the populating of the Java ITEM registry (non-vanilla items) from the populating of item mappings
     public static void populate() {
         List<PaletteVersion> paletteVersions = new ArrayList<>(4);
-        paletteVersions.add(new PaletteVersion("26_40", Bedrock_v2168.CODEC.getProtocolVersion(), WildernessBoundConverter.itemMappings()));
-        paletteVersions.add(new PaletteVersion("26_50", Bedrock_v2193.CODEC.getProtocolVersion()));
-        paletteVersions.add(new PaletteVersion("26_60", Bedrock_v2225.CODEC.getProtocolVersion()));
+        paletteVersions.add(new PaletteVersion("26_40", Bedrock_v2168.CODEC.getProtocolVersion(), ConversionHelpers.TWENTY_SIX_FORTY));
+        paletteVersions.add(new PaletteVersion("26_50", Bedrock_v2193.CODEC.getProtocolVersion(), ConversionHelpers.TWENTY_SIX_FIFTY));
+        paletteVersions.add(new PaletteVersion("26_60", Bedrock_v2225.CODEC.getProtocolVersion(), ConversionHelpers.TWENTY_SIX_SIXTY));
         paletteVersions.add(new PaletteVersion("26_70", Bedrock_v2259.CODEC.getProtocolVersion()));
 
         GeyserBootstrap bootstrap = GeyserImpl.getInstance().getBootstrap();
@@ -286,16 +287,14 @@ public class ItemRegistryPopulator {
 
             BlockMappings blockMappings = BlockRegistries.BLOCKS.forVersion(palette.protocolVersion());
 
-            Set<Item> javaOnlyItems = new ObjectOpenHashSet<>();
-            Collections.addAll(javaOnlyItems, Items.SPECTRAL_ARROW, Items.TIPPED_ARROW, Items.KNOWLEDGE_BOOK, Items.DEBUG_STICK);
+            Set<Item> alwaysJavaOnlyItems = new ObjectOpenHashSet<>();
+            Collections.addAll(alwaysJavaOnlyItems, Items.SPECTRAL_ARROW, Items.TIPPED_ARROW, Items.KNOWLEDGE_BOOK, Items.DEBUG_STICK);
             if (!GeyserImpl.getInstance().config().gameplay().enableCustomContent()) {
-                javaOnlyItems.add(Items.FURNACE_MINECART);
+                alwaysJavaOnlyItems.add(Items.FURNACE_MINECART);
                 if (!GeyserImpl.getInstance().config().gameplay().enableIntegratedPack()) {
-                    Collections.addAll(javaOnlyItems, Items.TEST_BLOCK, Items.TEST_INSTANCE_BLOCK);
+                    Collections.addAll(alwaysJavaOnlyItems, Items.TEST_BLOCK, Items.TEST_INSTANCE_BLOCK);
                 }
             }
-            // Java-only items for this version
-            javaOnlyItems.addAll(palette.javaOnlyItems().keySet());
 
             Int2ObjectMap<String> customIdMappings = new Int2ObjectOpenHashMap<>();
             Set<Identifier> registeredCustomItems = new ObjectOpenHashSet<>(); // This is used to check for duplicate item names
@@ -303,7 +302,7 @@ public class ItemRegistryPopulator {
             for (Map.Entry<String, GeyserMappingItem> entry : items.entrySet()) {
                 Item javaItem = BuiltInJavaRegistries.ITEM.getOrThrow(MinecraftKey.key(entry.getKey()));
                 GeyserMappingItem mappingItem;
-                Item replacementItem = palette.javaOnlyItems().get(javaItem);
+                Item replacementItem = palette.javaOnlyItems().remapItem(javaItem);
                 if (replacementItem != null) {
                     mappingItem = items.get(replacementItem.javaKey().asString()); // java only item, a java id fallback has been provided
                 } else {
@@ -497,7 +496,7 @@ public class ItemRegistryPopulator {
                         .bedrockBlockDefinition(bedrockBlock)
                         .javaItem(javaItem);
 
-                if (javaOnlyItems.contains(javaItem)) {
+                if (alwaysJavaOnlyItems.contains(javaItem) || palette.javaOnlyItems.isJavaOnly(javaItem)) {
                     // These items don't exist on Bedrock, so set up a variable that indicates they should have custom names
                     mappingBuilder = mappingBuilder.translationString((javaItem instanceof BlockItem ? "block." : "item.") + entry.getKey().replace(":", "."));
                     GeyserImpl.getInstance().getLogger().debug("Adding " + entry.getKey() + " as an item that needs to be translated.");
@@ -747,7 +746,7 @@ public class ItemRegistryPopulator {
                     .creativeItemGroups(creativeItemGroups)
                     .itemDefinitions(registry)
                     .storedItems(new StoredItemMappings(javaItemToMapping))
-                    .javaOnlyItems(javaOnlyItems)
+                    .javaOnlyItems(alwaysJavaOnlyItems)
                     .buckets(buckets)
                     .lightBlocks(lightBlocks)
                     .lodestoneCompass(lodestoneEntry)

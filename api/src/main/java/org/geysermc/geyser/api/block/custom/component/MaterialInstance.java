@@ -67,18 +67,6 @@ public interface MaterialInstance {
     boolean faceDimming();
 
     /**
-     * Gets if the block should have ambient occlusion.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @return if the block should have ambient occlusion
-     * @since 2.2.0
-     * @deprecated since 2.11.3: use {@link #ambientOcclusionExponent()} instead
-     */
-    @Deprecated(since = "2.11.3", forRemoval = true)
-    boolean ambientOcclusion();
-
-    /**
      * Gets the exponent applied to the ambient occlusion value after lighting.
      * Bedrock accepts values between {@code 0.0} and {@code 10.0}, where {@code 0.0}
      * disables ambient occlusion and {@code 1.0} is the default strength.
@@ -170,20 +158,6 @@ public interface MaterialInstance {
          */
         @This
         Builder faceDimming(boolean faceDimming);
-
-        /**
-         * Sets if the block should have ambient occlusion.
-         *
-         * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-         *
-         * @param ambientOcclusion if the block should have ambient occlusion
-         * @return this builder
-         * @since 2.2.0
-         * @deprecated since 2.11.3: Use {@link #ambientOcclusionExponent(float)} instead
-         */
-        @This
-        @Deprecated(since = "2.11.3", forRemoval = true)
-        Builder ambientOcclusion(boolean ambientOcclusion);
 
         /**
          * Sets the exponent applied to the ambient occlusion value after lighting,
