@@ -35,7 +35,6 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
-import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
@@ -555,13 +554,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 break;
             case ITEM_RELEASE:
                 if (packet.getActionType() == 0) {
-                    session.getPlayerEntity().setFlag(EntityFlag.USING_ITEM, false);
-                    if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
-                        // The client stopped blocking too; Java's update of the flags arrives later, and would make
-                        // useItem ignore a use until then
-                        session.getPlayerEntity().setFlag(EntityFlag.BLOCKING, false);
-                        session.getPlayerEntity().setFlag(EntityFlag.TRANSITION_BLOCKING, false);
-                    }
+                    session.getPlayerEntity().stopUsingItem();
                     session.releaseItem();
                     session.getBundleCache().markRelease();
                 }

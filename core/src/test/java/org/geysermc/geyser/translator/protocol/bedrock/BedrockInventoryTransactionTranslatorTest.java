@@ -135,6 +135,18 @@ class BedrockInventoryTransactionTranslatorTest {
     }
 
     @Test
+    void lettingGoEndsTheItemUse() {
+        mockContext(() -> {
+            GeyserSession session = session();
+            InventoryTransactionPacket release = new InventoryTransactionPacket();
+            release.setTransactionType(InventoryTransactionType.ITEM_RELEASE);
+            release.setActionType(0);
+            new BedrockInventoryTransactionTranslator().translate(session, release);
+            verify(session.getPlayerEntity()).stopUsingItem();
+        });
+    }
+
+    @Test
     void clickOnAnotherBlockIsNoRepeat() {
         assertEquals(List.of(Hand.MAIN_HAND, Hand.OFF_HAND, Hand.MAIN_HAND, Hand.OFF_HAND), handsSent(
             blockClick(BLOCK, HandSlot.MAINHAND), blockClick(BLOCK, HandSlot.OFFHAND),

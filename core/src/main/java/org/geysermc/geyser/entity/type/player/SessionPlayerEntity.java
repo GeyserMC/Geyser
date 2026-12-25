@@ -529,6 +529,19 @@ public class SessionPlayerEntity extends PlayerEntity {
         this.forceFlagUpdate();
     }
 
+    /**
+     * Clears the flags of an item use that the client ended. Java's update of the flags arrives later, and until then
+     * {@link GeyserSession#useItem(Hand)} would ignore the next use.
+     */
+    public void stopUsingItem() {
+        setFlag(EntityFlag.USING_ITEM, false);
+        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+            // These clients block by using the shield; older ones block by sneaking
+            setFlag(EntityFlag.BLOCKING, false);
+            setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+        }
+    }
+
     @Override
     public void resetMetadata() {
         super.resetMetadata();
