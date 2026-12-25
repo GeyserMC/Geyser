@@ -31,10 +31,10 @@ import org.geysermc.geyser.item.type.Item;
 @FunctionalInterface
 public interface JavaItemRemapper {
 
-    @Nullable Item remapItem(Item item);
+    Item remapItem(Item item);
 
     default boolean isJavaOnly(Item item) {
-        return remapItem(item) != null;
+        return remapItem(item) != item;
     }
 
     static JavaItemRemapper identity() {

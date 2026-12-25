@@ -303,7 +303,7 @@ public class ItemRegistryPopulator {
                 Item javaItem = BuiltInJavaRegistries.ITEM.getOrThrow(MinecraftKey.key(entry.getKey()));
                 GeyserMappingItem mappingItem;
                 Item replacementItem = palette.javaOnlyItems().remapItem(javaItem);
-                if (replacementItem != null) {
+                if (replacementItem != javaItem) {
                     mappingItem = items.get(replacementItem.javaKey().asString()); // java only item, a java id fallback has been provided
                 } else {
                     // check if any mapping changes need to be made on this version
