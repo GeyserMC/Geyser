@@ -55,11 +55,12 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
     @Override
     public void translate(GeyserSession session, ClientboundCustomPayloadPacket packet) {
+        String channel = packet.getChannel().asString();
+
         if (session.getGeyser().config().java().authType() != AuthType.FLOODGATE) {
+            this.handleNetworkChannels(session, packet, channel);
             return;
         }
-
-        String channel = packet.getChannel().asString();
 
         if (channel.equals(Constants.PLUGIN_MESSAGE)) {
             ByteBuf buf = Unpooled.wrappedBuffer(packet.getData());
@@ -146,6 +147,11 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
                 session.sendUpstreamPacket(toSend);
             });
+            default -> this.handleNetworkChannels(session, packet, channel);
         }
+    }
+
+    private void handleNetworkChannels(GeyserSession session, ClientboundCustomPayloadPacket packet, String channel) {
+        session.getNetwork().handleCustomPayload(channel, packet.getData());
     }
 }
