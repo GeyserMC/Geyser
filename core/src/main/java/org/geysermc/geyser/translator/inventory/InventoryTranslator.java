@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -923,8 +923,8 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         if (recipe.hasJavaId()) {
             // Apply the predicted fill to our copy of the inventory without sending any clicks. The server fills the
-            // grid itself from the packet below and may choose different source slots; its container sync corrects
-            // our copy if so.
+            // grid itself from the packet below and may choose different source slots; the click below reports our
+            // fill, so the server corrects any slot it filled differently.
             for (int slot : fillPlan.getAffectedSlots()) {
                 inventory.setItem(slot, fillPlan.getItem(slot), session);
             }
@@ -933,6 +933,10 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             // The same packet a Java client sends when clicking a recipe in its recipe book; useMaxItems is what a
             // shift-click on the recipe sends.
             session.sendDownstreamGamePacket(new ServerboundPlaceRecipePacket(inventory.getJavaId(), recipe.id(), timesCrafted > 1));
+            // Java bumps the state ID once for every placement it handles (CraftingMenu#slotChangedCraftingGrid as of 26.4.1).
+            // If the server drops the placement (e.g. Paper's packet limiter), the click below doesn't match and the server
+            // resends the whole menu.
+            inventory.incrementStateId(1);
         } else {
             // Recipes Geyser created itself (e.g. dynamic recipes like firework rockets) have no Java recipe ID and
             // aren't in the Java recipe book, so a Java player fills the grid by hand. Send the fill as clicks instead.
@@ -944,6 +948,9 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         inventory.setItem(0, GeyserItemStack.from(session, recipe.result()), session);
         ClickPlan collectPlan = new ClickPlan(session, this, inventory);
         collectPlan.add(Click.LEFT_SHIFT, 0, true);
+        if (recipe.hasJavaId()) {
+            collectPlan.reportSlots(fillPlan.getAffectedSlots());
+        }
         collectPlan.execute(true);
 
         IntSet affectedSlots = new IntOpenHashSet(fillPlan.getAffectedSlots());
