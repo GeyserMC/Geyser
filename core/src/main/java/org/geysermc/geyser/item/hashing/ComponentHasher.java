@@ -153,10 +153,16 @@ public interface ComponentHasher {
         return FULL_TEXT_COMPONENT;
     });
 
+    MinecraftHasher<TranslationArgument> TRANSLATION_ARGUMENT = (argument, encoder) -> switch (argument.value()) {
+        case Number number -> encoder.number(number);
+        case Boolean bool -> encoder.bool(bool);
+        default -> COMPONENT_LIKE.hash(argument, encoder);
+    };
+
     MinecraftHasher<TranslatableComponent> TRANSLATABLE_COMPONENT = component(builder -> builder
         .accept("translate", MinecraftHasher.STRING, TranslatableComponent::key)
         .optionalNullable("fallback", MinecraftHasher.STRING, TranslatableComponent::fallback)
-        .optionalList("with", COMPONENT_LIKE.cast(TranslationArgument::asTranslationArgument), TranslatableComponent::arguments));
+        .optionalList("with", TRANSLATION_ARGUMENT, TranslatableComponent::arguments));
 
     MinecraftHasher<KeybindComponent> KEYBIND_COMPONENT = component(builder -> builder
         .accept("keybind", MinecraftHasher.STRING, component -> component.keybind()));
