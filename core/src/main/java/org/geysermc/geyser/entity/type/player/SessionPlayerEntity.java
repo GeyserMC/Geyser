@@ -94,6 +94,10 @@ public class SessionPlayerEntity extends PlayerEntity {
      * Java-only attributes
      */
     @Getter
+    private double baseAttackSpeed = GeyserAttributeType.ATTACK_SPEED.getDefaultValue();
+    @Getter
+    private double baseAttackDamage = GeyserAttributeType.ATTACK_DAMAGE.getDefaultValue();
+    @Getter
     private double blockInteractionRange = GeyserAttributeType.BLOCK_INTERACTION_RANGE.getDefaultValue();
     @Getter
     private double miningEfficiency = GeyserAttributeType.MINING_EFFICIENCY.getDefaultValue();
@@ -424,7 +428,12 @@ public class SessionPlayerEntity extends PlayerEntity {
     protected void updateAttribute(Attribute javaAttribute, List<AttributeData> newAttributes) {
         if (javaAttribute.getType() instanceof AttributeType.Builtin type) {
             switch (type) {
+                case ATTACK_DAMAGE -> {
+                    this.baseAttackDamage = javaAttribute.getValue();
+                    super.updateAttribute(javaAttribute, newAttributes);
+                }
                 case ATTACK_SPEED -> {
+                    this.baseAttackSpeed = javaAttribute.getValue();
                     session.setAttackSpeed(AttributeUtils.calculateValue(javaAttribute));
                 }
                 case BLOCK_INTERACTION_RANGE -> {
@@ -550,6 +559,8 @@ public class SessionPlayerEntity extends PlayerEntity {
 
     public void resetAttributes() {
         attributes.clear();
+        baseAttackSpeed = GeyserAttributeType.ATTACK_SPEED.getDefaultValue();
+        baseAttackDamage = GeyserAttributeType.ATTACK_DAMAGE.getDefaultValue();
         maxHealth = GeyserAttributeType.MAX_HEALTH.getDefaultValue();
         blockInteractionRange = GeyserAttributeType.BLOCK_INTERACTION_RANGE.getDefaultValue();
 
