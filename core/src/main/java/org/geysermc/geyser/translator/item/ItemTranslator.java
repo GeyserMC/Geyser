@@ -41,7 +41,6 @@ import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
-import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.TooltipOptions;
@@ -319,7 +318,7 @@ public final class ItemTranslator {
      * @param modifiers the attribute modifiers of the ItemStack
      * @param language the locale of the player
      */
-    private static void addAttributeLore(GeyserSession session, ItemAttributeModifiers modifiers, BedrockItemBuilder builder, String language) {
+    static void addAttributeLore(GeyserSession session, ItemAttributeModifiers modifiers, BedrockItemBuilder builder, String language) {
         // maps each slot to the modifiers applied when in such slot
         Map<ItemAttributeModifiers.EquipmentSlotGroup, List<String>> slotsToModifiers = new HashMap<>();
         for (ItemAttributeModifiers.Entry entry : modifiers.getModifiers()) {
@@ -366,27 +365,25 @@ public final class ItemTranslator {
         }
 
         double amount = modifier.getAmount();
-        if (amount == 0) {
+        boolean baseModifier = true;
+        if (modifier.getId().equals(BASE_ATTACK_DAMAGE_ID)) {
+            amount += session.getPlayerEntity().getBaseAttackDamage();
+        } else if (modifier.getId().equals(BASE_ATTACK_SPEED_ID)) {
+            amount += session.getPlayerEntity().getBaseAttackSpeed();
+        } else if (amount == 0) {
             return null;
+        } else {
+            baseModifier = false;
         }
 
         String name = AttributeType.Builtin.from(attribute).getIdentifier().asMinimalString();
         // the namespace does not need to be present, but if it is, the java client ignores it as of pre-1.20.5
 
         ModifierOperation operation = modifier.getOperation();
-        boolean baseModifier = false;
         String operationTotal = switch (operation) {
             case ADD -> {
                 if (name.equals("knockback_resistance")) {
                     amount *= 10;
-                }
-
-                if (modifier.getId().equals(BASE_ATTACK_DAMAGE_ID)) {
-                    amount += session.getPlayerEntity().attributeOrDefault(GeyserAttributeType.ATTACK_DAMAGE);
-                    baseModifier = true;
-                } else if (modifier.getId().equals(BASE_ATTACK_SPEED_ID)) {
-                    amount += session.getAttackSpeed();
-                    baseModifier = true;
                 }
 
                 yield ATTRIBUTE_FORMAT.format(amount);

@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.item;
 
 import it.unimi.dsi.fastutil.ints.IntList;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -43,11 +44,14 @@ import org.geysermc.geyser.session.cache.tags.EnchantmentTag;
 import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.mcprotocollib.auth.GameProfile;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.ModifierOperation;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Filterable;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemAttributeModifiers;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
@@ -122,6 +126,8 @@ class ItemNameStyleTest {
             "block.minecraft.player_head.named", "%s's Head",
             "enchantment.level.1", "I",
             "enchantment.level.2", "II",
+            "attribute.name.attack_speed", "Attack Speed",
+            "attribute.name.attack_damage", "Attack Damage",
             "test.with_args", "%s and %s"));
     }
 
@@ -136,6 +142,28 @@ class ItemNameStyleTest {
             when(mapping.getJavaItem()).thenReturn(item);
             when(mapping.hasTranslation()).thenReturn(false);
             test.run();
+        });
+    }
+
+    @Test
+    void weaponLoreUsesBaseAttributesEvenForZeroModifiers() {
+        run(() -> {
+            when(session.getPlayerEntity().getBaseAttackSpeed()).thenReturn(4.0);
+            when(session.getPlayerEntity().getBaseAttackDamage()).thenReturn(1.0);
+            when(session.getAttackSpeed()).thenReturn(1.6);
+            var display = new ItemAttributeModifiers.Display(ItemAttributeModifiers.DisplayType.DEFAULT, null);
+            var speed = new ItemAttributeModifiers.Entry(AttributeType.Builtin.ATTACK_SPEED.getId(),
+                new ItemAttributeModifiers.AttributeModifier(Key.key("minecraft:base_attack_speed"), -2.4, ModifierOperation.ADD),
+                ItemAttributeModifiers.EquipmentSlotGroup.MAIN_HAND, display);
+            var damage = new ItemAttributeModifiers.Entry(AttributeType.Builtin.ATTACK_DAMAGE.getId(),
+                new ItemAttributeModifiers.AttributeModifier(Key.key("minecraft:base_attack_damage"), 0, ModifierOperation.ADD),
+                ItemAttributeModifiers.EquipmentSlotGroup.MAIN_HAND, display);
+            var builder = new BedrockItemBuilder();
+
+            ItemTranslator.addAttributeLore(session, new ItemAttributeModifiers(List.of(speed, damage)), builder, LOCALE);
+
+            assertEquals("§r§21.6 Attack Speed", builder.getOrCreateLore().get(1));
+            assertEquals("§r§21 Attack Damage", builder.getOrCreateLore().get(2));
         });
     }
 
