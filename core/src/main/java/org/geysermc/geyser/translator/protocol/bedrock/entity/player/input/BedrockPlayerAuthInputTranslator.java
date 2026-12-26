@@ -342,6 +342,10 @@ public final class BedrockPlayerAuthInputTranslator extends PacketTranslator<Pla
                 return; // If the client just got in or out of a vehicle for example.
             }
 
+            if (!session.getPlayerEntity().acceptVehiclePosition(vehiclePosition)) {
+                return;
+            }
+
             if (session.getWorldBorder().isPassingIntoBorderBoundaries(vehiclePosition)) {
                 // This doesn't work if teleported is false
                 vehicle.moveAbsoluteRaw(position, vehicle instanceof BoatEntity ? vehicle.getYaw() - 90 : vehicle.getYaw(), vehicle.getPitch(), vehicle.getHeadYaw(), vehicle.isOnGround(), true);

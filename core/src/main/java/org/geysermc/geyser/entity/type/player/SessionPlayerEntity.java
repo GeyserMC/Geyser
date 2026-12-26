@@ -35,9 +35,11 @@ import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
+import org.cloudburstmc.protocol.bedrock.data.PredictionType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.packet.CorrectPlayerMovePredictionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
@@ -84,6 +86,9 @@ import java.util.UUID;
  * The entity class specifically for a {@link GeyserSession}'s player.
  */
 public class SessionPlayerEntity extends PlayerEntity {
+    private static final int VEHICLE_CORRECTION_INTERVAL = 5;
+    private static final int VEHICLE_CORRECTION_TIMEOUT = 20;
+
     /**
      * Used to fix some inconsistencies, especially in respawning.
      */
@@ -117,6 +122,10 @@ public class SessionPlayerEntity extends PlayerEntity {
      */
     @Getter
     private int vehicleJumpStrength;
+
+    private @Nullable Vector3f vehicleCorrectionTarget;
+    private int vehicleCorrectionTicks;
+    private float vehicleCorrectionToleranceSquared;
 
     private int lastAirSupply = getMaxAir();
 
@@ -575,8 +584,53 @@ public class SessionPlayerEntity extends PlayerEntity {
         this.vehicleJumpStrength = MathUtils.constrain(vehicleJumpStrength, 0, 100);
     }
 
+    public void correctVehiclePrediction(Vector3f previousPosition) {
+        // Keep the destination separate from tracking deltas based on the old position.
+        Vector3f target = vehicle.position();
+        sendVehicleCorrection(target);
+        vehicleCorrectionTarget = target.equals(previousPosition) ? null : target;
+        // Allow up to one block of movement, or half the distance for short teleports.
+        vehicleCorrectionToleranceSquared = Math.min(1f, previousPosition.distanceSquared(target) * 0.25f);
+        vehicleCorrectionTicks = 0;
+    }
+
+    private void sendVehicleCorrection(Vector3f target) {
+        CorrectPlayerMovePredictionPacket correction = new CorrectPlayerMovePredictionPacket();
+        correction.setPredictionType(PredictionType.VEHICLE);
+        correction.setTick(session.getClientTicks());
+        correction.setPosition(target.up(vehicle.getOffset()));
+        correction.setDelta(vehicle.getMotion());
+        correction.setVehicleRotation(Vector2f.from(vehicle.getPitch(), vehicle.getYaw()));
+        correction.setOnGround(vehicle.isOnGround());
+        session.sendUpstreamPacket(correction);
+    }
+
+    public boolean acceptVehiclePosition(Vector3f position) {
+        if (vehicleCorrectionTarget == null) {
+            return true;
+        }
+
+        // Java still checks movement against the old vehicle position in the teleport tick.
+        if (++vehicleCorrectionTicks == 1) {
+            return false;
+        }
+        // Bound retries so a missed correction cannot permanently block steering.
+        if (position.distanceSquared(vehicleCorrectionTarget) <= vehicleCorrectionToleranceSquared || vehicleCorrectionTicks >= VEHICLE_CORRECTION_TIMEOUT) {
+            vehicleCorrectionTarget = null;
+            return true;
+        }
+        if (vehicleCorrectionTicks % VEHICLE_CORRECTION_INTERVAL == 0) {
+            sendVehicleCorrection(vehicleCorrectionTarget);
+        }
+        return false;
+    }
+
     @Override
     public void setVehicle(Entity entity) {
+        if (vehicle != entity) {
+            vehicleCorrectionTarget = null;
+        }
+
         // For boats, we send width = 0.6 and height = 1.6 since there is otherwise a problem with player "clipping" into the boat when standing on it or running into it.
         // Having a wide bounding box fixed that, however, it is technically incorrect and creates certain problems
         // when you're actually riding the boat (https://github.com/GeyserMC/Geyser/issues/3106), since the box is way too big

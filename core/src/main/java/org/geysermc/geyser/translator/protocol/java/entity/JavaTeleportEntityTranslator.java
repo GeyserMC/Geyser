@@ -71,7 +71,12 @@ public class JavaTeleportEntityTranslator extends PacketTranslator<ClientboundTe
         float newYaw = packet.getYRot() + (packet.getRelatives().contains(PositionElement.Y_ROT) ? entity.getYaw() : 0);
 
         float lastPitch = entity.getPitch(), lastYaw = entity.getYaw();
-        if (!interpolate) {
+        boolean frontPassenger = !isPreviouslyRemovedVehicle && !entity.getPassengers().isEmpty()
+                && entity.getPassengers().getFirst() == session.getPlayerEntity();
+        boolean predictedVehicle = frontPassenger && session.isInClientPredictedVehicle()
+                && entity == session.getPlayerEntity().getVehicle() && entity.getVehicle() == null;
+        Vector3f previousPosition = entity.position();
+        if (predictedVehicle || !interpolate) {
             entity.teleport(position.toFloat(), newYaw, newPitch, packet.isOnGround());
         } else {
             final Vector3d currentPosition = entity.position().toDouble();
@@ -95,7 +100,10 @@ public class JavaTeleportEntityTranslator extends PacketTranslator<ClientboundTe
             session.sendUpstreamPacket(entityMotionPacket);
         }
 
-        if (!interpolate && !entity.getPassengers().isEmpty() && entity.getPassengers().getFirst() == session.getPlayerEntity() && !isPreviouslyRemovedVehicle) {
+        if (predictedVehicle) {
+            // The first corrected input reports the new vehicle position to Java.
+            session.getPlayerEntity().correctVehiclePrediction(previousPosition);
+        } else if (!interpolate && frontPassenger) {
             ServerboundMoveVehiclePacket vehiclePacket = new ServerboundMoveVehiclePacket(position, newYaw, newPitch, entity.isOnGround());
             session.sendDownstreamGamePacket(vehiclePacket);
         }
