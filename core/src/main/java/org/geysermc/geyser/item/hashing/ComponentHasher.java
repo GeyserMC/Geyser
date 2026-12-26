@@ -178,7 +178,8 @@ public interface ComponentHasher {
         .accept(NbtComponentType.NBT_COMPONENT_SOURCE_MAP_BUILDER, Function.identity()));
 
     MinecraftHasher<ObjectComponent> OBJECT_COMPONENT = component(builder -> builder
-        .accept(ObjectContentsType.OBJECT_CONTENTS_MAP_BUILDER, ObjectComponent::contents));
+        .accept(ObjectContentsType.OBJECT_CONTENTS_MAP_BUILDER, ObjectComponent::contents)
+        .optionalNullable("fallback", COMPONENT, ObjectComponent::fallback));
 
     MinecraftHasher<Component> ACTUAL_COMPONENT = (component, encoder) -> {
         if (component instanceof TextComponent text) {
