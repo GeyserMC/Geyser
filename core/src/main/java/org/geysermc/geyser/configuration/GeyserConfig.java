@@ -435,6 +435,12 @@ public interface GeyserConfig {
         boolean disableBedrockScaffolding();
 
         @Comment("""
+            Whether Bedrock players can till dirt, strip logs and make paths without sneaking while they hold a shield in the offhand.
+            Java Edition raises the shield instead, unless the player is sneaking. Bedrock Edition only raises shields by sneaking,
+            so by default, Bedrock players see the block change for a moment before the Java server reverts it.""")
+        boolean allowToolsWithOffhandShield();
+
+        @Comment("""
             Bedrock prevents building and displaying blocks above Y127 in the Nether.
             This config option works around that by changing the Nether dimension ID to the End ID.
             The main downside to this is that the entire Nether will have the same red fog rather than having different fog for each biome.""")
