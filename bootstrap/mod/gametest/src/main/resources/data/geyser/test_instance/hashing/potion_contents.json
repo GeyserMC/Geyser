@@ -2,6 +2,18 @@
   "type": "geyser:component_hash",
   "component": "minecraft:potion_contents",
   "value": [
+    {
+      "custom_effects": [
+        {
+          "id": "minecraft:speed",
+          "amplifier": 1,
+          "duration": 60,
+          "hidden_effect": { "duration": 200, "hidden_effect": { "duration": 400 } }
+        }
+      ]
+    },
+    { "potion": "minecraft:wind_charged" },
+    { "potion": "minecraft:infested" },
     {},
     {
       "potion": "minecraft:mundane"

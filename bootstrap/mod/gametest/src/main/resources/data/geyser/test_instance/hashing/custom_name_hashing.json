@@ -1,0 +1,27 @@
+{
+  "type": "geyser:component_hash",
+  "component": "minecraft:custom_name",
+  "value": [
+    {
+      "sprite": "minecraft:item/stone",
+      "fallback": { "text": "stone", "bold": true }
+    },
+    {
+      "nbt": "name",
+      "storage": "geyser:test",
+      "plain": true
+    },
+    {
+      "text": "single",
+      "hover_event": { "action": "show_item", "id": "minecraft:stone" }
+    },
+    {
+      "text": "stack",
+      "hover_event": { "action": "show_item", "id": "minecraft:stone", "count": 2 }
+    },
+    {
+      "translate": "geyser.test",
+      "with": [5, "5", 1.5, true, false]
+    }
+  ]
+}

@@ -37,7 +37,9 @@ import net.minecraft.gametest.framework.GameTestInstance;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import org.geysermc.geyser.inventory.item.Potion;
 import org.geysermc.geyser.item.hashing.DataComponentHashers;
+import org.geysermc.geyser.item.hashing.RegistryHasher;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 
 import java.util.HashSet;
@@ -70,6 +72,18 @@ public class RequiredComponentsForHashingTestInstance extends GeyserTestInstance
             } else {
                 helper.assertTrue(componentsWithTests.contains(component), "persistent component " + component + " must be hashed and tested");
             }
+        }
+        helper.assertValueEqual(BuiltInRegistries.POTION.size(), Potion.VALUES.length, "potion count");
+        for (var potion : BuiltInRegistries.POTION) {
+            int id = BuiltInRegistries.POTION.getId(potion);
+            helper.assertValueEqual(BuiltInRegistries.POTION.getKey(potion).toString(), Potion.VALUES[id].getJavaIdentifier(), "potion ID " + id);
+        }
+
+        var predicates = BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE;
+        helper.assertValueEqual(predicates.size(), RegistryHasher.PREDICATE_NAMES.size(), "component predicate count");
+        for (var predicate : predicates) {
+            int id = predicates.getId(predicate);
+            helper.assertValueEqual(predicates.getKey(predicate).getPath(), RegistryHasher.PREDICATE_NAMES.get(id), "component predicate ID " + id);
         }
         helper.succeed();
     }

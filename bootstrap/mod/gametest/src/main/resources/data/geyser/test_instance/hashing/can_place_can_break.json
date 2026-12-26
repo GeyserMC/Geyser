@@ -5,6 +5,29 @@
       "component": "minecraft:can_place_on",
       "value": [
         {
+          "blocks": "minecraft:wheat",
+          "state": { "age": "7" }
+        },
+        {
+          "blocks": "minecraft:wheat",
+          "state": { "age": { "min": "2", "max": "6" } }
+        },
+        {
+          "blocks": "minecraft:wheat",
+          "state": { "age": { "min": "3" } }
+        },
+        {
+          "blocks": "minecraft:chest",
+          "components": { "minecraft:custom_name": "Loot" }
+        },
+        {
+          "blocks": "minecraft:chest",
+          "predicates": {
+            "minecraft:custom_name": {},
+            "minecraft:damage": { "damage": { "min": 1 } }
+          }
+        },
+        {
           "blocks": "#minecraft:infiniburn_overworld"
         },
         {
