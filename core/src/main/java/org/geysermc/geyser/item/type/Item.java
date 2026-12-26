@@ -64,6 +64,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponen
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
 import org.jetbrains.annotations.UnmodifiableView;
 
 import java.util.ArrayList;
@@ -176,6 +177,14 @@ public class Item {
             // Add all additional components; these can override base components!
             // e.g. custom stack size
             base.getDataComponents().putAll(others.getDataComponents());
+        }
+
+        // https://github.com/GeyserMC/Geyser/issues/6342
+        // 26.3 -> 26.4 ViaVersion sets split_lines to false for every item, which causes issues with crafting
+        // Currently untranslated
+        TooltipDisplay display = base.get(DataComponentTypes.TOOLTIP_DISPLAY);
+        if (display != null && !display.splitLines()) {
+            base.put(DataComponentTypes.TOOLTIP_DISPLAY, new TooltipDisplay(true, display.hideTooltip(), display.hiddenComponents()));
         }
 
         // Return an unmodifiable map of the merged components

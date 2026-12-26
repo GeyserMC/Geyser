@@ -16,6 +16,9 @@
         "minecraft:instrument",
         "minecraft:unbreakable"
       ]
+    },
+    {
+      "split_lines": false
     }
   ]
 }
