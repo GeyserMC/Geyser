@@ -76,10 +76,10 @@ public enum Potion {
     LUCK(2, ArrowParticleColors.LUCK), // does not exist in Bedrock
     SLOW_FALLING(40, ArrowParticleColors.SLOW_FALLING),
     LONG_SLOW_FALLING(41, ArrowParticleColors.SLOW_FALLING),
-    WIND_CHARGING(43, ArrowParticleColors.WIND_CHARGING),
+    WIND_CHARGED(43, ArrowParticleColors.WIND_CHARGING),
     WEAVING(44, ArrowParticleColors.WEAVING),
     OOZING(45, ArrowParticleColors.OOZING),
-    INFESTATION(46, ArrowParticleColors.INFESTATION),
+    INFESTED(46, ArrowParticleColors.INFESTATION),
     FREEZING(47, ArrowParticleColors.FREEZING),
     LONG_FREEZING(48, ArrowParticleColors.FREEZING);
 
