@@ -191,6 +191,7 @@ import org.geysermc.geyser.session.cache.LodestoneCache;
 import org.geysermc.geyser.session.cache.PistonCache;
 import org.geysermc.geyser.session.cache.PreferencesCache;
 import org.geysermc.geyser.session.cache.SkullCache;
+import org.geysermc.geyser.session.cache.SoundCache;
 import org.geysermc.geyser.session.cache.StructureBlockCache;
 import org.geysermc.geyser.session.cache.TeleportCache;
 import org.geysermc.geyser.session.cache.WorldBorder;
@@ -329,6 +330,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final JavaRegistryProvider javaRegistries;
     private final ComponentCache componentCache;
     private final SkullCache skullCache;
+    private final SoundCache soundCache = new SoundCache();
     private final StructureBlockCache structureBlockCache;
     private final WaypointCache waypointCache;
     private final WorldCache worldCache;
