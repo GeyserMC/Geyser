@@ -933,9 +933,10 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             // The same packet a Java client sends when clicking a recipe in its recipe book; useMaxItems is what a
             // shift-click on the recipe sends.
             session.sendDownstreamGamePacket(new ServerboundPlaceRecipePacket(inventory.getJavaId(), recipe.id(), timesCrafted > 1));
-            // Java bumps the state ID once for every placement it handles (CraftingMenu#slotChangedCraftingGrid as of 26.4.1).
-            // If the server drops the placement (e.g. Paper's packet limiter), the click below doesn't match and the server
-            // resends the whole menu.
+            // In a crafting table, Java bumps the state ID once for every placement it handles
+            // (CraftingMenu#slotChangedCraftingGrid as of 26.4.1). If the server drops the placement (e.g. Paper's packet
+            // limiter), the click below doesn't match and the server resends the whole menu. It always does in the
+            // inventory's 2x2 grid, where Java bumps the ID for every grid slot it touches (InventoryMenu#slotsChanged).
             inventory.incrementStateId(1);
         } else {
             // Recipes Geyser created itself (e.g. dynamic recipes like firework rockets) have no Java recipe ID and
