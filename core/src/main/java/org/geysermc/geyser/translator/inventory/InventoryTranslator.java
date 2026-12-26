@@ -952,6 +952,9 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             collectPlan.reportSlots(fillPlan.getAffectedSlots());
         }
         collectPlan.execute(true);
+        // Like a Java client after shift-clicking the result (CraftingMenu#quickMoveStack as of 26.4.1), don't keep our
+        // predicted result. The server sends the slot whenever the grid changes.
+        inventory.setItem(0, GeyserItemStack.EMPTY, session);
 
         IntSet affectedSlots = new IntOpenHashSet(fillPlan.getAffectedSlots());
         affectedSlots.addAll(collectPlan.getAffectedSlots());
