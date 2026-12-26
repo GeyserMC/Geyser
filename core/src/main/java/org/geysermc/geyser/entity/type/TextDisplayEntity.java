@@ -114,6 +114,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
 
     private boolean hidden = false;
 
+    private float light = 1;
+
     public TextDisplayEntity(EntitySpawnContext context) {
         super(context);
     }
@@ -208,6 +210,28 @@ public class TextDisplayEntity extends DisplayBaseEntity {
 
         this.backgroundColor = new Color(r, g, b, a);
         setDisplayDataDirty();
+    }
+
+    /**
+     * Bedrock always shows text at full brightness, so its colors carry the light of Java's brightness override.
+     * Sky light is always that of the day, whatever the time is. Without an override (-1), this is full light.
+     */
+    @Override
+    public void setBrightness(IntEntityMetadata metadata) {
+        int brightness = metadata.getPrimitiveValue();
+        float light = Math.min(0.04f + 1.4f * lightCurve(brightness >> 4) + lightCurve(brightness >> 20), 1);
+        this.light = (light + 1 - (float) Math.pow(1 - light, 4)) / 2;
+        setDisplayDataDirty();
+    }
+
+    private static float lightCurve(int level) {
+        float light = (level & 0xF) / 15f;
+        return light / (4 - 3 * light);
+    }
+
+    private Color withLight(Color color) {
+        // Java doesn't light see-through text
+        return seeThrough ? color : new Color(Math.round(color.getRed() * light), Math.round(color.getGreen() * light), Math.round(color.getBlue() * light), color.getAlpha());
     }
 
     public void setTextOpacity(ByteEntityMetadata metadata) {
@@ -345,7 +369,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         text.setId(geyserId);
         // Always send a color, as Bedrock keeps the previous one when an update leaves it out. -1 is the fully opaque default
         Color baseColor = color == null ? Color.WHITE : color;
-        text.setColor(new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), textOpacity < 0 ? (textOpacity + 256) : textOpacity));
+        text.setColor(withLight(new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), textOpacity < 0 ? (textOpacity + 256) : textOpacity)));
         if (getVehicle() != null) {
             text.setAttachedToEntityId(getVehicle().geyserId);
             text.setPosition(text.getPosition().add(0, getVehicle().getBoundingBoxHeight() - 0.2f, 0));
@@ -357,7 +381,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         text.setUseRotation(followsEntityRotation());
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
-        text.setBackgroundColor(defaultBackground ? DEFAULT_BACKGROUND : backgroundColor);
+        text.setBackgroundColor(withLight(defaultBackground ? DEFAULT_BACKGROUND : backgroundColor));
         text.setDepthTest(!seeThrough);
         text.setDimension(session.getBedrockDimension().bedrockId());
 

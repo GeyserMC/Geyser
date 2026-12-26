@@ -38,6 +38,7 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -182,6 +183,26 @@ public class TextDisplayEntityTest {
             when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
 
             assertEquals(0f, spawnScaled(context, Vector3f.from(0, 1, 1)).getScale());
+        });
+    }
+
+    /**
+     * Bedrock ignores light on text, so the colors carry the brightness override. Block/sky light of 0/0, 4/4, 15/0 and no override.
+     */
+    @ParameterizedTest
+    @CsvSource({"0, 24", "0x400040, 116", "0xF0, 255", "-1, 255"})
+    void brightnessOverrideDarkensText(int brightness, int grey) {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+
+            spawn(context, 0, 0, entity -> {
+                entity.setTextMetadata(text(Component.text("Shop")));
+                entity.setBackgroundColor(new IntEntityMetadata(25, MetadataTypes.INT, 0x80FFFFFF));
+                entity.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, brightness));
+            });
+            DebugText text = sentText(context);
+            assertEquals(new Color(grey, grey, grey, 255), text.getColor());
+            assertEquals(new Color(grey, grey, grey, 128), text.getBackgroundColor());
         });
     }
 
