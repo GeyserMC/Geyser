@@ -108,6 +108,7 @@ public class DataComponentHashers {
             .optionalList("colors", MinecraftHasher.INT, CustomModelData::colors));
 
         registerMap(DataComponentTypes.TOOLTIP_DISPLAY, builder -> builder
+            .optional("split_lines", MinecraftHasher.BOOL, TooltipDisplay::splitLines, true)
             .optional("hide_tooltip", MinecraftHasher.BOOL, TooltipDisplay::hideTooltip, false)
             .optionalList("hidden_components", RegistryHasher.DATA_COMPONENT_TYPE, TooltipDisplay::hiddenComponents));
 
