@@ -26,6 +26,7 @@
 package org.geysermc.geyser.command.defaults;
 
 import io.netty.util.NetUtil;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
 import org.cloudburstmc.netty.signaling.admission.NativeAdmissionServerChannel;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.netty.signaling.ProviderClient;
@@ -35,7 +36,9 @@ import org.geysermc.geyser.api.util.TriState;
 import org.geysermc.geyser.command.GeyserCommand;
 import org.geysermc.geyser.command.GeyserCommandSource;
 import org.geysermc.geyser.configuration.GeyserConfig;
+import org.geysermc.geyser.network.bedrock.nethernet.NetherNetConnectionStats;
 import org.geysermc.geyser.network.bedrock.nethernet.NetherNetServer;
+import org.geysermc.geyser.session.GeyserSession;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.context.CommandContext;
 
@@ -48,9 +51,11 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.incendo.cloud.parser.standard.StringParser.greedyStringParser;
+import static org.incendo.cloud.parser.standard.StringParser.stringParser;
 
 public class NetherNetCommand extends GeyserCommand {
     private static final String ARGUMENTS = "arguments";
+    private static final String PLAYER = "player";
 
     private final GeyserImpl geyser;
 
@@ -69,11 +74,15 @@ public class NetherNetCommand extends GeyserCommand {
         manager.command(baseBuilder(manager).literal("action").handler(this::action));
         manager.command(baseBuilder(manager).literal("diagnostics").handler(this::diagnostics));
         manager.command(baseBuilder(manager).literal("advertised").handler(this::advertised));
+        manager.command(baseBuilder(manager)
+            .literal("stats")
+            .optional(PLAYER, stringParser())
+            .handler(this::stats));
     }
 
     @Override
     public void execute(CommandContext<GeyserCommandSource> context) {
-        context.sender().sendMessage("Usage: " + rootCommand() + " " + name() + " <status | action | diagnostics | advertised>");
+        context.sender().sendMessage("Usage: " + rootCommand() + " " + name() + " <status | action | diagnostics | advertised | stats>");
     }
 
     /**
@@ -183,6 +192,38 @@ public class NetherNetCommand extends GeyserCommand {
             source.sendMessage(nxsPublished(advertised.nxs().published()));
         } else if (mode.nxs()) {
             source.sendMessage("External signaling is not running.");
+        }
+    }
+
+    /**
+     * Show how the connection of each NetherNet player is doing: a line each, or everything for one player
+     */
+    private void stats(CommandContext<GeyserCommandSource> context) {
+        GeyserCommandSource source = context.sender();
+        if (server(source) == null) {
+            return;
+        }
+
+        String player = context.<String>optional(PLAYER).orElse(null);
+        boolean found = false;
+        for (GeyserSession session : geyser.getSessionManager().getAllSessions()) {
+            String name = session.bedrockUsername();
+            if (player != null && !player.equalsIgnoreCase(name)) {
+                continue;
+            }
+            if (!(session.getUpstream().getSession().getPeer().getChannel() instanceof NetherNetChannel channel)) {
+                continue;
+            }
+            NetherNetConnectionStats stats = NetherNetConnectionStats.of(channel);
+            if (stats == null) {
+                continue;
+            }
+            found = true;
+            source.sendMessage(player == null ? stats.summary(name) : stats.details(name));
+        }
+
+        if (!found) {
+            source.sendMessage(player == null ? "No players are connected over NetherNet." : player + " is not connected over NetherNet.");
         }
     }
 

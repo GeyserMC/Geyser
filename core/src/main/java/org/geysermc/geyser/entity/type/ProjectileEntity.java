@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.entity.type;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
@@ -40,6 +41,12 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 public class ProjectileEntity extends Entity implements Tickable {
 
     protected Vector3f lastJavaPosition;
+    /**
+     * The position the client was last sent, which movement is compared against. Comparing against
+     * {@link #bedrockPosition()} of the old position instead misses changes in how the Bedrock position
+     * is worked out, such as a fishing hook starting to hover over lava.
+     */
+    private @Nullable Vector3f lastSentBedrockPosition;
 
     public ProjectileEntity(EntitySpawnContext context) {
         super(context);
@@ -61,6 +68,12 @@ public class ProjectileEntity extends Entity implements Tickable {
         setMotion(motion.mul(drag).down(gravity));
     }
 
+    @Override
+    public void spawnEntity() {
+        super.spawnEntity();
+        lastSentBedrockPosition = bedrockPosition();
+    }
+
     protected void moveAbsoluteImmediate(Vector3f position, float yaw, float pitch, float headYaw, boolean isOnGround, boolean teleported) {
         MoveEntityDeltaPacket moveEntityDeltaPacket = new MoveEntityDeltaPacket();
         moveEntityDeltaPacket.setRuntimeEntityId(geyserId);
@@ -78,9 +91,10 @@ public class ProjectileEntity extends Entity implements Tickable {
             moveEntityDeltaPacket.setForceMove(true);
         }
 
-        Vector3f oldBedrockPos = bedrockPosition();
+        Vector3f oldBedrockPos = lastSentBedrockPosition != null ? lastSentBedrockPosition : bedrockPosition();
         setPosition(position);
         Vector3f bedrockPosition = bedrockPosition();
+        lastSentBedrockPosition = bedrockPosition;
 
         if (oldBedrockPos.getX() != bedrockPosition.getX()) {
             moveEntityDeltaPacket.getFlags().add(MoveEntityDeltaPacket.Flag.HAS_X);

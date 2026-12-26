@@ -43,6 +43,7 @@ import org.geysermc.geyser.inventory.click.Click;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
+import org.geysermc.geyser.inventory.recipe.RecipeUtil;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.block.type.BlockState;
@@ -82,8 +83,9 @@ public class InventoryUtils {
     /**
      * Stores the last used recipe network ID. Since 1.16.200 (and for server-authoritative inventories),
      * each recipe needs a unique network ID (or else in .200 the client crashes).
+     * IDs up to this one belong to the cartography recipes, which are always sent.
      */
-    public static int LAST_RECIPE_NET_ID;
+    public static final int LAST_RECIPE_NET_ID = RecipeUtil.CARTOGRAPHY_RECIPES.size();
     
     public static final ItemStack REFRESH_ITEM = new ItemStack(1, 127, new DataComponents(new HashMap<>()));
 

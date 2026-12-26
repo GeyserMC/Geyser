@@ -70,6 +70,7 @@ import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.FakeHeadProvider;
 import org.geysermc.geyser.translator.inventory.chest.DoubleChestInventoryTranslator;
+import org.geysermc.geyser.translator.inventory.chest.JukeboxInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.chest.SingleChestInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.furnace.BlastFurnaceInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.furnace.FurnaceInventoryTranslator;
@@ -105,6 +106,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             put(ContainerType.GENERIC_9X4, new DoubleChestInventoryTranslator(36));
             put(ContainerType.GENERIC_9X5, new DoubleChestInventoryTranslator(45));
             put(ContainerType.GENERIC_9X6, new DoubleChestInventoryTranslator(54));
+            put(ContainerType.JUKEBOX, new JukeboxInventoryTranslator());
 
             /* Furnaces */
             put(ContainerType.FURNACE, new FurnaceInventoryTranslator());
@@ -115,8 +117,8 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             put(ContainerType.ANVIL, new AnvilInventoryTranslator());
             put(ContainerType.BEACON, new BeaconInventoryTranslator());
             put(ContainerType.BREWING_STAND, new BrewingInventoryTranslator());
-            put(ContainerType.CARTOGRAPHY, new CartographyInventoryTranslator());
-            put(ContainerType.CRAFTER_3x3, new CrafterInventoryTranslator());
+            put(ContainerType.CARTOGRAPHY_TABLE, new CartographyInventoryTranslator());
+            put(ContainerType.CRAFTER_3X3, new CrafterInventoryTranslator());
             put(ContainerType.CRAFTING, new CraftingInventoryTranslator());
             put(ContainerType.ENCHANTMENT, new EnchantingInventoryTranslator());
             put(ContainerType.HOPPER, new HopperInventoryTranslator());
@@ -502,7 +504,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                         return rejectRequest(request, false);
                     }
 
-                    if (!isSourceCursor && destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR || destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR_AND_INVENTORY) {
+                    if (!isSourceCursor && (destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR || destination.getContainerName().getContainer() == ContainerSlotType.HOTBAR_AND_INVENTORY)) {
                         // Tell the server we're pressing one of the hotbar keys to save clicks
                         Click click = InventoryUtils.getClickForHotbarSwap(destination.getSlot());
                         if (click != null) {

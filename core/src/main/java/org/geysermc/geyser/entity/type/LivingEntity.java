@@ -70,7 +70,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatE
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ColorParticleData;
@@ -202,9 +201,9 @@ public class LivingEntity extends Entity implements Tickable {
 
     @Override
     public void updateNametag(@Nullable Team team) {
-        // Java hides the name tag when a living entity has any passengers
+        // Java applies the team visibility rule first, and only hides the name tag for passengers when there is no team
         // if name not visible, don't mark it as visible
-        updateNametag(team, passengers.isEmpty() && (team == null || team.isVisibleFor(session.getPlayerEntity().getUsername())));
+        updateNametag(team, team != null ? team.isVisibleFor(session.getPlayerEntity().getUsername()) : passengers.isEmpty());
     }
 
     @Override
@@ -215,12 +214,20 @@ public class LivingEntity extends Entity implements Tickable {
 
     @Override
     public void setCustomName(EntityMetadata<Optional<Component>, ?> entityMetadata) {
-        // Update custom name, but reset the nametag when there are passengers, or when this is the spectated
+        // Update custom name, but reset the nametag when there are passengers and no team, or when this is the spectated
         // entity (its name shouldn't float in the spectator's own first-person view)
         super.setCustomName(entityMetadata);
-        if (!passengers.isEmpty() || this == session.getSpectatedEntity()) {
+        if ((passengersHideNametag() && !passengers.isEmpty() && session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier()) == null)
+            || this == session.getSpectatedEntity()) {
             setNametag("", false);
         }
+    }
+
+    /**
+     * @return whether Java hides the name tag of this entity when it has passengers and no team
+     */
+    protected boolean passengersHideNametag() {
+        return true;
     }
 
     public void setLivingEntityFlags(ByteEntityMetadata entityMetadata) {
@@ -231,7 +238,7 @@ public class LivingEntity extends Entity implements Tickable {
 
         boolean isUsingShield = hasShield(isUsingOffhand);
         boolean isUsingEnderEye = hasEnderEye(isUsingOffhand);
-        boolean isChargedProjectilesItem = hasChargedProjectiles();
+        boolean isChargedProjectilesItem = hasChargedProjectiles(isUsingOffhand);
 
         // We can't check for shield since the player is sneaking and not actually using it on their side.
         // For ender eye, it's not consider a consumable item on bedrock, so the player never sends release item use so USING_ITEM flags are always true
@@ -349,9 +356,9 @@ public class LivingEntity extends Entity implements Tickable {
         }
     }
 
-    protected boolean hasChargedProjectiles() {
-        List<ItemStack> chargedProjectiles = getMainHandItem().getComponent(DataComponentTypes.CHARGED_PROJECTILES);
-        return chargedProjectiles != null && !chargedProjectiles.isEmpty();
+    protected boolean hasChargedProjectiles(boolean offhand) {
+        GeyserItemStack item = offhand ? getOffHandItem() : getMainHandItem();
+        return item.hasChargedProjectiles();
     }
 
     @Override

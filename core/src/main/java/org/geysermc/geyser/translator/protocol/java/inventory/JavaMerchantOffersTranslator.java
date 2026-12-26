@@ -114,7 +114,12 @@ public class JavaMerchantOffersTranslator extends PacketTranslator<ClientboundMe
             VillagerTrade trade = packet.getOffers().get(i);
             NbtMapBuilder recipe = NbtMap.builder();
             recipe.putInt("netId", i + 1);
-            recipe.putInt("maxUses", trade.isOutOfStock() ? 0 : trade.getMaxUses());
+            // Bedrock treats a negative maxUses as unlimited, and auto-trading (shift-click or touch) computes
+            // maxUses - uses as an int, which overflows for negative uses. Clamp uses to 0 and shift maxUses
+            // so the uses left still match Java's
+            int uses = Math.max(trade.getUses(), 0);
+            int maxUses = trade.isOutOfStock() ? 0 : Math.clamp((long) trade.getMaxUses() - trade.getUses() + uses, 0, Integer.MAX_VALUE);
+            recipe.putInt("maxUses", maxUses);
             recipe.putInt("traderExp", trade.getXp());
             recipe.putFloat("priceMultiplierA", trade.getPriceMultiplier());
             recipe.putFloat("priceMultiplierB", 0.0f);
@@ -130,7 +135,7 @@ public class JavaMerchantOffersTranslator extends PacketTranslator<ClientboundMe
             recipe.putInt("tier", packet.getVillagerLevel() > 0 ? packet.getVillagerLevel() - 1 : 0); // -1 crashes client
             recipe.put("buyA", getItemTag(session, toItemStack(trade.getItemCostA()), trade.getSpecialPriceDiff(), trade.getDemand(), trade.getPriceMultiplier()));
             recipe.put("buyB", getItemTag(session, toItemStack(trade.getItemCostB())));
-            recipe.putInt("uses", trade.getUses());
+            recipe.putInt("uses", uses);
             recipe.putByte("rewardExp", (byte) 1);
             tags.add(recipe.build());
         }

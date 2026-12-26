@@ -44,6 +44,7 @@ import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
+import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
@@ -119,7 +120,7 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
 
             // Changing the item in the input slot resets the name field on Bedrock, but
             // does not result in a FilterTextPacket
-            String originalName = MessageTranslator.convertToPlainText(input.getComponent(DataComponentTypes.CUSTOM_NAME), session.locale());
+            String originalName = MessageTranslator.convertToPlainText(ItemTranslator.getJavaCustomName(input.getComponents()), session.locale());
             ServerboundRenameItemPacket renameItemPacket = new ServerboundRenameItemPacket(originalName);
             session.sendDownstreamGamePacket(renameItemPacket);
 
@@ -410,14 +411,12 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         if (anvilContainer.getResult().isEmpty()) {
             return false;
         }
-        // This should really check the name field in all cases, but that requires the localized name
-        // of the item which can change depending on NBT and Minecraft Edition
-        Component originalName = anvilContainer.getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
-        if (bedrock && originalName != null && anvilContainer.getNewName() != null) {
-            // Check text and formatting
-            String legacyOriginalName = MessageTranslator.convertMessage(originalName, session.locale());
-            return !legacyOriginalName.equals(anvilContainer.getNewName());
+        // The name field can only be checked when Geyser named the item: the client's own name for an item can
+        // differ from Java's
+        if (bedrock && anvilContainer.getNewName() != null && !anvilContainer.bedrockInputName(session).isEmpty()) {
+            return !anvilContainer.isNameUnchanged(session, anvilContainer.getNewName());
         }
+        Component originalName = anvilContainer.getInput().getComponent(DataComponentTypes.CUSTOM_NAME);
         return !Objects.equals(originalName, anvilContainer.getResult().getComponent(DataComponentTypes.CUSTOM_NAME));
     }
 

@@ -57,7 +57,6 @@ import org.geysermc.geyser.util.BlockUtils;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.geyser.util.MinecraftKey;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -66,7 +65,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -74,16 +72,15 @@ import java.util.stream.Collectors;
 public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBlockMapping> {
 
     @Override
-    public void read(Path file, JsonObject mappings, BiConsumer<String, CustomBlockMapping> consumer) {
-        mappings.entrySet().forEach(entry -> {
-            if (entry.getValue() instanceof JsonObject jsonObject) {
+    public void read(Context<String, CustomBlockMapping> context) {
+        context.forEachMapping((key, value) -> {
+            if (value instanceof JsonObject jsonObject) {
                 try {
-                    String identifier = MinecraftKey.key(entry.getKey()).asString();
+                    String identifier = MinecraftKey.key(key).asString();
                     CustomBlockMapping customBlockMapping = this.readBlockMappingEntry(identifier, jsonObject);
-                    consumer.accept(identifier, customBlockMapping);
+                    context.accept(identifier, customBlockMapping);
                 } catch (Exception e) {
-                    GeyserImpl.getInstance().getLogger().error("Error in registering blocks for custom mapping file: " + file.toString());
-                    GeyserImpl.getInstance().getLogger().error("due to entry: " + entry, e);
+                    context.reportError("failed registering blocks due to key " + key, e);
                 }
             }
         });
@@ -310,6 +307,12 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
                         geometryBuilder.boneVisibility(boneVisibilityMap);
                     }
                 }
+                if (geometry.has("culling")) {
+                    geometryBuilder.culling(geometry.get("culling").getAsString());
+                }
+                if (geometry.has("culling_layer")) {
+                    geometryBuilder.cullingLayer(geometry.get("culling_layer").getAsString());
+                }
                 builder.geometry(geometryBuilder.build());
             }
         }
@@ -337,6 +340,12 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
             placeAir = node.get("place_air").getAsBoolean();
         }
         builder.placeAir(placeAir);
+
+        boolean interactable = false;
+        if (node.has("interactable")) {
+            interactable = node.get("interactable").getAsBoolean();
+        }
+        builder.interactable(interactable);
 
         if (node.has("transformation")) {
             JsonObject transformation = node.getAsJsonObject("transformation");
@@ -570,6 +579,11 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
             renderMethod = node.get("render_method").getAsString();
         }
 
+        String tintMethod = null;
+        if (node.has("tint_method")) {
+            tintMethod = node.get("tint_method").getAsString();
+        }
+
         boolean faceDimming = true;
         if (node.has("face_dimming")) {
             faceDimming = node.get("face_dimming").getAsBoolean();
@@ -582,11 +596,30 @@ public class BlockMappingsReader_v1 implements MappingsReader<String, CustomBloc
             ambientOcclusion = value.isBoolean() ? (value.getAsBoolean() ? 1.0f : 0.0f) : value.getAsFloat();
         }
 
+        boolean isotropic = false;
+        if (node.has("isotropic")) {
+            isotropic = node.get("isotropic").getAsBoolean();
+        }
+
+        boolean textureVariation = false;
+        if (node.has("texture_variation")) {
+            textureVariation = node.get("texture_variation").getAsBoolean();
+        }
+
+        boolean alphaMaskedTint = false;
+        if (node.has("alpha_masked_tint")) {
+            alphaMaskedTint = node.get("alpha_masked_tint").getAsBoolean();
+        }
+
         return new GeyserMaterialInstance.Builder()
             .texture(texture)
             .renderMethod(renderMethod)
+            .tintMethod(tintMethod)
             .faceDimming(faceDimming)
             .ambientOcclusionExponent(ambientOcclusion)
+            .isotropic(isotropic)
+            .textureVariation(textureVariation)
+            .alphaMaskedTint(alphaMaskedTint)
             .build();
     }
 

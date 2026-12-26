@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -95,7 +95,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
     /**
      * Checks for a changed output slot in the crafting grid, and ensures Bedrock sees the recipe.
      */
-    private static void updateCraftingGrid(int slot, ItemStack item, InventoryHolder<? extends Inventory> holder) {
+    public static void updateCraftingGrid(int slot, ItemStack item, InventoryHolder<? extends Inventory> holder) {
         // Check if it's the crafting grid result slot.
         if (slot != 0) {
             return;
@@ -152,7 +152,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                 return;
             }
 
-            int newRecipeId = session.getLastRecipeNetId().incrementAndGet();
+            int newRecipeId = session.getLastRecipeNetId().getAndIncrement();
 
             ItemData[] ingredients = new ItemData[height * width];
             //construct ingredient list and clear slots on client
@@ -202,7 +202,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
         }, 150, TimeUnit.MILLISECONDS));
     }
 
-    static void updateSmithingTableOutput(int slot, ItemStack output, InventoryHolder<?> holder) {
+    public static void updateSmithingTableOutput(int slot, ItemStack output, InventoryHolder<?> holder) {
         if (slot != SmithingInventoryTranslator.OUTPUT) {
             return;
         }
@@ -227,16 +227,17 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
                 CraftingDataPacket craftPacket = new CraftingDataPacket();
                 newRecipe.addToPacket(session, craftPacket);
                 session.sendUpstreamPacket(craftPacket);
-
-                // Just set one of the slots to air, then right back to its proper item.
-                InventorySlotPacket slotPacket = new InventorySlotPacket();
-                slotPacket.setContainerId(ContainerId.UI);
-                slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));
-                slotPacket.setItem(ItemData.AIR);
-                session.sendUpstreamPacket(slotPacket);
-
-                holder.updateSlot(SmithingInventoryTranslator.MATERIAL);
             });
+
+            // The client only looks for a matching recipe when a slot changes, and it may have been sent the recipe after
+            // the last change, here or by JavaRecipeBookAddTranslator. So set one of the slots to air, then right back.
+            InventorySlotPacket slotPacket = new InventorySlotPacket();
+            slotPacket.setContainerId(ContainerId.UI);
+            slotPacket.setSlot(holder.translator().javaSlotToBedrock(SmithingInventoryTranslator.MATERIAL));
+            slotPacket.setItem(ItemData.AIR);
+            session.sendUpstreamPacket(slotPacket);
+
+            holder.updateSlot(SmithingInventoryTranslator.MATERIAL);
         }, 150, TimeUnit.MILLISECONDS));
     }
 }

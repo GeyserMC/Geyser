@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,8 +25,23 @@
 
 package org.geysermc.geyser.registry.loader;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.BoomPreset;
+import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
+import org.geysermc.geyser.api.bedrock.camera.CameraProgressKeyFrame;
+import org.geysermc.geyser.api.bedrock.camera.CameraRotationKeyFrame;
+import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
+import org.geysermc.geyser.api.bedrock.camera.FollowCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.FreeCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.OrbitPreset;
+import org.geysermc.geyser.api.bedrock.camera.PerspectiveCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
+import org.geysermc.geyser.api.biome.custom.CustomBiomeAppearance;
+import org.geysermc.geyser.api.biome.custom.CustomBiomeDefinition;
+import org.geysermc.geyser.api.biome.custom.CustomBiomePrecipitation;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.NonVanillaCustomBlockData;
 import org.geysermc.geyser.api.block.custom.component.CustomBlockComponents;
@@ -62,6 +77,12 @@ import org.geysermc.geyser.api.item.custom.v2.component.java.JavaSwingAnimation;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaTool;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaUseCooldown;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaUseEffects;
+import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.PacketChannel;
+import org.geysermc.geyser.api.network.ProtocolState;
+import org.geysermc.geyser.api.network.RawPacketChannel;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageCodec;
 import org.geysermc.geyser.api.pack.PathPackCodec;
 import org.geysermc.geyser.api.pack.UrlPackCodec;
 import org.geysermc.geyser.api.pack.option.PriorityOption;
@@ -77,16 +98,26 @@ import org.geysermc.geyser.api.predicate.item.TrimMaterialPredicate;
 import org.geysermc.geyser.api.util.Holders;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.waypoint.CustomWaypointStyle;
+import org.geysermc.geyser.biome.custom.GeyserCustomBiomeAppearance;
+import org.geysermc.geyser.biome.custom.GeyserCustomBiomeDefinition;
+import org.geysermc.geyser.biome.custom.GeyserCustomBiomePrecipitation;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.CustomBedrockEntityDefinition;
 import org.geysermc.geyser.entity.GeyserEntityType;
 import org.geysermc.geyser.event.GeyserEventRegistrar;
 import org.geysermc.geyser.extension.command.GeyserExtensionCommand;
+import org.geysermc.geyser.impl.ExtensionIdentifierImpl;
 import org.geysermc.geyser.impl.GeyserDimensionPredicate;
 import org.geysermc.geyser.impl.HoldersImpl;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.impl.camera.GeyserCameraAnimation;
 import org.geysermc.geyser.impl.camera.GeyserCameraFade;
 import org.geysermc.geyser.impl.camera.GeyserCameraPosition;
+import org.geysermc.geyser.impl.camera.GeyserCameraPreset;
+import org.geysermc.geyser.impl.camera.GeyserCameraPresetBuilder;
+import org.geysermc.geyser.impl.camera.GeyserCameraProgressKeyFrame;
+import org.geysermc.geyser.impl.camera.GeyserCameraRotationKeyFrame;
+import org.geysermc.geyser.impl.camera.GeyserCameraSet;
 import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.item.GeyserCustomItemData;
 import org.geysermc.geyser.item.GeyserCustomItemOptions;
@@ -122,6 +153,13 @@ import org.geysermc.geyser.level.block.GeyserGeometryComponent;
 import org.geysermc.geyser.level.block.GeyserJavaBlockState;
 import org.geysermc.geyser.level.block.GeyserMaterialInstance;
 import org.geysermc.geyser.level.block.GeyserNonVanillaCustomBlockData;
+import org.geysermc.geyser.network.ExtensionNetworkChannel;
+import org.geysermc.geyser.network.ExternalNetworkChannel;
+import org.geysermc.geyser.network.PacketChannelImpl;
+import org.geysermc.geyser.network.RawPacketChannelImpl;
+import org.geysermc.geyser.network.message.BedrockPacketMessage;
+import org.geysermc.geyser.network.message.ByteBufCodec;
+import org.geysermc.geyser.network.message.JavaPacketMessage;
 import org.geysermc.geyser.pack.option.GeyserPriorityOption;
 import org.geysermc.geyser.pack.option.GeyserSubpackOption;
 import org.geysermc.geyser.pack.option.GeyserUrlFallbackOption;
@@ -129,10 +167,16 @@ import org.geysermc.geyser.pack.path.GeyserPathPackCodec;
 import org.geysermc.geyser.pack.url.GeyserUrlPackCodec;
 import org.geysermc.geyser.registry.provider.ProviderSupplier;
 import org.geysermc.geyser.session.cache.waypoint.VanillaWaypoint;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import io.netty.buffer.ByteBuf;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -212,6 +256,104 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
         // cameras
         providers.put(CameraFade.Builder.class, args -> new GeyserCameraFade.Builder());
         providers.put(CameraPosition.Builder.class, args -> new GeyserCameraPosition.Builder());
+        providers.put(PerspectivePreset.class, args -> GeyserCameraPreset.builtIn(PerspectivePreset.class, (Identifier) args[0]));
+        providers.put(FreePreset.class, args -> GeyserCameraPreset.builtIn(FreePreset.class, (Identifier) args[0]));
+        providers.put(OrbitPreset.class, args -> GeyserCameraPreset.builtIn(OrbitPreset.class, (Identifier) args[0]));
+        providers.put(BoomPreset.class, args -> GeyserCameraPreset.builtIn(BoomPreset.class, (Identifier) args[0]));
+        providers.put(PerspectivePreset.Builder.class, args -> new GeyserCameraPresetBuilder.Perspective((Identifier) args[0], (PerspectivePreset) args[1]));
+        providers.put(FreePreset.Builder.class, args -> new GeyserCameraPresetBuilder.Free((Identifier) args[0]));
+        providers.put(OrbitPreset.Builder.class, args -> new GeyserCameraPresetBuilder.Orbit((Identifier) args[0]));
+        providers.put(BoomPreset.Builder.class, args -> new GeyserCameraPresetBuilder.Boom((Identifier) args[0]));
+        providers.put(FreeCameraSet.Builder.class, args -> new GeyserCameraSet.Free.Builder((FreePreset) args[0]));
+        providers.put(FollowCameraSet.Builder.class, args -> new GeyserCameraSet.Follow.Builder((FollowPreset) args[0]));
+        providers.put(PerspectiveCameraSet.Builder.class, args -> new GeyserCameraSet.Perspective.Builder((PerspectivePreset) args[0]));
+        providers.put(CameraAnimation.Builder.class, args -> new GeyserCameraAnimation.Builder((FreePreset) args[0], (CameraSplineType) args[1], (float) args[2]));
+        providers.put(CameraProgressKeyFrame.Builder.class, args -> new GeyserCameraProgressKeyFrame.Builder());
+        providers.put(CameraRotationKeyFrame.Builder.class, args -> new GeyserCameraRotationKeyFrame.Builder());
+
+        // network api
+        providers.put(Message.PacketWrapped.class, args -> {
+            if (args.length < 1) {
+                throw new IllegalArgumentException("Message.PacketWrapped requires at least one argument, got " + args.length);
+            }
+
+            if (args[0] instanceof BedrockPacket bedrockPacket) {
+                return new BedrockPacketMessage<>(bedrockPacket);
+            } else if (args[0] instanceof MinecraftPacket javaPacket) {
+                return new JavaPacketMessage<>(javaPacket);
+            } else {
+                throw new IllegalArgumentException("Unsupported packet type: " + args[0].getClass().getName());
+            }
+        });
+
+        providers.put(MessageCodec.class, args -> {
+            if (args.length < 1) {
+                throw new IllegalArgumentException("MessageCodec requires at least one argument, got " + args.length);
+            }
+
+            Set<MessageCodec.EncoderOptions> options = new HashSet<>();
+            if (args.length > 1 && args[1] instanceof MessageCodec.EncoderOptions[] encoderOptions) {
+                options = new HashSet<>(Arrays.asList(encoderOptions));
+            }
+
+            if (args[0] instanceof Class<?> wrapperType) {
+                if (wrapperType == ByteBuf.class) {
+                    if (options.contains(MessageCodec.EncoderOptions.LITTLE_ENDIAN)) {
+                        return ByteBufCodec.INSTANCE_LE;
+                    } else {
+                        return ByteBufCodec.INSTANCE;
+                    }
+                }
+            }
+
+            throw new IllegalArgumentException("Unsupported codec type: " + args[0]);
+        });
+
+        providers.put(NetworkChannel.class, args -> {
+            // Extension network channel
+            if (args.length == 3 && args[0] instanceof Extension extension && args[1] instanceof String channel && args[2] instanceof Class<?> messageType) {
+                return new ExtensionNetworkChannel(extension, channel, messageType);
+            } else if (args.length == 2 && args[0] instanceof Identifier identifier && args[1] instanceof Class<?> messageType) {
+                // External network channel
+                return new ExternalNetworkChannel(identifier, messageType);
+            } else {
+                throw new IllegalArgumentException("Unknown arguments provided for NetworkChannel provider. " +
+                        "Could not create a channel given the arguments: " + Arrays.toString(args));
+            }
+        });
+
+        providers.put(PacketChannel.class, args -> {
+            if (args.length < 3) {
+                throw new IllegalArgumentException("PacketChannel requires at least three arguments, got " + args.length);
+            }
+
+            if (args[0] instanceof Extension extension && args[1] instanceof String platform && args[2] instanceof Class<?> packetType) {
+                return switch (platform) {
+                    case "java" -> new PacketChannelImpl(new ExtensionIdentifierImpl(extension, "java_packet_" + packetType.getName()), true, packetType);
+                    case "bedrock" -> new PacketChannelImpl(new ExtensionIdentifierImpl(extension, "bedrock_packet_" + packetType.getName()), false, packetType);
+                    default -> throw new IllegalArgumentException("Unknown platform type for PacketChannel: " + platform);
+                };
+            }
+
+            throw new IllegalArgumentException("Unknown arguments provided for PacketChannel provider. " +
+                    "Could not create a channel given the arguments: " + Arrays.toString(args));
+        });
+
+        providers.put(RawPacketChannel.class, args -> {
+            if (args.length == 5 && args[0] instanceof Extension extension && "java".equals(args[1]) && args[2] instanceof ProtocolState state
+                    && args[3] instanceof Integer packetId && args[4] instanceof Class<?> messageType) {
+                String path = "java_raw_packet_" + state.name().toLowerCase(Locale.ROOT) + "_" + packetId;
+                return new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, path), true, state, packetId, messageType);
+            }
+
+            if (args.length == 4 && args[0] instanceof Extension extension && "bedrock".equals(args[1])
+                    && args[2] instanceof Integer packetId && args[3] instanceof Class<?> messageType) {
+                return new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, "bedrock_raw_packet_" + packetId), false, null, packetId, messageType);
+            }
+
+            throw new IllegalArgumentException("Unknown arguments provided for RawPacketChannel provider. " +
+                    "Could not create a channel given the arguments: " + Arrays.toString(args));
+        });
 
         // entities
         providers.put(GeyserEntityDefinition.class, args -> BedrockEntityDefinition.getVanilla((Identifier) args[0]));
@@ -222,6 +364,13 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
 
         // waypoints
         providers.put(CustomWaypointStyle.VanillaBuilder.class, args -> new VanillaWaypoint.Builder((int) args[0], (int) args[1]));
+
+        // custom biomes
+        providers.put(CustomBiomeDefinition.Builder.class, args -> (boolean) args[1]
+            ? GeyserCustomBiomeDefinition.derivedBuilder((Identifier) args[0])
+            : new GeyserCustomBiomeDefinition.Builder((Identifier) args[0]));
+        providers.put(CustomBiomeAppearance.Builder.class, args -> new GeyserCustomBiomeAppearance.Builder());
+        providers.put(CustomBiomePrecipitation.class, args -> new GeyserCustomBiomePrecipitation((Identifier) args[0], (float) args[1]));
 
         return providers;
     }

@@ -30,10 +30,10 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
-import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.type.StringEnumProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.animal.VariantIntHolder;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.enchantment.EnchantmentComponent;
@@ -61,7 +61,7 @@ import java.util.List;
 public class WolfEntity extends TameableEntity implements VariantIntHolder {
 
     public static final StringEnumProperty SOUND_VARIANT = new StringEnumProperty(
-        Identifier.of("sound_variant"),
+        IdentifierImpl.parse("sound_variant"),
         List.of(
             "default",
             "big",
@@ -171,15 +171,15 @@ public class WolfEntity extends TameableEntity implements VariantIntHolder {
                 }
             }
             if (itemInHand.is(Items.WOLF_ARMOR) && !getItemInSlot(EquipmentSlot.BODY).isEmpty() && !getFlag(EntityFlag.BABY)) {
-                return InteractiveTag.EQUIP_WOLF_ARMOR;
+                return InteractiveTag.EQUIPWOLFARMOR;
             }
             if (itemInHand.is(Items.SHEARS) && !getItemInSlot(EquipmentSlot.BODY).isEmpty()
                     && (!isCurseOfBinding || session.getGameMode().equals(GameMode.CREATIVE))) {
-                return InteractiveTag.REMOVE_WOLF_ARMOR;
+                return InteractiveTag.REMOVEWOLFARMOR;
             }
             if (getFlag(EntityFlag.SITTING) && itemInHand.is(session, repairableItems) &&
                     !getItemInSlot(EquipmentSlot.BODY).isEmpty() && getItemInSlot(EquipmentSlot.BODY).isDamaged()) {
-                return InteractiveTag.REPAIR_WOLF_ARMOR;
+                return InteractiveTag.REPAIRWOLFARMOR;
             }
             // Tamed and owned by player - can sit/stand
             return getFlag(EntityFlag.SITTING) ? InteractiveTag.STAND : InteractiveTag.SIT;

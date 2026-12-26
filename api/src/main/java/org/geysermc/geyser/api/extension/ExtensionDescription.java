@@ -82,17 +82,6 @@ public interface ExtensionDescription {
     int minorApiVersion();
 
     /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.4.1: no longer in use. Geyser is now using an adaption of the romantic versioning scheme.
-     * See <a href="https://github.com/geysermc/api/blob/master/geyser-versioning.md">here</a> for details.
-     */
-    @Deprecated(since = "2.4.1", forRemoval = true)
-    default int patchApiVersion() {
-        return minorApiVersion();
-    }
-
-    /**
      * Returns the extension's requested Geyser Api version.
      */
     default String apiVersion() {
