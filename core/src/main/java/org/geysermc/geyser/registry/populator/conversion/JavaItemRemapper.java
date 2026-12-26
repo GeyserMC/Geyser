@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.registry.populator.conversion;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.item.type.Item;
 
 @FunctionalInterface
