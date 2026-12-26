@@ -70,6 +70,7 @@ import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.FakeHeadProvider;
 import org.geysermc.geyser.translator.inventory.chest.DoubleChestInventoryTranslator;
+import org.geysermc.geyser.translator.inventory.chest.JukeboxInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.chest.SingleChestInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.furnace.BlastFurnaceInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.furnace.FurnaceInventoryTranslator;
@@ -104,6 +105,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             put(ContainerType.GENERIC_9X4, new DoubleChestInventoryTranslator(36));
             put(ContainerType.GENERIC_9X5, new DoubleChestInventoryTranslator(45));
             put(ContainerType.GENERIC_9X6, new DoubleChestInventoryTranslator(54));
+            put(ContainerType.JUKEBOX, new JukeboxInventoryTranslator());
 
             /* Furnaces */
             put(ContainerType.FURNACE, new FurnaceInventoryTranslator());
