@@ -141,7 +141,6 @@ import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
-import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
@@ -1522,12 +1521,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 it.remove();
             }
 
-            for (Tickable entity : entityCache.getTickableEntities()) {
-                entity.drawTick();
-                if (gameShouldUpdate) {
-                    entity.tick();
-                }
-            }
+            entityCache.tickEntities(gameShouldUpdate);
 
             // Keep the spectator camera tracking its target
             EntitySpectateHelper.tick(this);
