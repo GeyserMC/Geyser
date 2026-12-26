@@ -120,7 +120,7 @@ public interface ComponentHasher {
         } else if (action == HoverEvent.Action.SHOW_ITEM) {
             return builder -> builder
                 .accept("id", MinecraftHasher.KEY, event -> ((HoverEvent.ShowItem) event.value()).item())
-                .accept("count", MinecraftHasher.INT, event -> ((HoverEvent.ShowItem) event.value()).count()); // Data components are probably not possible
+                .optional("count", MinecraftHasher.INT, event -> ((HoverEvent.ShowItem) event.value()).count(), 1); // Data components are probably not possible
         }
         return builder -> builder
             .accept("id", MinecraftHasher.KEY, event -> ((HoverEvent.ShowEntity) event.value()).type())
