@@ -41,6 +41,7 @@ import org.cloudburstmc.protocol.bedrock.packet.SpawnParticleEffectPacket;
 import org.cloudburstmc.protocol.bedrock.packet.StopSoundPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -348,25 +349,7 @@ public class JavaLevelEventTranslator extends PacketTranslator<ClientboundLevelE
                 return;
             }
             case PARTICLES_SCULK_SHRIEK -> {
-                LevelEventGenericPacket levelEventPacket = new LevelEventGenericPacket();
-                levelEventPacket.setType(org.cloudburstmc.protocol.bedrock.data.LevelEvent.PARTICLE_SCULK_SHRIEK);
-                levelEventPacket.setTag(
-                    NbtMap.builder()
-                        .putInt("originX", packet.getPosition().getX())
-                        .putInt("originY", packet.getPosition().getY())
-                        .putInt("originZ", packet.getPosition().getZ())
-                        .build()
-                );
-                session.sendUpstreamPacket(levelEventPacket);
-
-                LevelSoundEventPacket soundEventPacket = new LevelSoundEventPacket();
-                soundEventPacket.setSound(SoundEvent.SCULK_SHRIEKER_SHRIEK);
-                soundEventPacket.setPosition(packet.getPosition().toFloat());
-                soundEventPacket.setExtraData(-1);
-                soundEventPacket.setIdentifier("");
-                soundEventPacket.setBabySound(false);
-                soundEventPacket.setRelativeVolumeDisabled(false);
-                session.sendUpstreamPacket(soundEventPacket);
+                sendShriek(session, origin);
                 return;
             }
             case PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER -> {
@@ -487,5 +470,31 @@ public class JavaLevelEventTranslator extends PacketTranslator<ClientboundLevelE
         stringPacket.setMolangVariablesJson(Optional.empty());
         stringPacket.setUniqueEntityId(-1);
         session.sendUpstreamPacket(stringPacket);
+    }
+
+    static void sendShriek(GeyserSession session, Vector3i origin) {
+        LevelEventGenericPacket levelEventPacket = new LevelEventGenericPacket();
+        levelEventPacket.setType(org.cloudburstmc.protocol.bedrock.data.LevelEvent.PARTICLE_SCULK_SHRIEK);
+        levelEventPacket.setTag(
+            NbtMap.builder()
+                .putInt("originX", origin.getX())
+                .putInt("originY", origin.getY())
+                .putInt("originZ", origin.getZ())
+                .build()
+        );
+        session.sendUpstreamPacket(levelEventPacket);
+
+        if (session.getGeyser().getWorldManager().blockAt(session, origin).getValue(Properties.WATERLOGGED, false)) {
+            return;
+        }
+
+        LevelSoundEventPacket soundEventPacket = new LevelSoundEventPacket();
+        soundEventPacket.setSound(SoundEvent.SCULK_SHRIEKER_SHRIEK);
+        soundEventPacket.setPosition(origin.toFloat());
+        soundEventPacket.setExtraData(-1);
+        soundEventPacket.setIdentifier("");
+        soundEventPacket.setBabySound(false);
+        soundEventPacket.setRelativeVolumeDisabled(false);
+        session.sendUpstreamPacket(soundEventPacket);
     }
 }
