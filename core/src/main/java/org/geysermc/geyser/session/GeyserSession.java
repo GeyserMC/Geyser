@@ -419,6 +419,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private ScheduledFuture<?> containerOutputFuture;
 
     /**
+     * Scheduled open of a pending replacement inventory after the close acknowledgement delay.
+     */
+    @Setter
+    private ScheduledFuture<?> pendingInventoryOpenFuture;
+
+    /**
      * Stores session collision
      */
     private final CollisionManager collisionManager;
@@ -1324,6 +1330,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public void disconnect(Component reason) {
+        InventoryUtils.cancelPendingInventoryOpen(this);
         if (!closed) {
             loggedIn = false;
 
