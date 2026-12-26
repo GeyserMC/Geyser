@@ -174,6 +174,7 @@ public interface ComponentHasher {
     MinecraftHasher<NBTComponent<?>> NBT_COMPONENT = component(builder -> builder
         .accept("nbt", MinecraftHasher.STRING, NBTComponent::nbtPath)
         .optional("interpret", MinecraftHasher.BOOL, NBTComponent::interpret, false)
+        .optional("plain", MinecraftHasher.BOOL, NBTComponent::plain, false)
         .optionalNullable("separator", COMPONENT, NBTComponent::separator)
         .accept(NbtComponentType.NBT_COMPONENT_SOURCE_MAP_BUILDER, Function.identity()));
 
