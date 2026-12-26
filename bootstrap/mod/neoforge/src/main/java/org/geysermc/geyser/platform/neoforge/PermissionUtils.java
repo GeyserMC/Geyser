@@ -25,9 +25,8 @@
 
 package org.geysermc.geyser.platform.neoforge;
 
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permission;
-import net.minecraft.server.permissions.PermissionCheck;
-import net.minecraft.server.permissions.Permissions;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
@@ -69,11 +68,11 @@ public class PermissionUtils {
         return PermissionNodeMixin.geyser$construct(
             node,
             PermissionTypes.BOOLEAN,
-            (player, playerUUID, context) -> switch (permissionDefault) {
+            (target, playerUUID, context) -> switch (permissionDefault) {
                 case TRUE -> true;
                 case FALSE -> false;
                 case NOT_SET -> {
-                    if (player != null) {
+                    if (target instanceof ServerPlayer player) {
                         yield player.createCommandSourceStack().permissions().hasPermission(
                                 new Permission.HasCommandLevel(
                                         Objects.requireNonNull(player.level())
