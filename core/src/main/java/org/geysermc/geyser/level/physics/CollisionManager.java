@@ -52,9 +52,12 @@ import org.geysermc.geyser.translator.collision.SolidCollision;
 import org.geysermc.geyser.translator.collision.fixes.ScaffoldingCollision;
 import org.geysermc.geyser.util.BlockUtils;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
+import java.util.function.DoublePredicate;
 
 public class CollisionManager {
     public static final BlockCollision SOLID_COLLISION = new SolidCollision(null);
@@ -225,7 +228,7 @@ public class CollisionManager {
 
         if (!newOnGround) {
             // Trim the position to prevent rounding errors that make Java think we are clipping into a block
-            position = Vector3d.from(position.getX(), Double.parseDouble(DECIMAL_FORMAT.format(position.getY())), position.getZ());
+            position = Vector3d.from(position.getX(), trimY(position.getY(), this::collidesWhenRaisedBy), position.getZ());
         }
 
         return new CollisionResult(position, TriState.byBoolean(onGround));
@@ -295,6 +298,42 @@ public class CollisionManager {
         }
 
         updateScaffoldingFlags(true);
+    }
+
+    /**
+     * Trims a Y coordinate to five decimals. Rounding up can move the top of the bounding box into the block above,
+     * for example when a swimming player's head touches the ceiling of a one block high gap. Java then rejects the
+     * movement, so in that case the coordinate is rounded down instead.
+     *
+     * @param y the Y coordinate of the bottom of the bounding box
+     * @param collidesWhenRaisedBy whether the bounding box would intersect a block if raised by the given distance
+     * @return the trimmed Y coordinate
+     */
+    static double trimY(double y, DoublePredicate collidesWhenRaisedBy) {
+        double trimmed = Double.parseDouble(DECIMAL_FORMAT.format(y));
+        if (trimmed > y && collidesWhenRaisedBy.test(trimmed - y)) {
+            return BigDecimal.valueOf(y).setScale(5, RoundingMode.FLOOR).doubleValue();
+        }
+        return trimmed;
+    }
+
+    /**
+     * @param distance how far to raise the player's bounding box
+     * @return whether the raised bounding box would intersect a block
+     */
+    private boolean collidesWhenRaisedBy(double distance) {
+        BoundingBox raised = playerBoundingBox.clone();
+        raised.translate(0, distance, 0);
+
+        BlockPositionIterator iter = collidableBlocksIterator(session, raised);
+        int[] blocks = session.getGeyser().getWorldManager().getBlocksAt(session, iter);
+        for (iter.reset(); iter.hasNext(); iter.next()) {
+            BlockCollision blockCollision = BlockUtils.getCollision(blocks[iter.getIteration()]);
+            if (blockCollision != null && blockCollision.checkIntersection(iter.getX(), iter.getY(), iter.getZ(), raised)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public Vector3d correctPlayerMovement(Vector3d movement, boolean checkWorld, boolean teleported) {
