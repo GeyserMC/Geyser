@@ -33,7 +33,10 @@ import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.animal.horse.HorseEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundMoveEntityPosPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundMoveVehiclePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundTeleportEntityPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundMoveVehiclePacket;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -44,11 +47,14 @@ import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mock
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class JavaTeleportEntityTranslatorTest {
     @ParameterizedTest
-    @ValueSource(ints = {1, 80})
+    @ValueSource(ints = {1, 64, 65, 80})
     void staleVehicleInputCannotUndoTeleport(int distance) {
         mockSession(context -> {
             var session = context.session();
@@ -75,11 +81,20 @@ public class JavaTeleportEntityTranslatorTest {
             assertFalse(player.acceptVehiclePosition(origin));
             assertFalse(player.acceptVehiclePosition(origin));
 
-            // A tracking delta based on the old position must not replace the teleport target.
-            horse.setPosition(target.toFloat().add(2, 0, 0));
-            assertFalse(player.acceptVehiclePosition(horse.position()));
+            verify(session, distance > 64 ? times(1) : never()).sendDownstreamGamePacket(
+                    new ServerboundMoveVehiclePacket(target, 0, 0, true));
+
+            context.translate(new JavaMoveEntityPosTranslator(), new ClientboundMoveEntityPosPacket(
+                    2, true, 0, false, null, 2, 0, 0));
+            assertEquals(target.toFloat(), horse.position());
             assertTrue(player.acceptVehiclePosition(target.toFloat()));
             assertTrue(player.acceptVehiclePosition(target.toFloat().add(2, 0, 0)));
+
+            context.translate(new JavaMoveVehicleTranslator(), new ClientboundMoveVehiclePacket(origin.toDouble(), 90, 0));
+            assertEquals(origin, horse.position());
+            verify(session).sendDownstreamGamePacket(new ServerboundMoveVehiclePacket(origin.toDouble(), 90, 0, false));
+            assertFalse(player.acceptVehiclePosition(target.toFloat()));
+            assertTrue(player.acceptVehiclePosition(origin));
         });
     }
 }

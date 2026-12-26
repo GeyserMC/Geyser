@@ -49,6 +49,8 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.LivingEntity;
+import org.geysermc.geyser.entity.type.living.animal.horse.AbstractHorseEntity;
+import org.geysermc.geyser.entity.type.living.animal.horse.LlamaEntity;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
@@ -584,8 +586,14 @@ public class SessionPlayerEntity extends PlayerEntity {
         this.vehicleJumpStrength = MathUtils.constrain(vehicleJumpStrength, 0, 100);
     }
 
+    // Like a local Java driver, Bedrock owns movement between explicit teleports and corrections.
+    public boolean controlsPredictedVehicle(Entity entity) {
+        return vehicle == entity && session.isInClientPredictedVehicle() && entity.getVehicle() == null
+                && (entity instanceof BoatEntity || entity instanceof AbstractHorseEntity && !(entity instanceof LlamaEntity))
+                && !entity.getPassengers().isEmpty() && entity.getPassengers().getFirst() == this;
+    }
+
     public void correctVehiclePrediction(Vector3f previousPosition) {
-        // Keep the destination separate from tracking deltas based on the old position.
         Vector3f target = vehicle.position();
         sendVehicleCorrection(target);
         vehicleCorrectionTarget = target.equals(previousPosition) ? null : target;

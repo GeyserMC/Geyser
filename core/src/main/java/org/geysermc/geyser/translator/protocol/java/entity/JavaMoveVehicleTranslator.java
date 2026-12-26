@@ -25,12 +25,14 @@
 
 package org.geysermc.geyser.translator.protocol.java.entity;
 
+import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundMoveVehiclePacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundMoveVehiclePacket;
 
 @Translator(packet = ClientboundMoveVehiclePacket.class)
 public class JavaMoveVehicleTranslator extends PacketTranslator<ClientboundMoveVehiclePacket> {
@@ -44,7 +46,12 @@ public class JavaMoveVehicleTranslator extends PacketTranslator<ClientboundMoveV
             clientVehicle.getVehicleComponent().moveAbsolute(packet.getPosition());
         }
 
+        Vector3f previousPosition = entity.position();
         entity.moveAbsolute(packet.getPosition().toFloat(), packet.getYRot(), packet.getXRot(), false, true);
-        // TODO send serverbound move vehicle packet
+        if (session.getPlayerEntity().controlsPredictedVehicle(entity)) {
+            session.getPlayerEntity().correctVehiclePrediction(previousPosition);
+            session.sendDownstreamGamePacket(new ServerboundMoveVehiclePacket(
+                    packet.getPosition(), packet.getYRot(), packet.getXRot(), entity.isOnGround()));
+        }
     }
 }
