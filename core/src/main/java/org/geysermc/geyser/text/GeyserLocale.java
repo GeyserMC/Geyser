@@ -35,10 +35,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.stream.Stream;
 
 public class GeyserLocale {
     public static final String SYSTEM_LOCALE = "system";
@@ -114,6 +117,29 @@ public class GeyserLocale {
 
     private static @Nullable String loadGeyserLocale(String locale, GeyserBootstrap bootstrap) {
         locale = formatLocale(locale);
+        String loadedLocale = loadGeyserLocaleFromResources(locale, bootstrap);
+        if (loadedLocale != null) {
+            return loadedLocale;
+        }
+
+        // Bedrock only ships a single country variant for most languages, so if the requested variant
+        // doesn't exist, fall back to another variant of the same language (e.g. de_CH -> de_DE).
+        for (String fallbackLocale : getFallbackLocales(locale)) {
+            loadedLocale = loadGeyserLocaleFromResources(fallbackLocale, bootstrap);
+            if (loadedLocale != null) {
+                bootstrap.getGeyserLogger().debug("Missing locale: " + locale + "; using " + loadedLocale + " instead");
+                return loadedLocale;
+            }
+        }
+
+        // Don't warn on missing locales if a local file has been found
+        if (!Files.exists(localLocalePath(locale, bootstrap))) {
+            bootstrap.getGeyserLogger().debug("Missing locale: " + locale);
+        }
+        return null;
+    }
+
+    private static @Nullable String loadGeyserLocaleFromResources(String locale, GeyserBootstrap bootstrap) {
         // Don't load the locale if it's already loaded.
         if (LOCALE_MAPPINGS.containsKey(locale)) {
             return locale;
@@ -121,14 +147,8 @@ public class GeyserLocale {
 
         Properties localeProp = new Properties();
 
-        File localLanguage;
-        Path localFolder = bootstrap.getConfigFolder().resolve("languages");
-        if (Files.exists(localFolder)) {
-            localLanguage = localFolder.resolve(locale + ".properties").toFile();
-        } else {
-            localLanguage = null;
-        }
-        boolean validLocalLanguage = localLanguage != null && localLanguage.exists();
+        Path localLanguage = localLocalePath(locale, bootstrap);
+        boolean validLocalLanguage = Files.exists(localLanguage);
 
         InputStream localeStream = bootstrap.getResourceOrNull("languages/texts/" + locale + ".properties");
 
@@ -148,18 +168,13 @@ public class GeyserLocale {
                     localeStream.close();
                 } catch (IOException ignored) {}
             }
-        } else {
-            if (!validLocalLanguage) {
-                // Don't warn on missing locales if a local file has been found
-                bootstrap.getGeyserLogger().debug("Missing locale: " + locale);
-            }
         }
 
         // Load any language overrides that exist after, to override any strings that we just added
         // By loading both, we ensure that if a language string doesn't exist in the custom properties folder,
         // it's loaded from our jar
         if (validLocalLanguage) {
-            try (InputStreamReader stream = new InputStreamReader(new FileInputStream(localLanguage), StandardCharsets.UTF_8)) {
+            try (Reader stream = Files.newBufferedReader(localLanguage, StandardCharsets.UTF_8)) {
                 localeProp.load(stream);
             } catch (IOException e) {
                 String message = "Unable to load custom language override!";
@@ -169,6 +184,32 @@ public class GeyserLocale {
             LOCALE_MAPPINGS.putIfAbsent(locale, localeProp);
         }
         return localeProp.isEmpty() ? null : locale;
+    }
+
+    private static Path localLocalePath(String locale, GeyserBootstrap bootstrap) {
+        return bootstrap.getConfigFolder().resolve("languages").resolve(locale + ".properties");
+    }
+
+    /**
+     * Gets other variants of the same language to try when the requested one isn't available,
+     * e.g. de_CH -> de_DE. The language's own country (fr_FR, pt_PT) is tried first, then the rest alphabetically.
+     *
+     * @param locale the formatted locale that could not be loaded
+     * @return the locale variants to try, in a deterministic order
+     */
+    private static List<String> getFallbackLocales(String locale) {
+        if (locale.length() != 5 || locale.charAt(2) != '_') {
+            return List.of();
+        }
+        String language = locale.substring(0, 2);
+        Stream<String> otherVariants = Arrays.stream(Locale.getAvailableLocales())
+                .filter(candidate -> candidate.getLanguage().equals(language) && !candidate.getCountry().isEmpty())
+                .map(candidate -> formatLocale(candidate.getLanguage() + "_" + candidate.getCountry()))
+                .sorted();
+        return Stream.concat(Stream.of(formatLocale(language + "_" + language)), otherVariants)
+                .filter(candidate -> !candidate.equals(locale))
+                .distinct()
+                .toList();
     }
 
     /**
