@@ -40,6 +40,8 @@ public class JavaSoundEntityTranslator extends PacketTranslator<ClientboundSound
         if (entity == null) {
             return;
         }
-        SoundUtils.playSound(session, packet.getSound(), entity, packet.getVolume(), packet.getPitch());
+        var sound = SoundUtils.translatePlaySound(SoundUtils.getKey(packet.getSound()), entity, packet.getVolume(), packet.getPitch());
+        session.getSoundCache().record(packet.getCategory(), sound.getSound());
+        session.sendUpstreamPacket(sound);
     }
 }

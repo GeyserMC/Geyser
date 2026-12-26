@@ -37,20 +37,25 @@ public class JavaStopSoundTranslator extends PacketTranslator<ClientboundStopSou
 
     @Override
     public void translate(GeyserSession session, ClientboundStopSoundPacket packet) {
-        // Runs if all sounds are stopped
-        if (packet.getSound() == null) {
+        if (packet.getSound() != null) {
+            stopSound(session, SoundUtils.translateSoundEvent(packet.getSound()).sound());
+        } else if (packet.getCategory() != null) {
+            for (String sound : session.getSoundCache().remove(packet.getCategory())) {
+                stopSound(session, sound);
+            }
+        } else {
+            session.getSoundCache().clear();
             StopSoundPacket stopPacket = new StopSoundPacket();
             stopPacket.setStoppingAllSound(true);
             stopPacket.setSoundName("");
             session.sendUpstreamPacket(stopPacket);
-            return;
         }
+    }
 
-        StopSoundPacket stopSoundPacket = new StopSoundPacket();
-        stopSoundPacket.setSoundName(SoundUtils.translateSoundEvent(packet.getSound()).sound());
-        stopSoundPacket.setStoppingAllSound(false);
-
-        session.sendUpstreamPacket(stopSoundPacket);
-        session.getGeyser().getLogger().debug("[StopSound] Stopped " + packet.getSound() + " -> " + stopSoundPacket.getSoundName());
+    private static void stopSound(GeyserSession session, String sound) {
+        session.getSoundCache().remove(sound);
+        StopSoundPacket stopPacket = new StopSoundPacket();
+        stopPacket.setSoundName(sound);
+        session.sendUpstreamPacket(stopPacket);
     }
 }
