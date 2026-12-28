@@ -38,6 +38,7 @@ import org.geysermc.geyser.api.pack.ResourcePackManifest;
 import java.lang.reflect.Type;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.UUID;
 
 public record GeyserResourcePackManifest(
@@ -74,7 +75,8 @@ public record GeyserResourcePackManifest(
 
     static <T> Collection<T> ensureNonNull(Collection<T> collection) {
         if (collection == null) return Collections.emptyList();
-        return Collections.unmodifiableCollection(collection);
+        // Gson reads a trailing comma in a list as null
+        return collection.stream().filter(Objects::nonNull).toList();
     }
 
     @JsonAdapter(value = Version.VersionDeserializer.class)
