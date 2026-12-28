@@ -25,15 +25,36 @@
 
 package org.geysermc.geyser.api.event.bedrock;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
+
+import java.net.SocketAddress;
 
 /**
  * Called when Geyser session connected to a Java remote server and is in a play-ready state.
  * @since 2.1.1
  */
 public final class SessionJoinEvent extends ConnectionEvent {
+    private final @Nullable SocketAddress netherNetListenerAddress;
+
     public SessionJoinEvent(GeyserConnection connection) {
+        this(connection, null);
+    }
+
+    public SessionJoinEvent(GeyserConnection connection, @Nullable SocketAddress netherNetListenerAddress) {
         super(connection);
+        this.netherNetListenerAddress = netherNetListenerAddress;
+    }
+
+    /**
+     * The local address of the NetherNet listener that accepted this connection.
+     * This stays independent of the selected media path.
+     *
+     * @return the listener address, or null if unavailable or not using NetherNet
+     * @since 2.13.0
+     */
+    public @Nullable SocketAddress netherNetListenerAddress() {
+        return netherNetListenerAddress;
     }
 }
