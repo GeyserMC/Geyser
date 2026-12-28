@@ -25,8 +25,10 @@
 
 package org.geysermc.geyser.network.bedrock;
 
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.util.concurrent.Promise;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.compat.BedrockCompat;
@@ -47,6 +49,7 @@ import org.geysermc.geyser.Constants;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionInitializeEvent;
+import org.geysermc.geyser.network.bedrock.nethernet.NetherNetPeer;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
@@ -55,6 +58,7 @@ import org.geysermc.geyser.util.LoginEncryptionUtils;
 import org.geysermc.geyser.util.VersionCheckUtils;
 
 import java.util.OptionalInt;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Handles the login sequence, then hands the connection to {@link UpstreamPacketHandler}. Any packet but the one
@@ -199,17 +203,54 @@ public class LoginPacketHandler extends LoggingPacketHandler {
     }
 
     private void finishLogin() {
-        if (geyser.getSessionManager().isXuidAlreadyPending(session.xuid()) || geyser.getSessionManager().sessionByXuid(session.xuid()) != null) {
-            session.disconnect(GeyserLocale.getLocaleStringLog("geyser.auth.already_loggedin", session.bedrockUsername()));
-            return;
-        }
-
         // Set the block translation based off of version
         session.setBlockMappings(BlockRegistries.BLOCKS.forVersion(loginProtocolVersion));
         session.setItemMappings(Registries.ITEMS.forVersion(loginProtocolVersion));
 
-        geyser.getSessionManager().addPendingSession(session);
+        if (geyser.getSessionManager().tryAddPendingSession(session)) {
+            initializeSession();
+            return;
+        }
 
+        // A client may reconnect before NetherNet has timed out the silent old path.
+        // Never evict it, shorten its recovery window or wait behind another login.
+        GeyserSession previous = geyser.getSessionManager().sessionByXuid(session.xuid());
+        if (previous != null && session.getUpstream().getSession().getPeer() instanceof NetherNetPeer peer
+                && previous.getUpstream().getSession().getPeer() instanceof NetherNetPeer old
+                && old.inboundIdleMillis() >= 5000 && geyser.config().advanced().bedrock().validateBedrockLogin()) {
+            Channel channel = peer.getChannel();
+            Promise<Boolean> signal = channel.eventLoop().newPromise();
+            if (geyser.getSessionManager().awaitRemoval(previous, signal)) {
+                waitForPrevious(channel, signal);
+                return;
+            }
+        }
+        rejectDuplicate();
+    }
+
+    private void waitForPrevious(Channel channel, Promise<Boolean> signal) {
+        var timeout = channel.eventLoop().schedule(() -> signal.trySuccess(false), 20, TimeUnit.SECONDS);
+        channel.closeFuture().addListener(closed -> signal.cancel(false));
+        signal.addListener(done -> {
+            timeout.cancel(false);
+            if (session.isClosed() || !channel.isActive()) {
+                return;
+            }
+            if (geyser.isShuttingDown() || geyser.isReloading()) {
+                session.disconnect(GeyserLocale.getLocaleStringLog("geyser.core.shutdown.kick.message"));
+            } else if (Boolean.TRUE.equals(done.getNow()) && geyser.getSessionManager().tryAddPendingSession(session)) {
+                initializeSession();
+            } else {
+                rejectDuplicate();
+            }
+        });
+    }
+
+    private void rejectDuplicate() {
+        session.disconnect(GeyserLocale.getLocaleStringLog("geyser.auth.already_loggedin", session.bedrockUsername()));
+    }
+
+    private void initializeSession() {
         // Fire SessionInitializeEvent here as we now know the client data
         geyser.eventBus().fire(new SessionInitializeEvent(session));
         session.getNetwork().defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.INITIALIZED);

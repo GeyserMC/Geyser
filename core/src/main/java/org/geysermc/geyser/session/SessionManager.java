@@ -26,6 +26,7 @@
 package org.geysermc.geyser.session;
 
 import com.google.common.collect.ImmutableList;
+import io.netty.util.concurrent.Promise;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -52,26 +53,48 @@ public final class SessionManager {
     @Getter
     private final Map<UUID, GeyserSession> sessions = new ConcurrentHashMap<>();
 
-    /**
-     * Called once the player has successfully authenticated to the Geyser server.
-     */
-    public void addPendingSession(GeyserSession session) {
-        pendingSessions.add(session);
+    private final Map<GeyserSession, Promise<Boolean>> waiting = new ConcurrentHashMap<>();
+
+    // Check and reserve the XUID atomically, including during the pending -> active transition.
+    public synchronized boolean tryAddPendingSession(GeyserSession session) {
+        if (isXuidAlreadyPending(session.xuid()) || sessionByXuid(session.xuid()) != null) {
+            return false;
+        }
+        return pendingSessions.add(session);
+    }
+
+    // Notify at most one reconnect, and only after the exact previous session has left.
+    public synchronized boolean awaitRemoval(GeyserSession previous, Promise<Boolean> signal) {
+        if (sessions.get(previous.getPlayerEntity().uuid()) != previous) {
+            signal.trySuccess(true);
+        } else if (waiting.putIfAbsent(previous, signal) != null) {
+            return false;
+        } else {
+            signal.addListener(done -> waiting.remove(previous, signal));
+        }
+        return true;
     }
 
     /**
      * Called once a player has successfully logged into their Java server.
      */
-    public void addSession(UUID uuid, GeyserSession session) {
+    public synchronized void addSession(UUID uuid, GeyserSession session) {
         pendingSessions.remove(session);
         sessions.put(uuid, session);
     }
 
     public void removeSession(GeyserSession session) {
         UUID uuid = session.getPlayerEntity().uuid();
-        if (uuid == null || sessions.remove(uuid) == null) {
-            // Connection was likely pending
-            pendingSessions.remove(session);
+        Promise<Boolean> signal;
+        synchronized (this) {
+            if (uuid == null || !sessions.remove(uuid, session)) {
+                pendingSessions.remove(session);
+                return;
+            }
+            signal = waiting.remove(session);
+        }
+        if (signal != null) {
+            signal.trySuccess(true);
         }
     }
 

@@ -38,12 +38,14 @@ import org.cloudburstmc.protocol.bedrock.packet.LoginPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundLoadingScreenPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.network.bedrock.nethernet.NetherNetPeer;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.BlockMappings;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.SessionManager;
+import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.util.LoginEncryptionUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +54,8 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -71,6 +75,7 @@ class LoginPacketHandlerTest {
 
     private GeyserImpl geyser;
     private MockedStatic<GeyserImpl> geyserInstance;
+    private MockedStatic<GeyserLocale> locale;
     private MockedStatic<LoginEncryptionUtils> encryption;
     private MockedConstruction<UpstreamPacketHandler> upstreamHandlers;
     private boolean blocksAdded;
@@ -83,6 +88,9 @@ class LoginPacketHandlerTest {
         // Registries reads the instance when first loaded
         geyserInstance = mockStatic(GeyserImpl.class);
         geyserInstance.when(GeyserImpl::getInstance).thenReturn(geyser);
+        locale = mockStatic(GeyserLocale.class);
+        locale.when(() -> GeyserLocale.getLocaleStringLog(anyString(), any(Object[].class))).thenReturn("duplicate");
+        locale.when(() -> GeyserLocale.getLocaleStringLog(anyString())).thenReturn("stopping");
         encryption = mockStatic(LoginEncryptionUtils.class);
         upstreamHandlers = mockConstruction(UpstreamPacketHandler.class);
         // Looked up by the login's protocol version
@@ -100,6 +108,7 @@ class LoginPacketHandlerTest {
         }
         upstreamHandlers.close();
         encryption.close();
+        locale.close();
         geyserInstance.close();
     }
 
@@ -154,6 +163,90 @@ class LoginPacketHandlerTest {
         }
     }
 
+    private Connection previous(long idle) {
+        when(geyser.config().advanced().bedrock().validateBedrockLogin()).thenReturn(true);
+        Connection old = new Connection(false);
+        when(old.netherNet().inboundIdleMillis()).thenReturn(idle);
+        UUID id = UUID.randomUUID();
+        when(old.session.getPlayerEntity().uuid()).thenReturn(id);
+        geyser.getSessionManager().addSession(id, old.session);
+        return old;
+    }
+
+    private Connection reconnect() {
+        Connection next = new Connection(false);
+        next.netherNet();
+        next.handle(requestNetworkSettings());
+        next.handle(login());
+        return next;
+    }
+
+    @Test
+    void onlyOneReconnectCanWaitForANaturalRemoval() {
+        Connection old = previous(8000);
+        Connection next = reconnect();
+        verify(next.upstream, never()).setPacketHandler(any());
+        verify(reconnect().session).disconnect(anyString());
+        next.channel.advanceTimeBy(18, TimeUnit.SECONDS);
+        next.channel.runScheduledPendingTasks();
+        verify(old.session, never()).disconnect(anyString());
+        geyser.getSessionManager().removeSession(old.session);
+        next.channel.runPendingTasks();
+        next.assertHandedOver();
+        verify(reconnect().session).disconnect(anyString()); // now pending
+    }
+
+    @Test
+    void aLateCloseCannotRemoveAReplacement() {
+        Connection old = previous(10000);
+        Connection replacement = new Connection(false);
+        UUID id = old.session.getPlayerEntity().uuid();
+        when(replacement.session.getPlayerEntity().uuid()).thenReturn(id);
+        geyser.getSessionManager().removeSession(old.session);
+        geyser.getSessionManager().addSession(id, replacement.session);
+        geyser.getSessionManager().removeSession(old.session);
+        verify(reconnect().session).disconnect("duplicate");
+    }
+
+    @Test
+    void liveAndUnvalidatedDuplicatesDoNotWait() {
+        Connection old = previous(0);
+        verify(reconnect().session).disconnect(anyString());
+        when(old.netherNet().inboundIdleMillis()).thenReturn(10000L);
+        when(geyser.config().advanced().bedrock().validateBedrockLogin()).thenReturn(false);
+        verify(reconnect().session).disconnect(anyString());
+        verify(old.session, never()).disconnect(anyString());
+    }
+
+    @Test
+    void timeoutDoesNotRemoveTheOriginalOrAdmitTheRetryLater() {
+        Connection old = previous(8000);
+        Connection next = reconnect();
+        next.channel.advanceTimeBy(21, TimeUnit.SECONDS);
+        next.channel.runScheduledPendingTasks();
+        verify(next.session).disconnect(anyString());
+        verify(old.session, never()).disconnect(anyString());
+        geyser.getSessionManager().removeSession(old.session);
+        next.channel.runPendingTasks();
+        verify(next.upstream, never()).setPacketHandler(any());
+    }
+
+    @Test
+    void closedWaiterFreesItsPlaceAndReloadDoesNotAdmitAnyone() {
+        Connection old = previous(9000);
+        Connection gone = reconnect();
+        gone.channel.close();
+        gone.channel.runPendingTasks();
+        Connection next = reconnect();
+        verify(next.session, never()).disconnect(anyString());
+        when(geyser.isReloading()).thenReturn(true);
+        geyser.getSessionManager().removeSession(old.session);
+        next.channel.runPendingTasks();
+        verify(next.session).disconnect("stopping");
+        verify(gone.upstream, never()).setPacketHandler(any());
+        verify(next.upstream, never()).setPacketHandler(any());
+    }
+
     private static RequestNetworkSettingsPacket requestNetworkSettings() {
         RequestNetworkSettingsPacket packet = new RequestNetworkSettingsPacket();
         packet.setProtocolVersion(VERSION);
@@ -187,6 +280,13 @@ class LoginPacketHandlerTest {
             upstream = session.getUpstream().getSession();
             encryption.when(() -> LoginEncryptionUtils.encryptPlayerConnection(eq(session), any())).thenReturn(encrypted);
             handler = new LoginPacketHandler(geyser, session);
+        }
+
+        NetherNetPeer netherNet() {
+            NetherNetPeer peer = mock(NetherNetPeer.class);
+            when(upstream.getPeer()).thenReturn(peer);
+            when(peer.getChannel()).thenReturn(channel);
+            return peer;
         }
 
         void handle(BedrockPacket packet) {
