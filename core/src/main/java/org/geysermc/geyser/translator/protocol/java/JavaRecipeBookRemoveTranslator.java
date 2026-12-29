@@ -39,7 +39,11 @@ public class JavaRecipeBookRemoveTranslator extends PacketTranslator<Clientbound
 
     @Override
     public void translate(GeyserSession session, ClientboundRecipeBookRemovePacket packet) {
-        List<String> recipes = getBedrockRecipes(session, packet.getRecipes());
+        remove(session, packet.getRecipes());
+    }
+
+    static void remove(GeyserSession session, int[] javaRecipeIds) {
+        List<String> recipes = getBedrockRecipes(session, javaRecipeIds);
         if (recipes.isEmpty()) {
             // Sending an empty list here will crash the client as of 1.20.60
             return;
@@ -50,13 +54,13 @@ public class JavaRecipeBookRemoveTranslator extends PacketTranslator<Clientbound
         session.sendUpstreamPacket(recipesPacket);
     }
 
-    private List<String> getBedrockRecipes(GeyserSession session, int[] javaRecipeIds) {
+    private static List<String> getBedrockRecipes(GeyserSession session, int[] javaRecipeIds) {
         List<String> recipes = new ArrayList<>();
         for (int javaIdentifier : javaRecipeIds) {
             List<String> bedrockRecipes = session.getJavaToBedrockRecipeIds().get(javaIdentifier);
-            // Some recipes are not (un)lockable on Bedrock edition, like furnace or stonecutter recipes.
-            // So we don't store/send these.
-            if (bedrockRecipes != null) {
+            // Only send a removal for an active, lockable recipe.
+            if (bedrockRecipes != null && !bedrockRecipes.isEmpty() && !(bedrockRecipes instanceof LockedRecipeIds)) {
+                session.getJavaToBedrockRecipeIds().put(javaIdentifier, new LockedRecipeIds(bedrockRecipes));
                 recipes.addAll(bedrockRecipes);
             }
         }
