@@ -27,6 +27,7 @@ package org.geysermc.geyser.platform.spigot;
 
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.event.server.ServerListPingEvent;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -59,6 +60,14 @@ public final class ReflectedNames {
             return Bukkit.class.getMethod("motd");
         } catch (Throwable e) {
             throw new RuntimeException("Could not find component motd method! Please report this issue.", e);
+        }
+    }
+
+    static @Nullable Method contactGetter() {
+        try {
+            return Server.class.getMethod("getContact");
+        } catch (NoSuchMethodException e) {
+            return null;
         }
     }
 

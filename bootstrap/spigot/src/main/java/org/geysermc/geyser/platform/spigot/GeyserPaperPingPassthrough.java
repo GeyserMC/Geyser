@@ -49,6 +49,10 @@ public final class GeyserPaperPingPassthrough implements IGeyserPingPassthrough 
     private static final Constructor<PaperServerListPingEvent> EVENT_CONSTRUCTOR = ReflectedNames.paperServerListPingEventConstructor();
     // https://jd.papermc.io/paper/1.19.2/com/destroystokyo/paper/event/server/PaperServerListPingEvent.html
     private static final boolean CHAT_PREVIEWS = EVENT_CONSTRUCTOR.getParameters()[2].getType() == boolean.class;
+    // Paper 26.4 added a nullable server contact after the icon.
+    private static final boolean SERVER_CONTACT = EVENT_CONSTRUCTOR.getParameterCount() == 8
+        && EVENT_CONSTRUCTOR.getParameterTypes()[7] == String.class;
+    private static final @Nullable Method CONTACT_GETTER = SERVER_CONTACT ? ReflectedNames.contactGetter() : null;
     private static final Method MOTD_COMPONENT_GETTER = ReflectedNames.motdGetter();
 
     private final GeyserSpigotLogger logger;
@@ -67,6 +71,11 @@ public final class GeyserPaperPingPassthrough implements IGeyserPingPassthrough 
                 event = EVENT_CONSTRUCTOR.newInstance(new GeyserStatusClient(inetSocketAddress),
                     MOTD_COMPONENT_GETTER.invoke(null), false, Bukkit.getOnlinePlayers().size(),
                     Bukkit.getMaxPlayers(), Bukkit.getVersion(), GameProtocol.getJavaProtocolVersion(), null);
+            } else if (SERVER_CONTACT) {
+                event = EVENT_CONSTRUCTOR.newInstance(new GeyserStatusClient(inetSocketAddress),
+                    MOTD_COMPONENT_GETTER.invoke(null), Bukkit.getOnlinePlayers().size(),
+                    Bukkit.getMaxPlayers(), Bukkit.getVersion(), GameProtocol.getJavaProtocolVersion(), null,
+                    CONTACT_GETTER == null ? null : CONTACT_GETTER.invoke(Bukkit.getServer()));
             } else {
                 event = EVENT_CONSTRUCTOR.newInstance(new GeyserStatusClient(inetSocketAddress),
                     MOTD_COMPONENT_GETTER.invoke(null), Bukkit.getOnlinePlayers().size(),
