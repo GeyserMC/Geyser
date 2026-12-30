@@ -34,7 +34,6 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
 
 public sealed interface ParticleColor {
 
@@ -84,7 +83,6 @@ public sealed interface ParticleColor {
 
         @Override
         public int apply(ParticleRandomization randomization) {
-            ThreadLocalRandom random = ThreadLocalRandom.current();
             if (values.isEmpty()) {
                 // Used by the NOTE particle - we need to pick a random colour
                 // This estimates https://mcsrc.dev/2/26.4-snapshot-8/net/minecraft/client/particle/NoteParticle#L19-21
@@ -96,7 +94,7 @@ public sealed interface ParticleColor {
                 int blue = (int) (Math.max(0.0, Math.sin((baseColor + 0.6666667) * PHASE) * 0.65 + 0.35) * 255);
                 return red << 16 | green << 8 | blue;
             }
-            return values.get(random.nextInt(values.size()));
+            return values.get(randomization.random().nextInt(values.size()));
         }
     }
 }

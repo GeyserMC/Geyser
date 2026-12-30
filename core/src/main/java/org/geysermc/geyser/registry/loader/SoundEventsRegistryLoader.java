@@ -45,9 +45,7 @@ public class SoundEventsRegistryLoader extends EffectRegistryLoader<Map<LevelEve
 
     @Override
     public Map<LevelEvent, LevelEventTranslator> load(String input) {
-        this.loadFile(input);
-
-        JsonObject effectsJson = this.loadFile(input);
+        JsonObject effectsJson = this.loadFile(input).getAsJsonObject();
         Map<LevelEvent, LevelEventTranslator> soundEffects = new Object2ObjectOpenHashMap<>();
         for (Map.Entry<String, JsonElement> entry : effectsJson.entrySet()) {
             JsonObject node = entry.getValue().getAsJsonObject();
