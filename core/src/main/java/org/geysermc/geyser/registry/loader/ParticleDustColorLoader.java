@@ -28,6 +28,7 @@ package org.geysermc.geyser.registry.loader;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import org.geysermc.geyser.util.ColorUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,10 +42,11 @@ public class ParticleDustColorLoader extends EffectRegistryLoader<List<List<Floa
         JsonArray array = loadFile(input).getAsJsonArray();
 
         for (JsonElement state : array) {
+            int argb = state.getAsInt();
             List<Float> stateColours = new ObjectArrayList<>();
-            for (JsonElement colour : state.getAsJsonArray()) {
-                stateColours.add(colour.getAsFloat());
-            }
+            stateColours.add(ColorUtils.argbRed(argb) / 255.0F);
+            stateColours.add(ColorUtils.argbGreen(argb) / 255.0F);
+            stateColours.add(ColorUtils.argbBlue(argb) / 255.0F);
             colours.add(Collections.unmodifiableList(stateColours));
         }
 
