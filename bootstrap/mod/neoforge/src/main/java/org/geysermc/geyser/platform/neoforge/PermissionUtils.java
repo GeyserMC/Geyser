@@ -72,6 +72,8 @@ public class PermissionUtils {
                 case TRUE -> true;
                 case FALSE -> false;
                 case NOT_SET -> {
+                    System.out.println("target: " + (target == null ? null : target.getClass().getName()));
+
                     if (target instanceof ServerPlayer player) {
                         yield player.createCommandSourceStack().permissions().hasPermission(
                                 new Permission.HasCommandLevel(
