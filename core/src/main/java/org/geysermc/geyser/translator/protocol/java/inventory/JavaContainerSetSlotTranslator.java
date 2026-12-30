@@ -32,6 +32,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.ShapedRe
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 import org.geysermc.geyser.GeyserLogger;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.InventoryHolder;
@@ -207,6 +208,9 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             return;
         }
         GeyserSession session = holder.session();
+        if (session.client().supports(ClientCapability.SERVER_RESULTS)) {
+            return; // Doesn't need a recipe to show the output
+        }
 
         // Only process the most recent output result, and cancel the previous one.
         if (session.getContainerOutputFuture() != null) {

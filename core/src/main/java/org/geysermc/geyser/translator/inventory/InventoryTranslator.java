@@ -301,6 +301,41 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         inventory.resetNextStateId();
     }
 
+    /**
+     * Sends the click of a custom client to the Java server, then updates the slots it could have changed.
+     *
+     * @param session the session that clicked
+     * @param inventory the inventory that was clicked
+     * @param slotData the Bedrock slot that was clicked
+     * @param click the type of click
+     */
+    public final void translateClick(GeyserSession session, Type inventory, ItemStackRequestSlotData slotData, Click click) {
+        int slot = bedrockSlotToJava(slotData);
+        if (isCursor(slotData) || slot < 0 || slot >= inventory.getSize()) {
+            return;
+        }
+
+        ClickPlan plan = new ClickPlan(session, this, inventory);
+        try {
+            plan.add(click, slot);
+            executeClick(session, inventory, plan, slot, click);
+        } catch (ClickPlan.ClickLimitException e) {
+            session.getGeyser().getLogger().debug("Not sending a click of " + session.bedrockUsername() + ": " + e.getMessage());
+        }
+        inventory.resetNextStateId();
+
+        InventoryUtils.updateCursor(session);
+        IntSet slots = plan.getSimulatedSlots();
+        slots.add(slot);
+        for (int changedSlot : slots) {
+            updateSlot(session, inventory, changedSlot);
+        }
+    }
+
+    protected void executeClick(GeyserSession session, Type inventory, ClickPlan plan, int slot, Click click) {
+        plan.execute(true);
+    }
+
     public ItemStackResponse translateRequest(GeyserSession session, Type inventory, ItemStackRequest request) {
         ClickPlan plan = new ClickPlan(session, this, inventory);
         IntSet affectedSlots = new IntOpenHashSet();

@@ -34,6 +34,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.inventory.AnvilContainer;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
@@ -69,8 +70,9 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
         int targetSlot = getTargetSlot(anvilContainer, session);
         for (int i = 0; i < translator.size; i++) {
             final int bedrockSlot = translator.javaSlotToBedrock(i);
-            if (bedrockSlot == 50)
+            if (bedrockSlot == 50 && !session.client().supports(ClientCapability.SERVER_RESULTS)) {
                 continue;
+            }
             if (i == targetSlot) {
                 updateTargetSlot(translator, session, anvilContainer, targetSlot);
             } else {
@@ -155,7 +157,9 @@ public class AnvilInventoryUpdater extends InventoryUpdater {
 
     private void updateTargetSlot(InventoryTranslator<?> translator, GeyserSession session, AnvilContainer anvilContainer, int slot) {
         ItemData itemData = anvilContainer.getItem(slot).getItemData(session);
-        itemData = hijackRepairCost(session, anvilContainer, itemData);
+        if (!session.client().supports(ClientCapability.SERVER_RESULTS)) {
+            itemData = hijackRepairCost(session, anvilContainer, itemData);
+        }
 
         if (slot == 0 && isRenaming(session, anvilContainer, true)) {
             // Can't change the RepairCost because it resets the name field on Bedrock

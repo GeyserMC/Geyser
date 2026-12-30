@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.text;
 
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamColor;
 
 public class ChatColor {
@@ -133,6 +134,27 @@ public class ChatColor {
             case LIGHT_PURPLE -> LIGHT_PURPLE;
             case YELLOW -> YELLOW;
             case WHITE -> WHITE;
+        };
+    }
+
+    public static int rgbColorFor(TeamColor teamColor) {
+        return switch (teamColor) {
+            case BLACK -> NamedTextColor.BLACK.value();
+            case DARK_BLUE -> NamedTextColor.DARK_BLUE.value();
+            case DARK_GREEN -> NamedTextColor.DARK_GREEN.value();
+            case DARK_AQUA -> NamedTextColor.DARK_AQUA.value();
+            case DARK_RED -> NamedTextColor.DARK_RED.value();
+            case DARK_PURPLE -> NamedTextColor.DARK_PURPLE.value();
+            case GOLD -> NamedTextColor.GOLD.value();
+            case GRAY -> NamedTextColor.GRAY.value();
+            case DARK_GRAY -> NamedTextColor.DARK_GRAY.value();
+            case BLUE -> NamedTextColor.BLUE.value();
+            case GREEN -> NamedTextColor.GREEN.value();
+            case AQUA -> NamedTextColor.AQUA.value();
+            case RED -> NamedTextColor.RED.value();
+            case LIGHT_PURPLE -> NamedTextColor.LIGHT_PURPLE.value();
+            case YELLOW -> NamedTextColor.YELLOW.value();
+            case WHITE -> NamedTextColor.WHITE.value();
         };
     }
 }

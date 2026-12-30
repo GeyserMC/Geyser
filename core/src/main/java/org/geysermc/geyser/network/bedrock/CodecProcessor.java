@@ -38,6 +38,7 @@ import org.cloudburstmc.protocol.bedrock.codec.v2168.serializer.PlayerSkinSerial
 import org.cloudburstmc.protocol.bedrock.codec.v2193.serializer.BossEventSerializer_v2193;
 import org.cloudburstmc.protocol.bedrock.codec.v291.serializer.PlayerHotbarSerializer_v291;
 import org.cloudburstmc.protocol.bedrock.codec.v291.serializer.SetEntityLinkSerializer_v291;
+import org.cloudburstmc.protocol.bedrock.codec.v486.serializer.ScriptMessageSerializer_v486;
 import org.cloudburstmc.protocol.bedrock.codec.v557.serializer.SetEntityDataSerializer_v557;
 import org.cloudburstmc.protocol.bedrock.codec.v662.serializer.SetEntityMotionSerializer_v662;
 import org.cloudburstmc.protocol.bedrock.codec.v975.serializer.InventorySlotSerializer_v975;
@@ -248,6 +249,17 @@ public class CodecProcessor {
         }
     };
 
+    /**
+     * Serializer that limits the size of a ScriptMessagePacket from the client.
+     */
+    private static final BedrockPacketSerializer<ScriptMessagePacket> SCRIPT_MESSAGE_SERIALIZER = new ScriptMessageSerializer_v486() {
+        @Override
+        public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, ScriptMessagePacket packet) {
+            packet.setChannel(helper.readStringMaxLen(buffer, 256));
+            packet.setMessage(helper.readStringMaxLen(buffer, 8 * 1024));
+        }
+    };
+
     public static void updateCodec(UpstreamSession upstreamSession, String version) {
         // Support all older 1.26.4x builds
         switch (version) {
@@ -276,7 +288,6 @@ public class CodecProcessor {
             // Illegal bidirectional packets
             .updateSerializer(DebugInfoPacket.class, ILLEGAL_SERIALIZER)
             .updateSerializer(EditorNetworkPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(ScriptMessagePacket.class, ILLEGAL_SERIALIZER)
 
             // Ignored serverbound packets
             .updateSerializer(ClientToServerHandshakePacket.class, IGNORED_SERIALIZER)
@@ -302,6 +313,8 @@ public class CodecProcessor {
             .updateSerializer(InventorySlotPacket.class, INVENTORY_SLOT_SERIALIZER)
             .updateSerializer(MoveEntityAbsolutePacket.class, MOVE_ENTITY_SERIALIZER)
             .updateSerializer(MovePlayerPacket.class, MOVE_PLAYER_SERIALIZER)
+            // Only used for the client handshake
+            .updateSerializer(ScriptMessagePacket.class, SCRIPT_MESSAGE_SERIALIZER)
             // Skips over some unused fields
             .updateSerializer(MobEquipmentPacket.class, MOB_EQUIPMENT_SERIALIZER);
 

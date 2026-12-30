@@ -135,6 +135,7 @@ public abstract class AvatarEntity extends LivingEntity implements GeyserAvatarE
 
         valid = true;
         session.sendUpstreamPacket(addPlayerPacket);
+        updateGlow();
     }
 
     // The player entity already lerps client-sided on bedrock

@@ -28,15 +28,18 @@ package org.geysermc.geyser.item.type;
 import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.item.Potion;
 import org.geysermc.geyser.item.TooltipOptions;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.item.BedrockItemBuilder;
 import org.geysermc.geyser.translator.item.CustomItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
@@ -71,6 +74,13 @@ public class PotionItem extends Item {
             }
         }
         return super.translateToBedrock(session, count, components, mapping, mappings);
+    }
+
+    @Override
+    public void translateComponentsToBedrock(@NonNull GeyserSession session, @NonNull DataComponents components, @NonNull TooltipOptions tooltip, @NonNull BedrockItemBuilder builder) {
+        super.translateComponentsToBedrock(session, components, tooltip, builder);
+
+        translatePotionColor(session, components, builder);
     }
 
     @Override
@@ -131,5 +141,19 @@ public class PotionItem extends Item {
             potionName = "empty";
         }
         return Component.translatable(item.translationKey() + ".effect." + potionName);
+    }
+
+    /**
+     * Adds a custom potion color for clients that support it.
+     *
+     * @param session the session that receives the item
+     * @param components the components of the item
+     * @param builder the builder of the Bedrock item
+     */
+    static void translatePotionColor(GeyserSession session, DataComponents components, BedrockItemBuilder builder) {
+        PotionContents contents = components.get(DataComponentTypes.POTION_CONTENTS);
+        if (contents != null && contents.getCustomColor() != -1 && session.client().supports(ClientCapability.POTION_COLORS)) {
+            builder.putCompound("geyser", NbtMap.builder().putInt("potion_color", contents.getCustomColor() & 0xFFFFFF).build());
+        }
     }
 }

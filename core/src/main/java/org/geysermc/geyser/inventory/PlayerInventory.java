@@ -43,6 +43,8 @@ import java.util.Map;
 
 @Getter
 public class PlayerInventory extends Inventory {
+    public static final int OFFHAND_SLOT = 45;
+
     /**
      * Stores the held item slot, starting at index 0.
      * Add 36 in order to get the network item slot.

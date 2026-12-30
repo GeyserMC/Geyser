@@ -31,8 +31,12 @@ import net.kyori.adventure.text.TranslationArgument;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventGenericPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.ChatMessage;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -83,6 +87,15 @@ public class JavaSystemChatTranslator extends PacketTranslator<ClientboundSystem
             }
         }
 
+        if (!packet.isOverlay() && session.client().supports(ClientCapability.CLICKABLE_MESSAGES)) {
+            ChatMessage message = new ChatMessage(MessageTranslator.convertToJson(packet.getContent(), session.locale()), "");
+            BedrockPacket chatPacket = session.getNetwork().createClientPacket(GeyserClientProtocol.PROTOCOL, message);
+            if (chatPacket != null) {
+                sendOrQueuePacket(session, chatPacket);
+            }
+            return;
+        }
+
         TextPacket textPacket = new TextPacket();
         textPacket.setPlatformChatId("");
         textPacket.setSourceName("");
@@ -96,10 +109,14 @@ public class JavaSystemChatTranslator extends PacketTranslator<ClientboundSystem
             textPacket.setMessage(MessageTranslator.convertMessage(packet.getContent(), session.locale()));
         }
 
+        sendOrQueuePacket(session, textPacket);
+    }
+
+    private static void sendOrQueuePacket(GeyserSession session, BedrockPacket packet) {
         if (session.isSentSpawnPacket()) {
-            session.sendUpstreamPacket(textPacket);
+            session.sendUpstreamPacket(packet);
         } else {
-            session.getUpstream().queuePostStartGamePacket(textPacket);
+            session.getUpstream().queuePostStartGamePacket(packet);
         }
     }
 

@@ -28,14 +28,18 @@ package org.geysermc.geyser.translator.protocol.java.entity;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.packet.MobEffectPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.level.EffectType;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.MobEffectMessage;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.EntityEffectCache;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundUpdateMobEffectPacket;
 
 import java.util.Collections;
@@ -64,6 +68,14 @@ public class JavaUpdateMobEffectTranslator extends PacketTranslator<ClientboundU
             clientVehicle.getVehicleComponent().setEffect(packet.getEffect(), packet.getAmplifier());
         }
 
+        EffectType effectType = EffectType.fromJavaEffect(packet.getEffect());
+        if (effectType.isJavaOnly() && session.client().supports(ClientCapability.MOB_EFFECTS)) {
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new MobEffectMessage(GeyserClientProtocol.entityId(entity), EntityUtils.effectIdentifier(packet.getEffect()),
+                packet.getAmplifier(), packet.getDuration(), packet.isAmbient(), packet.isShowParticles())
+            );
+            return;
+        }
+
         MobEffectPacket mobEffectPacket = new MobEffectPacket();
         mobEffectPacket.setAmplifier(packet.getAmplifier());
         mobEffectPacket.setDuration(packet.getDuration());
@@ -71,7 +83,7 @@ public class JavaUpdateMobEffectTranslator extends PacketTranslator<ClientboundU
         mobEffectPacket.setRuntimeEntityId(entity.geyserId());
         mobEffectPacket.setParticles(packet.isShowParticles());
         mobEffectPacket.setAmbient(packet.isAmbient());
-        mobEffectPacket.setEffectId(EffectType.fromJavaEffect(packet.getEffect()).getBedrockId());
+        mobEffectPacket.setEffectId(effectType.getBedrockId());
         session.sendUpstreamPacket(mobEffectPacket);
 
         // Bedrock expects some attributes to be updated in the same tick as the effect causing them

@@ -28,6 +28,7 @@ package org.geysermc.geyser.network.bedrock;
 import io.netty.buffer.Unpooled;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.protocol.bedrock.data.ResourcePackType;
+import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
@@ -37,7 +38,9 @@ import org.cloudburstmc.protocol.bedrock.packet.ResourcePackClientResponsePacket
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackDataInfoPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePackStackPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ResourcePacksInfoPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ScriptMessagePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTitlePacket;
+import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.cloudburstmc.protocol.common.PacketSignal;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.network.AuthType;
@@ -46,6 +49,9 @@ import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.api.pack.ResourcePackManifest;
 import org.geysermc.geyser.api.pack.option.ResourcePackOption;
 import org.geysermc.geyser.event.type.SessionLoadResourcePacksEventImpl;
+import org.geysermc.geyser.network.client.ClientHandshake;
+import org.geysermc.geyser.network.client.ClientProtocolDecoder;
+import org.geysermc.geyser.network.client.GeyserClientData;
 import org.geysermc.geyser.pack.GeyserResourcePack;
 import org.geysermc.geyser.pack.ResourcePackHolder;
 import org.geysermc.geyser.pack.url.GeyserUrlPackCodec;
@@ -65,6 +71,7 @@ import java.util.BitSet;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -73,6 +80,7 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
 
     private boolean finishedResourcePackSending = false;
     private boolean sentResourcePackStack = false;
+    private boolean stoppedClientProtocol = false;
     private final Deque<String> packsToSend = new ArrayDeque<>();
     private final Map<UUID, BitSet> sentChunks = new HashMap<>();
     private final Set<String> requestedPacks = new HashSet<>();
@@ -80,6 +88,19 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
 
     UpstreamPacketHandler(GeyserImpl geyser, GeyserSession session) {
         super(geyser, session);
+    }
+
+    @Override
+    public PacketSignal handlePacket(BedrockPacket packet) {
+        // The client still has a protocol session from another server behind the same proxy
+        if (packet instanceof UnknownPacket unknown && unknown.getPacketId() == ClientProtocolDecoder.PACKET_ID) {
+            if (!stoppedClientProtocol) {
+                stoppedClientProtocol = true;
+                ClientHandshake.sendNamespaces(session, ClientHandshake.PROTOCOL_VERSION, List.of());
+            }
+            return PacketSignal.HANDLED;
+        }
+        return super.handlePacket(packet);
     }
 
     private PacketSignal translateAndDefault(BedrockPacket packet) {
@@ -182,6 +203,28 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
             }
         }
 
+        return PacketSignal.HANDLED;
+    }
+
+    @Override
+    public PacketSignal handle(ScriptMessagePacket packet) {
+        if (!packet.getChannel().equals(ClientHandshake.CHANNEL)) {
+            throw new IllegalPacketException("Client tried to send an unexpected ScriptMessagePacket!");
+        }
+        if (finishedResourcePackSending || session.client().isIdentified()) {
+            return PacketSignal.HANDLED;
+        }
+
+        GeyserClientData client = GeyserClientData.fromJson(packet.getMessage());
+        int protocol = Math.min(client.protocol(), ClientHandshake.PROTOCOL_VERSION);
+        if (protocol < ClientHandshake.MIN_PROTOCOL_VERSION) {
+            return PacketSignal.HANDLED;
+        }
+
+        session.client(client);
+        session.getUpstream().getSession().getPeer().getChannel().pipeline()
+            .addBefore(BedrockPacketCodec.NAME, ClientProtocolDecoder.NAME, new ClientProtocolDecoder(session));
+        session.getNetwork().startClientProtocol(protocol);
         return PacketSignal.HANDLED;
     }
 

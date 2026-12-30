@@ -102,7 +102,7 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
         boolean needsSpawnPacket = !session.isSentSpawnPacket();
         if (needsSpawnPacket) {
             // The player has yet to spawn so let's do that using some of the information in this Java packet
-            DimensionUtils.setBedrockDimension(session, newDimension.bedrockId());
+            DimensionUtils.setBedrockDimension(session, newDimension.bedrockId(), newDimension);
             session.connect();
 
             // It is now safe to send these packets

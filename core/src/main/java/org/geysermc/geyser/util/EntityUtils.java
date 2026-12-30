@@ -34,7 +34,9 @@ import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.GameType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.packet.MobEffectPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.entity.definition.GeyserEntityDefinition;
 import org.geysermc.geyser.api.entity.property.GeyserEntityProperty;
@@ -64,6 +66,9 @@ import org.geysermc.geyser.entity.type.living.animal.HappyGhastEntity;
 import org.geysermc.geyser.entity.type.living.animal.horse.CamelEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
+import org.geysermc.geyser.level.EffectType;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.MobEffectMessage;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
@@ -100,10 +105,42 @@ public final class EntityUtils {
     public static String[] getAllEffectIdentifiers() {
         String[] identifiers = new String[Effect.VALUES.length];
         for (int i = 0; i < Effect.VALUES.length; i++) {
-            identifiers[i] = "minecraft:" + Effect.VALUES[i].name().toLowerCase(Locale.ROOT);
+            identifiers[i] = effectIdentifier(Effect.VALUES[i]);
         }
 
         return identifiers;
+    }
+
+    /**
+     * Gets the Java identifier of an effect.
+     *
+     * @param effect the effect
+     * @return the Java identifier of the effect
+     */
+    public static String effectIdentifier(Effect effect) {
+        return "minecraft:" + effect.name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Removes an effect from an entity on the client.
+     *
+     * @param session the session to send the removal to
+     * @param entity the entity that has the effect
+     * @param effect the effect to remove
+     */
+    public static void removeEffect(GeyserSession session, Entity entity, Effect effect) {
+        EffectType effectType = EffectType.fromJavaEffect(effect);
+        if (effectType.isJavaOnly() && session.client().supports(ClientCapability.MOB_EFFECTS)) {
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL,
+                new MobEffectMessage(GeyserClientProtocol.entityId(entity), effectIdentifier(effect), 0, 0, false, false));
+            return;
+        }
+
+        MobEffectPacket mobEffectPacket = new MobEffectPacket();
+        mobEffectPacket.setEvent(MobEffectPacket.Event.REMOVE);
+        mobEffectPacket.setRuntimeEntityId(entity.geyserId());
+        mobEffectPacket.setEffectId(effectType.getBedrockId());
+        session.sendUpstreamPacket(mobEffectPacket);
     }
 
     private static float getMountedHeightOffset(Entity mount) {

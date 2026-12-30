@@ -32,6 +32,7 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.ints.IntSets;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
+import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.inventory.SlotType;
 import org.geysermc.geyser.item.hashing.DataComponentHashers;
 import org.geysermc.geyser.session.GeyserSession;
@@ -40,6 +41,7 @@ import org.geysermc.geyser.translator.inventory.CraftingInventoryTranslator;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.thirdparty.Fraction;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerActionType;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.MoveToHotbarAction;
@@ -314,7 +316,7 @@ public final class ClickPlan {
                     reduceCraftingGrid(false);
                     setItem(action.slot, GeyserItemStack.EMPTY); // Matches Java Edition 1.18.1
                 }
-                case LEFT_SHIFT -> reduceCraftingGrid(true);
+                case LEFT_SHIFT, RIGHT_SHIFT -> reduceCraftingGrid(true);
             }
         } else {
             switch (action.click) {
@@ -323,8 +325,9 @@ public final class ClickPlan {
                         setCursor(clicked);
                         setItem(action.slot, cursor);
                     } else {
-                        setCursor(GeyserItemStack.EMPTY);
-                        add(action.slot, clicked, cursor.getAmount());
+                        int amount = Math.min(cursor.getAmount(), Math.max(clicked.getMaxStackSize() - clicked.getAmount(), 0));
+                        cursor.sub(amount);
+                        add(action.slot, clicked, amount);
                     }
                     break;
                 case RIGHT:
@@ -419,7 +422,24 @@ public final class ClickPlan {
                 case SWAP_TO_HOTBAR_9:
                     swap(action.slot, inventory.getOffsetForHotbar(8), clicked);
                     break;
-                case LEFT_SHIFT:
+                case SWAP_TO_OFFHAND:
+                    // Other containers don't have the offhand, and the server updates it once they are closed
+                    if (inventory instanceof PlayerInventory) {
+                        swap(action.slot, PlayerInventory.OFFHAND_SLOT, clicked);
+                    }
+                    break;
+                case MIDDLE:
+                    if (session.getGameMode() == GameMode.CREATIVE && cursor.isEmpty() && !clicked.isEmpty()) {
+                        setCursor(clicked.copy(clicked.getMaxStackSize()));
+                    }
+                    break;
+                case DOUBLE:
+                    if (!cursor.isEmpty() && clicked.isEmpty()) {
+                        fillCursor(cursor, false);
+                        fillCursor(cursor, true);
+                    }
+                    break;
+                case LEFT_SHIFT, RIGHT_SHIFT:
                     if (clicked.isEmpty()) {
                         break;
                     }
@@ -428,7 +448,14 @@ public final class ClickPlan {
                     // are we shift-clicking items from the player inventory, or from the container?
                     boolean sourceInPlayerInventory = action.slot >= translator.size;
 
-                    if (!sourceInPlayerInventory) {
+                    if (inventory instanceof PlayerInventory) {
+                        boolean fromMain = action.slot >= 9 && action.slot < 36;
+                        boolean fromHotbar = action.slot >= 36 && action.slot < PlayerInventory.OFFHAND_SLOT;
+                        int start = fromMain ? 36 : 9;
+                        int end = fromHotbar ? 35 : 44;
+                        remaining = fillPartialStacks(action.slot, clicked, remaining, start, end);
+                        fillEmptySlots(action.slot, clicked, remaining, start, end);
+                    } else if (!sourceInPlayerInventory) {
                         int hotbarOffset = inventory.getOffsetForHotbar(0);
                         int mainStart = hotbarOffset - 27;
                         int mainEnd = hotbarOffset - 1;
@@ -479,6 +506,32 @@ public final class ClickPlan {
         GeyserItemStack destinationItem = getItem(destSlot);
         setItem(sourceSlot, destinationItem);
         setItem(destSlot, sourceItem);
+    }
+
+    /**
+     * Takes items that stack with the cursor out of all slots, like a double click does.
+     *
+     * @param cursor the item on the cursor
+     * @param fullStacks whether to take from full stacks, or only from partial ones
+     */
+    private void fillCursor(GeyserItemStack cursor, boolean fullStacks) {
+        for (int i = 0; i < inventory.getSize(); i++) {
+            if (translator.getSlotType(i) != SlotType.NORMAL || !canStack(i, cursor)) {
+                continue;
+            }
+
+            GeyserItemStack item = getItem(i);
+            if ((item.getAmount() == item.getMaxStackSize()) != fullStacks) {
+                continue;
+            }
+
+            int amount = Math.min(item.getAmount(), cursor.getMaxStackSize() - cursor.getAmount());
+            if (amount <= 0) {
+                return;
+            }
+            cursor.add(amount);
+            sub(i, item, amount);
+        }
     }
 
     private int stateIdHack(ClickAction action) {
@@ -607,13 +660,22 @@ public final class ClickPlan {
         for (ClickAction action : plan) {
             if (translator.getSlotType(action.slot) != SlotType.OUTPUT && action.slot != Click.OUTSIDE_SLOT) {
                 affectedSlots.add(action.slot);
-                if (action.click.actionType == ContainerActionType.MOVE_TO_HOTBAR_SLOT) {
-                    //TODO won't work if offhand is added
+                if (action.click.actionType == ContainerActionType.MOVE_TO_HOTBAR_SLOT && action.click != Click.SWAP_TO_OFFHAND) {
                     affectedSlots.add(inventory.getOffsetForHotbar(((MoveToHotbarAction) action.click.action).ordinal()));
                 }
             }
         }
         return affectedSlots;
+    }
+
+    /**
+     * Gets all slots that were changed or looked at by the clicks.
+     *
+     * @return a new set of all simulated slots
+     */
+    @Contract("-> new")
+    public IntSet getSimulatedSlots() {
+        return new IntOpenHashSet(simulatedItems.keySet());
     }
 
     private record ClickAction(Click click, int slot, boolean force) {

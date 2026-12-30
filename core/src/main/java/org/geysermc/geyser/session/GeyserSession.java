@@ -119,6 +119,7 @@ import org.geysermc.cumulus.form.util.FormBuilder;
 import org.geysermc.floodgate.pluginmessage.PluginMessageChannels;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
@@ -170,6 +171,7 @@ import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
 import org.geysermc.geyser.network.GeyserNetwork;
+import org.geysermc.geyser.network.client.GeyserClientData;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -897,6 +899,16 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     private final GeyserNetwork network;
 
+    @Setter
+    @Accessors(fluent = true)
+    private volatile @NonNull GeyserClientData client = GeyserClientData.VANILLA;
+
+    /**
+     * The latest command suggestions that a custom client asked for
+     */
+    @Setter
+    private int suggestionRequestId;
+
     public GeyserSession(GeyserImpl geyser, BedrockServerSession bedrockServerSession, EventLoop tickEventLoop) {
         this.geyser = geyser;
         this.upstream = new UpstreamSession(this, bedrockServerSession);
@@ -963,7 +975,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         minY = Math.max(minY, -512);
         maxY = Math.min(maxY, 512);
 
-        if (minY < BedrockDimension.OVERWORLD.minY() || maxY > BedrockDimension.OVERWORLD.maxY()) {
+        // Custom clients get the exact height of each dimension instead
+        if (!client.supports(ClientCapability.DIMENSION_HEIGHTS) && (minY < BedrockDimension.OVERWORLD.minY() || maxY > BedrockDimension.OVERWORLD.maxY())) {
             final boolean isInOverworld = this.bedrockDimension == this.bedrockOverworldDimension;
             this.bedrockOverworldDimension = new BedrockDimension(minY, maxY - minY, true, BedrockDimension.OVERWORLD_ID);
             if (isInOverworld) {

@@ -39,6 +39,7 @@ import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
 import org.geysermc.geyser.api.bedrock.camera.preset.OrbitPreset;
 import org.geysermc.geyser.api.bedrock.camera.PerspectiveCameraSet;
 import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.api.biome.custom.CustomBiomeAppearance;
 import org.geysermc.geyser.api.biome.custom.CustomBiomeDefinition;
 import org.geysermc.geyser.api.biome.custom.CustomBiomePrecipitation;
@@ -77,6 +78,7 @@ import org.geysermc.geyser.api.item.custom.v2.component.java.JavaSwingAnimation;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaTool;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaUseCooldown;
 import org.geysermc.geyser.api.item.custom.v2.component.java.JavaUseEffects;
+import org.geysermc.geyser.api.network.ClientProtocol;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.ProtocolState;
@@ -157,6 +159,8 @@ import org.geysermc.geyser.network.ExtensionNetworkChannel;
 import org.geysermc.geyser.network.ExternalNetworkChannel;
 import org.geysermc.geyser.network.PacketChannelImpl;
 import org.geysermc.geyser.network.RawPacketChannelImpl;
+import org.geysermc.geyser.network.client.ClientCapabilityImpl;
+import org.geysermc.geyser.network.client.ClientProtocolImpl;
 import org.geysermc.geyser.network.message.BedrockPacketMessage;
 import org.geysermc.geyser.network.message.ByteBufCodec;
 import org.geysermc.geyser.network.message.JavaPacketMessage;
@@ -354,6 +358,16 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
             throw new IllegalArgumentException("Unknown arguments provided for RawPacketChannel provider. " +
                     "Could not create a channel given the arguments: " + Arrays.toString(args));
         });
+
+        // client protocol
+        providers.put(ClientCapability.class, args -> {
+            Identifier identifier = args[0] instanceof Extension extension
+                    ? new ExtensionIdentifierImpl(extension, (String) args[1]) : (Identifier) args[0];
+            return new ClientCapabilityImpl(identifier, (int) args[args.length - 1]);
+        });
+        providers.put(ClientProtocol.Builder.class, args -> args[0] instanceof Extension extension
+                ? new ClientProtocolImpl.Builder(() -> extension.description().id())
+                : new ClientProtocolImpl.Builder(() -> (String) args[0]));
 
         // entities
         providers.put(GeyserEntityDefinition.class, args -> BedrockEntityDefinition.getVanilla((Identifier) args[0]));

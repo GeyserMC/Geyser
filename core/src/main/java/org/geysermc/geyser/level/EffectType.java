@@ -87,6 +87,15 @@ public enum EffectType {
         this.color = color;
     }
 
+    /**
+     * Checks if this effect only exists on Java.
+     *
+     * @return true if Bedrock has no equivalent of this effect
+     */
+    public boolean isJavaOnly() {
+        return bedrockId == 0 && javaEffect != null;
+    }
+
     public static EffectType fromJavaEffect(Effect effect) {
         for (EffectType type : values()) {
             if (type.getJavaEffect() == effect) {

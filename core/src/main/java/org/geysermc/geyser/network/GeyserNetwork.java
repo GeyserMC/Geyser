@@ -36,10 +36,13 @@ import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
+import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.extension.Extension;
+import org.geysermc.geyser.api.network.ClientProtocol;
 import org.geysermc.geyser.api.network.JavaState;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.MessageFlag;
@@ -57,6 +60,13 @@ import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageCodec;
 import org.geysermc.geyser.api.network.message.MessageFactory;
 import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.network.bedrock.IllegalPacketException;
+import org.geysermc.geyser.network.client.ClientHandshake;
+import org.geysermc.geyser.network.client.ClientMessageChannel;
+import org.geysermc.geyser.network.client.ClientMessageHandler;
+import org.geysermc.geyser.network.client.ClientProtocolDecoder;
+import org.geysermc.geyser.network.client.ClientProtocolImpl;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
 import org.geysermc.geyser.network.message.BedrockPacketMessage;
 import org.geysermc.geyser.network.message.ByteBufCodec;
 import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
@@ -81,6 +91,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
@@ -88,6 +99,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 public class GeyserNetwork implements Network {
+    private static final int MAX_CLIENT_MESSAGE_SIZE = 32 * 1024;
+
     private final GeyserSession session;
     private final GeyserJavaState javaState;
 
@@ -95,7 +108,13 @@ public class GeyserNetwork implements Network {
     private final Map<NetworkChannel, List<MessageDefinition<?, ?>>> definitions = new ConcurrentHashMap<>();
     private final List<PacketChannelImpl> packetChannels = new CopyOnWriteArrayList<>();
     private final Map<PipelineKey, List<MessageDefinition<?, ?>>> orderCache = new ConcurrentHashMap<>();
+    private final Map<ClientMessageKey, ClientMessageChannel> clientChannels = new ConcurrentHashMap<>();
     private final Set<String> reportedAnchors = ConcurrentHashMap.newKeySet();
+
+    /**
+     * The namespaces of a custom client by their number, or empty for a vanilla client
+     */
+    private volatile List<String> clientNamespaces = List.of();
 
     public GeyserNetwork(GeyserSession session) {
         this.session = session;
@@ -121,9 +140,45 @@ public class GeyserNetwork implements Network {
             public <T extends MessageBuffer, M extends Message<T>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageCodec<T> codec, @NonNull MessageFactory<T, M> messageFactory) {
                 return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, codec, messageFactory, registration));
             }
+
+            @Override
+            public <M extends Message.Simple> Builder.@NonNull Initial<M> define(@NonNull ClientProtocol protocol, @NonNull Class<M> messageType) {
+                return defineClientMessage(protocol, messageType);
+            }
         };
 
         GeyserImpl.getInstance().getEventBus().fire(event);
+    }
+
+    public <M extends Message.Simple> NetworkDefinitionBuilder<M> defineClientMessage(@NonNull ClientProtocol protocol, @NonNull Class<M> messageType) {
+        ClientMessageChannel channel = ((ClientProtocolImpl) protocol).channel(messageType);
+        MessageFactory<MessageBuffer, M> factory = channel.factory();
+        if (factory == null) {
+            throw new NetworkRegistrationException(sourceOf(channel), "Cannot add a handler for " + messageType.getName()
+                    + ", as it has no factory in client protocol '" + protocol.namespace() + "'");
+        }
+        return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, ByteBufCodec.INSTANCE_LE, factory, registration));
+    }
+
+    /**
+     * Tells an identified client that it can use the protocol.
+     *
+     * @param version the protocol version to use
+     */
+    public void startClientProtocol(int version) {
+        Set<String> namespaces = new TreeSet<>();
+        for (ClientCapability capability : this.session.client().capabilities()) {
+            namespaces.add(capability.identifier().namespace());
+        }
+        namespaces.remove(GeyserClientProtocol.PROTOCOL.namespace());
+
+        List<String> numbered = new ArrayList<>(namespaces);
+        numbered.addFirst(GeyserClientProtocol.PROTOCOL.namespace());
+
+        this.clientNamespaces = List.copyOf(numbered);
+
+        ClientMessageHandler.registerHandlers(this.session);
+        ClientHandshake.sendNamespaces(this.session, version, this.clientNamespaces);
     }
 
     @VisibleForTesting
@@ -353,6 +408,36 @@ public class GeyserNetwork implements Network {
         this.send(channel, Message.Packet.of(packet), direction, flags);
     }
 
+    @Override
+    public void send(@NonNull ClientProtocol protocol, Message.@NonNull Simple message) {
+        BedrockPacket packet = this.createClientPacket(protocol, message);
+        if (packet != null) {
+            this.session.sendUpstreamPacket(packet);
+        }
+    }
+
+    public @Nullable BedrockPacket createClientPacket(@NonNull ClientProtocol protocol, Message.@NonNull Simple message) {
+        ClientMessageChannel channel = ((ClientProtocolImpl) protocol).channel(message.getClass());
+        int namespace = this.clientNamespaces.indexOf(protocol.namespace());
+        if (namespace == -1) {
+            GeyserImpl.getInstance().getLogger().debug("Not sending " + message.getClass().getName() + ", as the client does not have the namespace " + protocol.namespace());
+            return null;
+        }
+
+        ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE_LE.createBuffer();
+        encode(channel, message, buffer);
+        byte[] data = this.dispatchRaw(channel, MessageDirection.CLIENTBOUND, buffer.serialize());
+        if (data == null) {
+            return null;
+        }
+
+        ByteBuf payload = Unpooled.buffer();
+        VarInts.writeUnsignedInt(payload, namespace);
+        VarInts.writeUnsignedInt(payload, channel.id());
+        payload.writeBytes(data);
+        return unknownPacket(ClientProtocolDecoder.PACKET_ID, payload);
+    }
+
     @SuppressWarnings("unchecked")
     public @Nullable BedrockPacket handleBedrockPacket(BedrockPacket packet, MessageDirection direction) {
         if (this.packetChannels.isEmpty()) {
@@ -465,6 +550,32 @@ public class GeyserNetwork implements Network {
         return packet;
     }
 
+    /**
+     * Handles a message from a custom client, with the buffer at its namespace.
+     *
+     * @param buffer the buffer
+     */
+    public void handleClientMessage(@NonNull ByteBuf buffer) {
+        if (buffer.readableBytes() > MAX_CLIENT_MESSAGE_SIZE) {
+            throw new IllegalPacketException("Client sent a message of " + buffer.readableBytes() + " bytes, but only " + MAX_CLIENT_MESSAGE_SIZE + " are allowed");
+        }
+
+        int namespace = VarInts.readUnsignedInt(buffer);
+        int id = VarInts.readUnsignedInt(buffer);
+        if (namespace < 0 || namespace >= this.clientNamespaces.size()) {
+            return;
+        }
+
+        ClientMessageChannel channel = this.clientChannels.get(new ClientMessageKey(this.clientNamespaces.get(namespace), id));
+        if (channel == null) {
+            return;
+        }
+
+        byte[] data = ByteBufUtil.getBytes(buffer);
+        this.validateClientMessage(channel, data);
+        this.session.ensureInEventLoop(() -> this.dispatchRaw(channel, MessageDirection.SERVERBOUND, data));
+    }
+
     public void handleCustomPayload(@NonNull String identifier, byte @NonNull [] data) {
         for (NetworkChannel channel : this.definitions.keySet()) {
             if (!channel.isPacket() && channel.identifier().toString().equals(identifier)) {
@@ -484,6 +595,21 @@ public class GeyserNetwork implements Network {
             }
         }
         return true;
+    }
+
+    private void validateClientMessage(ClientMessageChannel channel, byte[] data) {
+        for (MessageDefinition<?, ?> definition : this.ordered(channel, MessageDirection.SERVERBOUND)) {
+            if (!definition.handles(MessageDirection.SERVERBOUND)) {
+                continue;
+            }
+
+            try {
+                this.decode(definition, data, MessageDirection.SERVERBOUND);
+            } catch (NetworkApiException e) {
+                // Errors in the event loop don't disconnect the player, so malformed messages have to be found before
+                throw new IllegalPacketException("Client sent a malformed " + definition.messageType().getSimpleName() + ": " + e.getCause());
+            }
+        }
     }
 
     /**
@@ -710,6 +836,10 @@ public class GeyserNetwork implements Network {
             // Raw channels come last, as typed channels can't see what they modified
             this.packetChannels.sort(Comparator.comparing(RawPacketChannel.class::isInstance));
         }
+
+        if (channel instanceof ClientMessageChannel messageChannel) {
+            this.clientChannels.putIfAbsent(new ClientMessageKey(messageChannel.namespace(), messageChannel.id()), messageChannel);
+        }
     }
 
     private ProtocolState javaState(MessageDirection direction) {
@@ -747,6 +877,9 @@ public class GeyserNetwork implements Network {
     }
 
     private record PipelineKey(NetworkChannel channel, MessageDirection direction) {
+    }
+
+    private record ClientMessageKey(String namespace, int id) {
     }
 
     public record MessageDefinition<T extends MessageBuffer, M extends Message<T>>(

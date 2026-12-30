@@ -31,13 +31,14 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerActionType;
 import org.cloudburstmc.protocol.bedrock.packet.ChangeDimensionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MobEffectPacket;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerActionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.StopSoundPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.entity.type.Entity;
-import org.geysermc.geyser.level.EffectType;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.DimensionHeightMessage;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 
@@ -65,17 +66,13 @@ public class DimensionUtils {
         session.getSkullCache().clear();
         session.getBlockBreakHandler().reset();
 
-        changeDimension(session, bedrockDimension);
+        changeDimension(session, bedrockDimension, javaDimension);
 
         session.setDimensionType(javaDimension);
 
         Set<Effect> entityEffects = session.getEffectCache().getEntityEffects();
         for (Effect effect : entityEffects) {
-            MobEffectPacket mobEffectPacket = new MobEffectPacket();
-            mobEffectPacket.setEvent(MobEffectPacket.Event.REMOVE);
-            mobEffectPacket.setRuntimeEntityId(player.geyserId());
-            mobEffectPacket.setEffectId(EffectType.fromJavaEffect(effect).getBedrockId());
-            session.sendUpstreamPacket(mobEffectPacket);
+            EntityUtils.removeEffect(session, player, effect);
         }
         // Effects are re-sent from server
         session.getEffectCache().resetEffects();
@@ -102,11 +99,11 @@ public class DimensionUtils {
      * Switch dimensions without clearing internal logic.
      */
     public static void fastSwitchDimension(GeyserSession session, int bedrockDimension) {
-        changeDimension(session, bedrockDimension);
+        changeDimension(session, bedrockDimension, null);
         finalizeDimensionSwitch(session, session.getPlayerEntity());
     }
 
-    private static void changeDimension(GeyserSession session, int bedrockDimension) {
+    private static void changeDimension(GeyserSession session, int bedrockDimension, @Nullable JavaDimension javaDimension) {
         if (session.getServerRenderDistance() > 32 && !session.isEmulatePost1_13Logic()) {
             // The server-sided view distance wasn't a thing until Minecraft Java 1.14
             // So ViaVersion compensates by sending a "view distance" of 64
@@ -122,6 +119,8 @@ public class DimensionUtils {
             // Will be re-adjusted on spawn
         }
 
+        setBedrockDimension(session, bedrockDimension, javaDimension);
+
         Vector3f pos = Vector3f.from(0, Short.MAX_VALUE, 0);
 
         ChangeDimensionPacket changeDimensionPacket = new ChangeDimensionPacket();
@@ -129,8 +128,6 @@ public class DimensionUtils {
         changeDimensionPacket.setRespawn(true);
         changeDimensionPacket.setPosition(pos);
         session.sendUpstreamPacket(changeDimensionPacket);
-
-        setBedrockDimension(session, bedrockDimension);
 
         session.getPlayerEntity().setPosition(pos);
         session.getPlayerEntity().setMotion(Vector3f.ZERO);
@@ -162,12 +159,21 @@ public class DimensionUtils {
         ChunkUtils.sendEmptyChunks(session, player.position().toInt(), 3, true);
     }
 
-    public static void setBedrockDimension(GeyserSession session, int bedrockDimension) {
-        session.setBedrockDimension(switch (bedrockDimension) {
+    public static void setBedrockDimension(GeyserSession session, int bedrockDimension, @Nullable JavaDimension javaDimension) {
+        BedrockDimension dimension = switch (bedrockDimension) {
             case BedrockDimension.END_ID -> BedrockDimension.THE_END;
             case BedrockDimension.DEFAULT_NETHER_ID -> BedrockDimension.THE_NETHER; // JavaDimension *should* be set to BEDROCK_END_ID if the Nether workaround is enabled.
             default -> session.getBedrockOverworldDimension();
-        });
+        };
+
+        if (session.client().supports(ClientCapability.DIMENSION_HEIGHTS)) {
+            if (javaDimension != null) {
+                dimension = new BedrockDimension(javaDimension.minY(), javaDimension.height(), false, bedrockDimension);
+            }
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new DimensionHeightMessage(bedrockDimension, dimension.minY(), dimension.height()));
+        }
+
+        session.setBedrockDimension(dimension);
         session.getPlayerEntity().syncDeathWorld();
     }
 

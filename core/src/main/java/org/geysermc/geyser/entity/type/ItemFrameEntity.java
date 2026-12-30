@@ -34,7 +34,10 @@ import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.BlockEntityDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.ItemFrameMessage;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
@@ -77,6 +80,7 @@ public class ItemFrameEntity extends HangingEntity {
      * Determines if this entity needs to be updated on the client end.
      */
     private boolean changed = true;
+    private boolean invisible = false;
 
     public ItemFrameEntity(EntitySpawnContext context) {
         super(context);
@@ -104,6 +108,12 @@ public class ItemFrameEntity extends HangingEntity {
     public void setDirection(Direction direction) {
         blockDefinition = buildBlockDefinition(direction);
         changed = true;
+    }
+
+    @Override
+    protected void setInvisible(boolean value) {
+        changed |= invisible != value;
+        invisible = value;
     }
 
     public void setItemInFrame(EntityMetadata<ItemStack, ?> entityMetadata) {
@@ -214,6 +224,12 @@ public class ItemFrameEntity extends HangingEntity {
         }
 
         session.sendUpstreamPacket(blockEntityDataPacket);
+
+        if (session.client().supports(ClientCapability.INVISIBLE_ITEM_FRAMES)) {
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL,
+                new ItemFrameMessage(bedrockPosition.getX(), bedrockPosition.getY(), bedrockPosition.getZ(), invisible)
+            );
+        }
 
         changed = false;
     }

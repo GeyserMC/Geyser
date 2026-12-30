@@ -27,9 +27,11 @@ package org.geysermc.geyser.inventory.updater;
 
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
+import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 
 public class UIInventoryUpdater extends InventoryUpdater {
     public static final UIInventoryUpdater INSTANCE = new UIInventoryUpdater();
@@ -40,8 +42,11 @@ public class UIInventoryUpdater extends InventoryUpdater {
 
         for (int i = 0; i < translator.size; i++) {
             final int bedrockSlot = translator.javaSlotToBedrock(i);
-            if (bedrockSlot == 50)
+            // The output of other containers is only a preview by the client
+            boolean serverResult = translator instanceof SmithingInventoryTranslator && session.client().supports(ClientCapability.SERVER_RESULTS);
+            if (bedrockSlot == 50 && !serverResult) {
                 continue;
+            }
             InventorySlotPacket slotPacket = new InventorySlotPacket();
             slotPacket.setContainerId(ContainerId.UI);
             slotPacket.setSlot(bedrockSlot);

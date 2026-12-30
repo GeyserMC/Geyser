@@ -30,6 +30,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2f;
@@ -43,6 +44,7 @@ import org.cloudburstmc.protocol.bedrock.packet.MoveEntityAbsolutePacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityDeltaPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.api.entity.data.GeyserEntityDataType;
 import org.geysermc.geyser.api.entity.definition.GeyserEntityDefinition;
 import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
@@ -64,8 +66,11 @@ import org.geysermc.geyser.entity.EntityDataBehaviorRegistry;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.physics.BoundingBox;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.EntityGlowMessage;
 import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.EntityUtils;
@@ -179,6 +184,14 @@ public class Entity implements GeyserEntity {
     @Setter(AccessLevel.PROTECTED) // For players
     private boolean flagsDirty = false;
 
+    private boolean glowing;
+    /**
+     * The glow color that a custom client was last sent, or null if it doesn't show the entity as glowing.
+     */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Integer sentGlowColor;
+
     protected float scale = 1.0F;
     protected final @Nullable GeyserEntityPropertyManager propertyManager;
 
@@ -250,6 +263,7 @@ public class Entity implements GeyserEntity {
         session.sendUpstreamPacket(addEntityPacket);
 
         flagsDirty = false;
+        updateGlow();
 
         if (session.getGeyser().config().debugMode() && PRINT_ENTITY_SPAWN_DEBUG) {
             session.getGeyser().getLogger().debug("Spawned entity " + javaDefinition.type() + " at location " + position + " with id " + geyserId + " (java id " + entityId + ")");
@@ -338,6 +352,7 @@ public class Entity implements GeyserEntity {
         session.sendUpstreamPacket(removeEntityPacket);
 
         valid = false;
+        sentGlowColor = null;
     }
 
     public void moveRelative(double relX, double relY, double relZ, float yaw, float pitch, float headYaw, boolean isOnGround) {
@@ -521,6 +536,27 @@ public class Entity implements GeyserEntity {
             }
             session.sendUpstreamPacket(entityDataPacket);
         }
+        updateGlow();
+    }
+
+    /**
+     * Sends the glowing outline to custom clients, if it or the color of the entity's team changed
+     */
+    protected void updateGlow() {
+        if ((!glowing && sentGlowColor == null) || !session.client().supports(ClientCapability.GLOWING)) {
+            return;
+        }
+
+        Integer color = null;
+        if (glowing) {
+            Team team = session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier());
+            color = team == null || team.color() == null ? NamedTextColor.WHITE.value() : ChatColor.rgbColorFor(team.color());
+        }
+
+        if (!Objects.equals(color, sentGlowColor)) {
+            sentGlowColor = color;
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new EntityGlowMessage(GeyserClientProtocol.entityId(this), glowing, color == null ? 0 : color));
+        }
     }
 
     /** Per-viewer invisibility toggle that doesn't mutate the cached flags (entity spectating). */
@@ -565,6 +601,7 @@ public class Entity implements GeyserEntity {
         // Swimming is ignored here and instead we rely on the pose
         setGliding((xd & 0x80) == 0x80);
         setInvisible((xd & 0x20) == 0x20);
+        setGlowing((xd & 0x40) == 0x40);
     }
 
     /**

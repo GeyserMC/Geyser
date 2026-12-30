@@ -76,4 +76,14 @@ public interface Network {
      * @throws IllegalArgumentException if the packet is neither a Bedrock nor a Java packet
      */
     void sendPacket(Extension sender, Object packet, MessageDirection direction, MessageFlag... flags);
+
+    /**
+     * Sends a message to a custom Bedrock client. This does nothing if the client
+     * does not have a capability in the namespace of the protocol.
+     *
+     * @param protocol the protocol that the message belongs to
+     * @param message the message to send
+     * @throws IllegalArgumentException if the protocol does not have the message
+     */
+    void send(ClientProtocol protocol, Message.Simple message);
 }

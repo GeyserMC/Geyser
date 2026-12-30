@@ -33,10 +33,13 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestActionType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponse;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.inventory.AnvilContainer;
 import org.geysermc.geyser.inventory.BedrockContainerSlot;
 import org.geysermc.geyser.inventory.updater.AnvilInventoryUpdater;
 import org.geysermc.geyser.level.block.Blocks;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.AnvilCostMessage;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 
@@ -108,6 +111,11 @@ public class AnvilInventoryTranslator extends AbstractBlockInventoryTranslator<A
     public void updateProperty(GeyserSession session, AnvilContainer container, int key, int value) {
         // The only property sent by Java is key 0 which is the level cost
         if (key != 0) return;
+        if (session.client().supports(ClientCapability.SERVER_RESULTS)) {
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new AnvilCostMessage(container.getBedrockId(), value));
+            return;
+        }
+
         container.setJavaLevelCost(value);
         container.setUseJavaLevelCost(true);
         updateSlot(session, container, 1);

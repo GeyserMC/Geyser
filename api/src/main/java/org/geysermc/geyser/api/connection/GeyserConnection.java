@@ -28,6 +28,7 @@ package org.geysermc.geyser.api.connection;
 import org.checkerframework.checker.index.qual.Positive;
 import org.geysermc.api.connection.Connection;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
+import org.geysermc.geyser.api.bedrock.client.ClientData;
 import org.geysermc.geyser.api.command.CommandSource;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.player.GeyserAvatarEntity;
@@ -127,6 +128,15 @@ public interface GeyserConnection extends Connection, CommandSource {
      */
     @ApiStatus.Experimental
     Network network();
+
+    /**
+     * Gets what the Bedrock client reported about itself.
+     *
+     * @return the client data
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    ClientData client();
 
     /**
      * Gets the hostname or ip address the player used to join this Geyser instance.

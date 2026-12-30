@@ -25,9 +25,8 @@
 
 package org.geysermc.geyser.translator.protocol.java.entity;
 
-import org.geysermc.geyser.level.EffectType;
+import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundRemoveMobEffectPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MobEffectPacket;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.session.GeyserSession;
@@ -50,10 +49,6 @@ public class JavaRemoveMobEffectTranslator extends PacketTranslator<ClientboundR
             clientVehicle.getVehicleComponent().removeEffect(packet.getEffect());
         }
 
-        MobEffectPacket mobEffectPacket = new MobEffectPacket();
-        mobEffectPacket.setEvent(MobEffectPacket.Event.REMOVE);
-        mobEffectPacket.setRuntimeEntityId(entity.geyserId());
-        mobEffectPacket.setEffectId(EffectType.fromJavaEffect(packet.getEffect()).getBedrockId());
-        session.sendUpstreamPacket(mobEffectPacket);
+        EntityUtils.removeEffect(session, entity, packet.getEffect());
     }
 }

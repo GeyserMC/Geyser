@@ -53,6 +53,8 @@ import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.inventory.SlotType;
+import org.geysermc.geyser.inventory.click.Click;
+import org.geysermc.geyser.inventory.click.ClickPlan;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.FakeHeadProvider;
@@ -61,6 +63,7 @@ import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.util.GliderUtils;
 import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerActionType;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
@@ -253,6 +256,25 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
         if (javaSlot == 0)
             return SlotType.OUTPUT;
         return SlotType.NORMAL;
+    }
+
+    @Override
+    protected void executeClick(GeyserSession session, PlayerInventory inventory, ClickPlan plan, int slot, Click click) {
+        if (session.getGameMode() != GameMode.CREATIVE) {
+            super.executeClick(session, inventory, plan, slot, click);
+            return;
+        }
+
+        if (slot <= 4) {
+            return; // The crafting grid can't be used in creative mode
+        }
+
+        GeyserItemStack item = inventory.getItem(slot);
+        if (click.actionType == ContainerActionType.DROP_ITEM && !item.isEmpty()) {
+            int amount = click == Click.DROP_ONE ? 1 : item.getAmount();
+            session.sendDownstreamGamePacket(new ServerboundSetCreativeModeSlotPacket((short) -1, item.getItemStack(amount)));
+        }
+        plan.executeForCreativeMode();
     }
 
     @Override

@@ -25,12 +25,17 @@
 
 package org.geysermc.geyser.translator.protocol.java;
 
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.BeaconBaseBlocksMessage;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
+import org.geysermc.geyser.session.cache.tags.BlockTag;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundUpdateTagsPacket;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 
+import java.util.List;
 import java.util.Optional;
 
 @Translator(packet = ClientboundUpdateTagsPacket.class)
@@ -39,5 +44,17 @@ public class JavaUpdateTagsTranslator extends PacketTranslator<ClientboundUpdate
     @Override
     public void translate(GeyserSession session, ClientboundUpdateTagsPacket packet) {
         ((JavaRegistryTagCache) session.javaRegistries()).loadTags(Optional.of(session), packet);
+
+        if (session.client().supports(ClientCapability.BEACON_BASE_BLOCKS)) {
+            sendBeaconBaseBlocks(session);
+        }
+    }
+
+    private static void sendBeaconBaseBlocks(GeyserSession session) {
+        List<String> blocks = session.javaRegistries().tag(BlockTag.BEACON_BASE_BLOCKS).stream()
+            .map(block -> session.getBlockMappings().getBedrockBlock(block.defaultBlockState()).getState().getString("name"))
+            .distinct()
+            .toList();
+        session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new BeaconBaseBlocksMessage(blocks));
     }
 }

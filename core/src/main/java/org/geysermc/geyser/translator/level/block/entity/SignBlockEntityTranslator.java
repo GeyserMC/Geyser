@@ -27,6 +27,7 @@ package org.geysermc.geyser.translator.level.block.entity;
 
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtMapBuilder;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.ChatColor;
@@ -87,6 +88,7 @@ public class SignBlockEntityTranslator extends BlockEntityTranslator {
         if (rawMessages != null) {
             List<String> messages = MessageTranslator.signTextFromNbtTag(session, rawMessages);
             if (!messages.isEmpty()) {
+                int maxWidth = session.client().supports(ClientCapability.SIGN_TEXT) ? Integer.MAX_VALUE : signWidthMax();
                 var it = messages.iterator();
                 while (it.hasNext()) {
                     String signLine = it.next();
@@ -107,7 +109,7 @@ public class SignBlockEntityTranslator extends BlockEntityTranslator {
                             signWidth += SignUtils.getCharacterWidth(c);
                         }
 
-                        if (signWidth < signWidthMax()) {
+                        if (signWidth < maxWidth) {
                             finalSignLine.append(c);
                         } else {
                             // Adding the character would make Bedrock move to the next line - Java doesn't do that, so we do not want to

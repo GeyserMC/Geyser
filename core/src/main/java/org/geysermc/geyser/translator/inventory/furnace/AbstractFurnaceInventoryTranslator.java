@@ -28,12 +28,15 @@ package org.geysermc.geyser.translator.inventory.furnace;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerSetDataPacket;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
 import org.geysermc.geyser.inventory.BedrockContainerSlot;
 import org.geysermc.geyser.inventory.Container;
 import org.geysermc.geyser.inventory.SlotType;
 import org.geysermc.geyser.inventory.updater.ContainerInventoryUpdater;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.Block;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.FurnaceCookTimeMessage;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.AbstractBlockInventoryTranslator;
 
@@ -56,6 +59,11 @@ public abstract class AbstractFurnaceInventoryTranslator extends AbstractBlockIn
             case 2:
                 dataPacket.setProperty(ContainerSetDataPacket.FURNACE_TICK_COUNT);
                 break;
+            case 3:
+                if (session.client().supports(ClientCapability.FURNACE_COOK_TIMES)) {
+                    session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new FurnaceCookTimeMessage(container.getBedrockId(), value));
+                }
+                return;
             default:
                 return;
         }

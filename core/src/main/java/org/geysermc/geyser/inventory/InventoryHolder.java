@@ -29,6 +29,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
+import org.geysermc.geyser.inventory.click.Click;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 
@@ -131,6 +133,10 @@ public final class InventoryHolder<T extends Inventory> {
 
     public void translateRequests(List<ItemStackRequest> requests) {
         this.translator.translateRequests(session, inventory, requests);
+    }
+
+    public void translateClick(ItemStackRequestSlotData slotData, Click click) {
+        this.translator.translateClick(session, inventory, slotData, click);
     }
 
     public GeyserSession session() {

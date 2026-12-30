@@ -126,6 +126,7 @@ public class PlayerEntity extends AvatarEntity implements GeyserPlayerEntity {
         // Reset all metadata to their default values
         // This is used when a player respawns
         this.flags.clear();
+        this.setGlowing(false);
         this.initializeMetadata();
 
         // Explicitly reset all metadata not handled by initializeMetadata

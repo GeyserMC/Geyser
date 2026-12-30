@@ -34,6 +34,8 @@ import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.renderer.TranslatableComponentRenderer;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import net.kyori.adventure.text.serializer.json.JSONOptions;
 import net.kyori.adventure.text.serializer.legacy.CharacterAndFormat;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -43,6 +45,9 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.geysermc.adventure.text.serializer.nbt.HeterogeneousNbtList;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.bedrock.client.ClientCapability;
+import org.geysermc.geyser.network.client.GeyserClientProtocol;
+import org.geysermc.geyser.network.client.message.ChatMessage;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.ChatColor;
@@ -67,6 +72,11 @@ public class MessageTranslator {
     // Custom instead of TranslatableComponentRenderer#usingTranslationSource so we don't need to worry about finding a Locale class
     private static final TranslatableComponentRenderer<String> RENDERER = new MinecraftTranslationRegistry();
 
+    private static final GsonComponentSerializer JSON_SERIALIZER = GsonComponentSerializer.gson().toBuilder()
+        .editOptions(options -> options
+            .value(JSONOptions.EMIT_CLICK_EVENT_TYPE, JSONOptions.ClickEventValueMode.SNAKE_CASE)
+            .value(JSONOptions.EMIT_HOVER_EVENT_TYPE, JSONOptions.HoverEventValueMode.SNAKE_CASE))
+        .build();
     private static final LegacyComponentSerializer LEGACY_JAVA_SERIALIZER = LegacyComponentSerializer.legacySection();
     private static final LegacyComponentSerializer BEDROCK_SERIALIZER;
     private static final ComponentFlattener FLATTENER;
@@ -338,6 +348,17 @@ public class MessageTranslator {
             GeyserImpl.getInstance().getLogger().error("Failed to parse message", e);
             return "";
         }
+    }
+
+    /**
+     * Convert a Java message to JSON for custom clients, with its translations resolved.
+     *
+     * @param message Java message
+     * @param locale Locale to use for translation strings
+     * @return the message in Java's current JSON format
+     */
+    public static String convertToJson(Component message, String locale) {
+        return JSON_SERIALIZER.serialize(RENDERER.render(message, locale));
     }
 
     /**
@@ -728,15 +749,21 @@ public class MessageTranslator {
                 args.add(message);
             }
             withDecoration.arguments(args);
-            textPacket.setMessage(MessageTranslator.convertMessage(withDecoration.build(), session.locale()));
+            message = withDecoration.build();
         } else {
             session.getGeyser().getLogger().debug("Likely illegal chat type detection found.");
             if (session.getGeyser().config().debugMode()) {
                 Thread.dumpStack();
             }
-            textPacket.setMessage(MessageTranslator.convertMessage(message, session.locale()));
         }
 
+        if (session.client().supports(ClientCapability.CLICKABLE_MESSAGES)) {
+            String senderXuid = senderUuid == null ? "" : textPacket.getXuid();
+            session.getNetwork().send(GeyserClientProtocol.PROTOCOL, new ChatMessage(convertToJson(message, session.locale()), senderXuid));
+            return;
+        }
+
+        textPacket.setMessage(MessageTranslator.convertMessage(message, session.locale()));
         session.sendUpstreamPacket(textPacket);
     }
 

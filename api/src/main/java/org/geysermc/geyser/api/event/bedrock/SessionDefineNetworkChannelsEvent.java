@@ -28,6 +28,7 @@ package org.geysermc.geyser.api.event.bedrock;
 import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
+import org.geysermc.geyser.api.network.ClientProtocol;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.message.Message;
@@ -107,6 +108,16 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
      * @return a registration builder to configure handlers
      */
     public abstract <T extends MessageBuffer, M extends Message<T>> Builder.Initial<M> define(NetworkChannel channel, MessageCodec<T> codec, MessageFactory<T, M> messageFactory);
+
+    /**
+     * Defines the registration of a message that is exchanged with custom Bedrock clients.
+     *
+     * @param protocol the protocol that the message belongs to
+     * @param messageType the class of the message, which must have a factory in the protocol
+     * @param <M> the message type
+     * @return a registration builder to configure handlers
+     */
+    public abstract <M extends Message.Simple> Builder.Initial<M> define(ClientProtocol protocol, Class<M> messageType);
 
     /**
      * Registration builder for attaching handlers to a channel.
