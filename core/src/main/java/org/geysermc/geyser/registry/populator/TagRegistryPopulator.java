@@ -72,10 +72,10 @@ public final class TagRegistryPopulator {
         };
 
         List<ObjectIntPair<String>> paletteVersions = List.of(
-            ObjectIntPair.of("26_30", Bedrock_v2168.CODEC.getProtocolVersion()),
-            ObjectIntPair.of("26_30", Bedrock_v2193.CODEC.getProtocolVersion()),
-            ObjectIntPair.of("26_30", Bedrock_v2225.CODEC.getProtocolVersion()),
-            ObjectIntPair.of("26_30", Bedrock_v2259.CODEC.getProtocolVersion())
+            ObjectIntPair.of("26_40", Bedrock_v2168.CODEC.getProtocolVersion()),
+            ObjectIntPair.of("26_50", Bedrock_v2193.CODEC.getProtocolVersion()),
+            ObjectIntPair.of("26_60", Bedrock_v2225.CODEC.getProtocolVersion()),
+            ObjectIntPair.of("26_70", Bedrock_v2259.CODEC.getProtocolVersion())
         );
         Type type = new TypeToken<Map<String, List<String>>>() {}.getType();
 
