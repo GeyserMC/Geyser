@@ -30,9 +30,12 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventGenericPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventPacket;
 import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.util.ColorUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
@@ -51,6 +54,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.particle.positionsour
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.positionsource.EntityPositionSource;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
 
 final class BuiltInParticleMapping {
@@ -90,17 +94,20 @@ final class BuiltInParticleMapping {
                     ParticleHelper.createVariable("variable.active_time", ParticleHelper.FLOAT, lifetime)
                 )));
             };
-            // FIXME broken - uses the wrong colours, see https://github.com/GeyserMC/Geyser/issues/4803
             case FALLING_DUST -> (session, data) -> {
-                int blockState = session.getBlockMappings().getBedrockBlockId(((BlockParticleData) data).getBlockState());
+                int blockState = ((BlockParticleData) data).getBlockState();
 
-                return position -> {
-                    LevelEventPacket packet = new LevelEventPacket();
-                    packet.setType(org.cloudburstmc.protocol.bedrock.data.ParticleType.FALLING_DUST);
-                    packet.setData(blockState);
-                    packet.setPosition(position);
-                    return packet;
-                };
+                List<Float> color = Registries.PARTICLE_DUST_COLORS.get(blockState);
+                List<Float> checkedColor;
+                if (color == null || color.size() != 3) {
+                    // Unknown block state or invalid colour
+                    checkedColor = List.of(1.0F, 1.0F, 1.0F);
+                } else {
+                    checkedColor = color;
+                }
+
+                return position -> ParticleMapping.createParticleEffectPacket(session, "minecraft:falling_dust", position,
+                    ParticleHelper.serializeVariable(ParticleHelper.DEFAULT_COLOR_VARIABLE, ParticleHelper.RGB_COLOR, checkedColor));
             };
             case ITEM -> (session, particleData) -> {
                 ItemStack javaItem = ((ItemParticleData) particleData).getItemStack();
@@ -187,40 +194,18 @@ final class BuiltInParticleMapping {
 
     private static ParticleMapping.BuiltIn findBuiltIn(ParticleType type) {
         return switch (type) {
-            // TODO transition particle, might not be possible on bedrock
             case DUST -> (session, data) -> {
                 int color = ((DustParticleData) data).getColor();
                 float scale = ((DustParticleData) data).getScale();
 
-                return randomization -> {
-                    RandomGenerator random = randomization.random();
-                    // Reference: https://mcsrc.dev/2/26.4.1/net/minecraft/client/particle/DustParticle
-                    float baseFactor = random.nextFloat() * 0.4F + 0.6F;
-
-                    JsonElement variables = ParticleHelper.serializeVariables(List.of(
-                        createDustColor(ParticleHelper.DEFAULT_COLOR_VARIABLE, random, color, baseFactor),
-                        ParticleHelper.createVariable("variable.geyseropt_scale", ParticleHelper.FLOAT, scale)
-                    ));
-                    return ParticleMapping.createParticleEffectPacket(session, "minecraft:falling_dust", randomization.position(), variables);
-                };
+                return translateDustParticle(session, color, color, scale);
             };
             case DUST_COLOR_TRANSITION -> (session, data) -> {
                 int fromColor = ((DustParticleData) data).getColor();
                 int toColor = ((DustColorTransitionParticleData) data).getNewColor();
                 float scale = ((DustParticleData) data).getScale();
 
-                return randomization -> {
-                    RandomGenerator random = randomization.random();
-                    // Reference: https://mcsrc.dev/2/26.4.1/net/minecraft/client/particle/DustColorTransitionParticle
-                    float baseFactor = random.nextFloat() * 0.4F + 0.6F;
-
-                    JsonElement variables = ParticleHelper.serializeVariables(List.of(
-                        createDustColor("variable.geyseropt_from_color", random, fromColor, baseFactor),
-                        createDustColor("variable.geyseropt_to_color", random, toColor, baseFactor),
-                        ParticleHelper.createVariable("variable.geyseropt_scale", ParticleHelper.FLOAT, scale)
-                    ));
-                    return ParticleMapping.createParticleEffectPacket(session, "minecraft:sculk_sensor_redstone_particle", randomization.position(), variables);
-                };
+                return translateDustParticle(session, fromColor, toColor, scale);
             };
             default -> findSimple(type);
         };
@@ -250,6 +235,21 @@ final class BuiltInParticleMapping {
             .putFloat("y", position.getY())
             .putFloat("z", position.getZ())
             .build();
+    }
+
+    private static Function<ParticleRandomization, BedrockPacket> translateDustParticle(GeyserSession session, int fromColor, int toColor, float scale) {
+        return randomization -> {
+            RandomGenerator random = randomization.random();
+            // Reference: https://mcsrc.dev/2/26.4.1/net/minecraft/client/particle/DustColorTransitionParticle
+            float baseFactor = random.nextFloat() * 0.4F + 0.6F;
+
+            JsonElement variables = ParticleHelper.serializeVariables(List.of(
+                createDustColor("variable.geyseropt_from_color", random, fromColor, baseFactor),
+                createDustColor("variable.geyseropt_to_color", random, toColor, baseFactor),
+                ParticleHelper.createVariable("variable.geyseropt_scale", ParticleHelper.FLOAT, scale)
+            ));
+            return ParticleMapping.createParticleEffectPacket(session, "minecraft:sculk_sensor_redstone_particle", randomization.position(), variables);
+        };
     }
 
     private static ParticleHelper.Variable<List<Float>> createDustColor(String name, RandomGenerator random, int baseColor, float baseFactor) {

@@ -46,6 +46,7 @@ import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.loader.BiomeIdentifierRegistryLoader;
 import org.geysermc.geyser.registry.loader.BlockEntityRegistryLoader;
 import org.geysermc.geyser.registry.loader.MapDecorationsLoader;
+import org.geysermc.geyser.registry.loader.ParticleDustColorLoader;
 import org.geysermc.geyser.registry.loader.ParticleTypesRegistryLoader;
 import org.geysermc.geyser.registry.loader.PotPatternRegistryLoader;
 import org.geysermc.geyser.registry.loader.ProviderRegistryLoader;
@@ -164,6 +165,11 @@ public final class Registries {
     public static final SimpleMappedDeferredRegistry<ParticleType, ParticleMapping> PARTICLES = SimpleMappedDeferredRegistry.create("mappings/particles.json", ParticleTypesRegistryLoader::new);
 
     /**
+     * A registry holding an RGB colour for each block state, representing the colour of its {@code minecraft:falling_dust} particle.
+     */
+    public static final ListDeferredRegistry<List<Float>> PARTICLE_DUST_COLORS = ListDeferredRegistry.create("mappings/particle_dust_colors.json", ParticleDustColorLoader::new);
+
+    /**
      * A mapped registry holding {@link ResourcePackHolder}'s with the pack uuid as keys.
      */
     public static final SimpleMappedDeferredRegistry<UUID, ResourcePackHolder> RESOURCE_PACKS = SimpleMappedDeferredRegistry.createFromLazyInput(() -> GeyserImpl.getInstance().packDirectory(), RegistryLoaders.RESOURCE_PACKS);
@@ -236,6 +242,7 @@ public final class Registries {
         DECORATED_POT_ASSETS.load();
         BLOCK_ENTITIES.load();
         PARTICLES.load();
+        PARTICLE_DUST_COLORS.load();
         // load potion mixes later
         SOUNDS.load();
         SOUND_LEVEL_EVENTS.load();
