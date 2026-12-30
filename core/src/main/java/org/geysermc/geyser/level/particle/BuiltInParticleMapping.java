@@ -188,6 +188,9 @@ final class BuiltInParticleMapping {
                     )));
                 };
             };
+            case ENCHANT -> (session, data)
+                -> position -> ParticleMapping.createParticleEffectPacket(session, "minecraft:enchanting_table_particle", position,
+                ParticleHelper.serializeVariable("variable.direction", ParticleHelper.VECTOR3F, Vector3f.ZERO));
             default -> null;
         };
     }
