@@ -30,6 +30,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.geysermc.geyser.util.ColorUtils;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -39,16 +40,21 @@ import java.util.function.Function;
 public final class ParticleHelper {
     public static final ValueSerializer<Float> FLOAT = createSerializer("float", JsonPrimitive::new);
     public static final ValueSerializer<Collection<Variable<?>>> MEMBER_ARRAY = createSerializer("member_array", ParticleHelper::serializeVariables);
-    public static final ValueSerializer<Integer> RGB_COLOR = MEMBER_ARRAY.compose(rgb -> {
-        float red = ((rgb >> 16) & 0xFF) / 255.0F;
-        float green = ((rgb >> 8) & 0xFF) / 255.0F;
-        float blue = (rgb & 0xFF) / 255.0F;
+    public static final ValueSerializer<List<Float>> RGB_COLOR = MEMBER_ARRAY.compose(rgb -> {
+        assert rgb.size() == 3 : "RGB colour list must be of size 3";
 
         return List.of(
-            createVariable(".r", FLOAT, red),
-            createVariable(".g", FLOAT, green),
-            createVariable(".b", FLOAT, blue),
+            createVariable(".r", FLOAT, rgb.getFirst()),
+            createVariable(".g", FLOAT, rgb.get(1)),
+            createVariable(".b", FLOAT, rgb.getLast()),
             createVariable(".a", FLOAT, 1.0F));
+    });
+    public static final ValueSerializer<Integer> RGB_INT = RGB_COLOR.compose(rgb -> {
+        float red = ColorUtils.argbRed(rgb) / 255.0F;
+        float green = ColorUtils.argbGreen(rgb) / 255.0F;
+        float blue = ColorUtils.argbBlue(rgb) / 255.0F;
+
+        return List.of(red, green, blue);
     });
     public static final ValueSerializer<Vector3f> VECTOR3F = MEMBER_ARRAY.compose(vector -> List.of(
         createVariable(".x", FLOAT, vector.getX()),
@@ -89,7 +95,7 @@ public final class ParticleHelper {
     }
 
     public static JsonElement serializeColor(int rgb) {
-        return serializeVariable(DEFAULT_COLOR_VARIABLE, RGB_COLOR, rgb);
+        return serializeVariable(DEFAULT_COLOR_VARIABLE, RGB_INT, rgb);
     }
 
     public interface ValueSerializer<T> {

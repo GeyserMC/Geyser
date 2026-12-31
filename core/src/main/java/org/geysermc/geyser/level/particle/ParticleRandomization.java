@@ -28,22 +28,24 @@ package org.geysermc.geyser.level.particle;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelParticlesPacket;
 
-import java.util.Random;
+import java.util.random.RandomGenerator;
 
-public record ParticleRandomization(Vector3f position, double xAux, double yAux, double zAux) {
+public record ParticleRandomization(Vector3f position, double xAux, double yAux, double zAux,
+                                    RandomGenerator random) {
 
-    public static ParticleRandomization ofStatic(Vector3f position) {
-        return new ParticleRandomization(position, 0.0, 0.0, 0.0);
+    public static ParticleRandomization ofStatic(Vector3f position, RandomGenerator random) {
+        return new ParticleRandomization(position, 0.0, 0.0, 0.0, random);
     }
 
-    public static ParticleRandomization ofPacket(ClientboundLevelParticlesPacket packet, Random random) {
+    public static ParticleRandomization ofPacket(ClientboundLevelParticlesPacket packet, RandomGenerator random) {
         // Mirrors https://mcsrc.dev/2/26.4-snapshot-8/net/minecraft/client/multiplayer/ClientPacketListener#L2272-2310
         if (packet.getAmount() == 0) {
             return new ParticleRandomization(
                 Vector3f.from(packet.getX(), packet.getY(), packet.getZ()),
                 packet.getXMaxSpeed() * packet.getOffsetX(),
                 packet.getYMaxSpeed() * packet.getOffsetY(),
-                packet.getZMaxSpeed() * packet.getOffsetZ()
+                packet.getZMaxSpeed() * packet.getOffsetZ(),
+                random
             );
         }
         ClientboundLevelParticlesPacket.RandomizationType randomizationType = packet.getRandomizationType();
@@ -78,7 +80,8 @@ public record ParticleRandomization(Vector3f position, double xAux, double yAux,
 
         return new ParticleRandomization(
             Vector3f.from(packet.getX() + xDist, packet.getY() + yDist, packet.getZ() + zDist),
-            xAux, yAux, zAux
+            xAux, yAux, zAux,
+            random
         );
     }
 }
