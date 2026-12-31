@@ -32,7 +32,9 @@ import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.TransferItemStackRequestAction;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -357,6 +359,24 @@ public class InventoryUtils {
             case 8 -> Click.SWAP_TO_HOTBAR_9;
             default -> null;
         };
+    }
+
+    public static Click getCraftingResultClick(Inventory inventory, SlotDisplay result, TransferItemStackRequestAction transfer) {
+        var destination = transfer.getDestination();
+        ContainerSlotType container = destination.getContainerName().getContainer();
+        if (container != ContainerSlotType.HOTBAR && container != ContainerSlotType.HOTBAR_AND_INVENTORY) {
+            return Click.LEFT_SHIFT;
+        }
+        int count = switch (result) {
+            case ItemStackSlotDisplay(var stack) -> stack.getAmount();
+            case ItemSlotDisplay ignored -> 1;
+            default -> 0;
+        };
+        // Java may take ingredients from a different stack, so only trust slots already empty.
+        int slot = destination.getSlot();
+        Click swap = getClickForHotbarSwap(slot);
+        return swap != null && transfer.getCount() == count && inventory.getItem(inventory.getOffsetForHotbar(slot)).isEmpty()
+                ? swap : Click.LEFT_SHIFT;
     }
 
     /**

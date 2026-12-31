@@ -773,6 +773,9 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         Int2IntMap consumedSlots = new Int2IntOpenHashMap();
         int prioritySlot = -1;
+        Click collectClick = Click.LEFT_SHIFT;
+        int requestedCrafts = 0;
+        int resultSize = 0;
 
         int timesCrafted = 0;
         Int2ObjectMap<Int2IntMap> ingredientMap = new Int2ObjectOpenHashMap<>();
@@ -782,17 +785,19 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         // this is only applied locally, so our response matches Bedrock's prediction; for recipes Geyser created
         // itself, the clicks are sent to the server.
         ClickPlan fillPlan = new ClickPlan(session, this, inventory);
+        ItemStackRequestAction[] actions = request.getActions();
         requestLoop:
-        for (ItemStackRequestAction action : request.getActions()) {
+        for (int index = 0; index < actions.length; index++) {
+            ItemStackRequestAction action = actions[index];
             switch (action.getType()) {
                 case CRAFT_RECIPE_AUTO: {
                     AutoCraftRecipeAction autoCraftAction = (AutoCraftRecipeAction) action;
-                    // TODO autoCraftAction#getTimesCrafted 1.17.10 ???
                     if (craftState != CraftState.START) {
                         return rejectRequest(request);
                     }
                     craftState = CraftState.RECIPE_ID;
 
+                    requestedCrafts = autoCraftAction.getNumberOfRequestedCrafts();
                     int recipeId = autoCraftAction.getRecipeNetworkId();
                     recipe = session.getCraftingRecipes().get(recipeId);
                     if (recipe == null) {
@@ -835,7 +840,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     if (deprecatedCraftAction.getResultItems().length != 1) {
                         return rejectRequest(request);
                     }
-                    int resultSize = deprecatedCraftAction.getResultItems()[0].getCount();
+                    resultSize = deprecatedCraftAction.getResultItems()[0].getCount();
                     timesCrafted = deprecatedCraftAction.getTimesCrafted();
                     if (resultSize <= 0 || timesCrafted <= 0) {
                         return rejectRequest(request);
@@ -876,14 +881,18 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     if (craftState != CraftState.INGREDIENTS && craftState != CraftState.TRANSFER) {
                         return rejectRequest(request);
                     }
-                    craftState = CraftState.TRANSFER;
-
                     if (transferAction.getSource().getContainerName().getContainer() != ContainerSlotType.CREATED_OUTPUT) {
                         return rejectRequest(request);
                     }
                     if (transferAction.getCount() <= 0) {
                         return rejectRequest(request);
                     }
+
+                    if (craftState == CraftState.INGREDIENTS && index == actions.length - 1 && recipe.hasJavaId()
+                            && requestedCrafts == 1 && timesCrafted == 1 && transferAction.getCount() == resultSize) {
+                        collectClick = InventoryUtils.getCraftingResultClick(inventory, recipe.result(), transferAction);
+                    }
+                    craftState = CraftState.TRANSFER;
 
                     // If the result goes into a slot this craft empties, take ingredients from that slot first
                     if (isCursor(transferAction.getDestination())) {
@@ -923,6 +932,9 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             }
         }
 
+        // Reserve the click before placing ingredients. execute() simulates it again on the filled grid.
+        ClickPlan collectPlan = new ClickPlan(session, this, inventory);
+        collectPlan.add(collectClick, 0, true);
         if (recipe.hasJavaId()) {
             // Apply the predicted fill to our copy of the inventory without sending any clicks. The server fills the
             // grid itself from the packet below and may choose different source slots; the click below reports our
@@ -946,17 +958,12 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             fillPlan.execute(false);
         }
 
-        // Shift-click the result, as a player does after filling the grid
-
         inventory.setItem(0, GeyserItemStack.from(session, recipe.result()), session);
-        ClickPlan collectPlan = new ClickPlan(session, this, inventory);
-        collectPlan.add(Click.LEFT_SHIFT, 0, true);
         if (recipe.hasJavaId()) {
             collectPlan.reportSlots(fillPlan.getAffectedSlots());
         }
         collectPlan.execute(true);
-        // Like a Java client after shift-clicking the result (CraftingMenu#quickMoveStack as of 26.4.1), don't keep our
-        // predicted result. The server sends the slot whenever the grid changes.
+        // The server sends the result slot whenever the grid changes.
         inventory.setItem(0, GeyserItemStack.EMPTY, session);
 
         IntSet affectedSlots = new IntOpenHashSet(fillPlan.getAffectedSlots());

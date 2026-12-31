@@ -315,6 +315,15 @@ public final class ClickPlan {
                     setItem(action.slot, GeyserItemStack.EMPTY); // Matches Java Edition 1.18.1
                 }
                 case LEFT_SHIFT -> reduceCraftingGrid(true);
+                default -> {
+                    if (gridSize > 0 && !clicked.isEmpty() && action.click.action instanceof MoveToHotbarAction hotbar) {
+                        int target = inventory.getOffsetForHotbar(hotbar.ordinal());
+                        if (isEmpty(target)) {
+                            swap(action.slot, target, clicked);
+                            reduceCraftingGrid(false);
+                        }
+                    }
+                }
             }
         } else {
             switch (action.click) {
@@ -605,12 +614,12 @@ public final class ClickPlan {
     public IntSet getAffectedSlots() {
         IntSet affectedSlots = new IntOpenHashSet();
         for (ClickAction action : plan) {
-            if (translator.getSlotType(action.slot) != SlotType.OUTPUT && action.slot != Click.OUTSIDE_SLOT) {
+            boolean output = translator.getSlotType(action.slot) == SlotType.OUTPUT;
+            if (!output && action.slot != Click.OUTSIDE_SLOT) {
                 affectedSlots.add(action.slot);
-                if (action.click.actionType == ContainerActionType.MOVE_TO_HOTBAR_SLOT) {
-                    //TODO won't work if offhand is added
-                    affectedSlots.add(inventory.getOffsetForHotbar(((MoveToHotbarAction) action.click.action).ordinal()));
-                }
+            }
+            if ((!output || gridSize > 0) && action.click.action instanceof MoveToHotbarAction hotbar) {
+                affectedSlots.add(inventory.getOffsetForHotbar(hotbar.ordinal()));
             }
         }
         return affectedSlots;
