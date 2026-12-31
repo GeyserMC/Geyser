@@ -71,7 +71,7 @@ public class LoggingPacketHandler implements BedrockPacketHandler {
         } else if (BedrockDisconnectReasons.TIMEOUT.contentEquals(reason)) {
             this.session.getUpstream().getSession().setDisconnectReason(GeyserLocale.getLocaleStringLog("geyser.network.disconnect.timed_out"));
         }
-        this.session.disconnect(this.session.getUpstream().getSession().getDisconnectReason().toString());
+        this.session.disconnectFromBedrock(this.session.getUpstream().getSession().getDisconnectReason().toString());
     }
 
     @Override

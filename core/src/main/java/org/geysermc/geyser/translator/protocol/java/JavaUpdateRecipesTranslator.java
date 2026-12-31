@@ -96,12 +96,33 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
     private static final Key BREWING_INPUT = MinecraftKey.key("brewing_input");
     private static final Key BREWING_REAGENT = MinecraftKey.key("brewing_reagent");
 
+    static void prepareForRecipeClear(GeyserSession session) {
+        session.setLastConfirmedCraft(null);
+        if (session.getConfirmedCraft() != null) {
+            session.getConfirmedCraft().cancel();
+        }
+        // The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes frees,
+        // and it uses that recipe again on its next change. So empty the grid until the recipe book has sent the recipes again.
+        if (session.getInventoryHolder() instanceof InventoryHolder<?> holder && holder.translator().getGridSize() != -1) {
+            int offset = holder.translator().getGridSize() == 4 ? 28 : 32;
+            for (int i = 0; i < holder.translator().getGridSize(); i++) {
+                InventorySlotPacket slotPacket = new InventorySlotPacket();
+                slotPacket.setContainerId(ContainerId.UI);
+                slotPacket.setSlot(offset + i);
+                slotPacket.setItem(ItemData.AIR);
+                session.sendUpstreamPacket(slotPacket);
+            }
+            session.setCraftingGridHidden(true);
+        }
+    }
+
     @Override
     public void translate(GeyserSession session, ClientboundUpdateRecipesPacket packet) {
         int netId = session.getLastRecipeNetId().get();
         CraftingDataPacket craftingDataPacket = new CraftingDataPacket();
         // See JavaFinishConfigurationTranslator - avoid re-sending base recipe data in quick succession
         if (session.isCleanRecipesRequired()) {
+            prepareForRecipeClear(session);
             craftingDataPacket.setCleanRecipes(true);
             craftingDataPacket.getMultiData().addAll(CARTOGRAPHY_RECIPES);
 
@@ -109,20 +130,6 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             session.getCraftingRecipes().clear();
             session.getJavaToBedrockRecipeIds().clear();
             session.getTrimRecipes().clearSmithingRecipes();
-
-            // The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes frees,
-            // and it uses that recipe again on its next change. So empty the grid until the recipe book has sent the recipes again.
-            if (session.getInventoryHolder() instanceof InventoryHolder<?> holder && holder.translator().getGridSize() != -1) {
-                int offset = holder.translator().getGridSize() == 4 ? 28 : 32;
-                for (int i = 0; i < holder.translator().getGridSize(); i++) {
-                    InventorySlotPacket slotPacket = new InventorySlotPacket();
-                    slotPacket.setContainerId(ContainerId.UI);
-                    slotPacket.setSlot(offset + i);
-                    slotPacket.setItem(ItemData.AIR);
-                    session.sendUpstreamPacket(slotPacket);
-                }
-                session.setCraftingGridHidden(true);
-            }
         }
 
         // As we now populate recipes that can differ,

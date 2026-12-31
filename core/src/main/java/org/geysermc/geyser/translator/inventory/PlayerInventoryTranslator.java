@@ -87,7 +87,10 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
     @Override
     public void updateInventory(GeyserSession session, PlayerInventory inventory) {
         updateCraftingGrid(session, inventory);
+        updatePlayerContents(session, inventory);
+    }
 
+    static void updatePlayerContents(GeyserSession session, PlayerInventory inventory) {
         InventoryContentPacket inventoryContentPacket = new InventoryContentPacket();
         inventoryContentPacket.setContainerId(ContainerId.INVENTORY);
         ItemData[] contents = new ItemData[36];
@@ -132,6 +135,9 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
      * @param inventory Inventory of the player
      */
     public static void updateCraftingGrid(GeyserSession session, PlayerInventory inventory) {
+        if (session.isCraftingGridHidden()) {
+            return;
+        }
         // Crafting grid
         for (int i = 1; i < 5; i++) {
             InventorySlotPacket slotPacket = new InventorySlotPacket();
@@ -150,6 +156,9 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
 
     @Override
     public void updateSlot(GeyserSession session, PlayerInventory inventory, int slot) {
+        if (slot >= 1 && slot <= 4 && session.isCraftingGridHidden()) {
+            return;
+        }
         GeyserItemStack javaItem = inventory.getItem(slot);
         ItemData bedrockItem = javaItem.getItemData(session);
 

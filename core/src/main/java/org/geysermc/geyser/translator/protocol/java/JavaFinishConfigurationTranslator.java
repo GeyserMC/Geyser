@@ -32,7 +32,6 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
-import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.geyser.util.PlayerListUtils;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundFinishConfigurationPacket;
 
@@ -68,8 +67,9 @@ public class JavaFinishConfigurationTranslator extends PacketTranslator<Clientbo
         craftingDataPacket.getMultiData().addAll(CARTOGRAPHY_RECIPES);
 
         if (session.isSentSpawnPacket()) {
+            JavaUpdateRecipesTranslator.prepareForRecipeClear(session);
             session.getUpstream().sendPacket(craftingDataPacket);
-            session.getLastRecipeNetId().set(InventoryUtils.LAST_RECIPE_NET_ID + 1);
+            // Keep allocating fresh IDs so a delayed request cannot select a different recipe after reconfiguration.
             session.getCraftingRecipes().clear();
             session.getJavaToBedrockRecipeIds().clear();
             session.setStonecutterRecipes(Int2ObjectMaps.emptyMap());

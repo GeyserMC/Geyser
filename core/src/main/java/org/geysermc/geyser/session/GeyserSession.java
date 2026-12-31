@@ -80,6 +80,7 @@ import org.cloudburstmc.protocol.bedrock.data.definitions.DimensionDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.CraftingRecipeData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
 import org.cloudburstmc.protocol.bedrock.packet.AvailableEntityIdentifiersPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BiomeDefinitionListPacket;
@@ -157,6 +158,7 @@ import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.InventoryHolder;
+import org.geysermc.geyser.translator.inventory.ConfirmedCraft;
 import org.geysermc.geyser.inventory.LecternContainer;
 import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.inventory.click.ClickPlan;
@@ -273,6 +275,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -367,8 +370,44 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * method can e.g. return a {@code InventoryHolder<LecternContainer>} due to the
      * workaround in {@link LecternContainer#isBookInPlayerInventory()} workaround.
      */
-    @Setter
     private @Nullable InventoryHolder<? extends Inventory> inventoryHolder;
+
+    private @Nullable ConfirmedCraft<?> confirmedCraft;
+
+    @Setter
+    private @Nullable List<ItemStackRequest> lastConfirmedCraft;
+
+    volatile @Nullable CraftingReturn craftingReturn;
+
+    public void setConfirmedCraft(@Nullable ConfirmedCraft<?> craft) {
+        confirmedCraft = craft;
+        if (craft != null) {
+            craftingReturn = new CraftingReturn(this);
+        }
+    }
+
+    public void completedCraft() {
+        craftingReturn = null;
+    }
+
+    public void beforeInventoryClose(InventoryHolder<?> holder) {
+        if (craftingReturn != null && inventoryHolder == holder) {
+            craftingReturn.watch(holder);
+        }
+    }
+
+    public void setInventoryHolder(@Nullable InventoryHolder<? extends Inventory> holder) {
+        if (inventoryHolder != holder) {
+            lastConfirmedCraft = null;
+            if (craftingReturn != null && !craftingReturn.waiting()) {
+                craftingReturn = null;
+            }
+            inventoryHolder = holder;
+            if (confirmedCraft != null) {
+                confirmedCraft.cancel();
+            }
+        }
+    }
 
     private final DialogManager dialogManager = new DialogManager(this);
 
@@ -934,7 +973,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         collisionManager.updatePlayerBoundingBox(this.playerEntity.position());
 
         this.playerInventoryHolder = new InventoryHolder<>(this, new PlayerInventory(this), InventoryTranslator.PLAYER_INVENTORY_TRANSLATOR);
-        this.inventoryHolder = null;
+        setInventoryHolder(null);
         this.lastRecipeNetId = new AtomicInteger(InventoryUtils.LAST_RECIPE_NET_ID + 1);
 
         this.spawned = false;
@@ -1323,7 +1362,23 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         disconnect(Component.text(reason));
     }
 
+    public void disconnectFromBedrock(String reason) {
+        if (craftingReturn != null && !closed && !geyser.isShuttingDown() && !geyser.isReloading()) {
+            try {
+                ensureInEventLoop(() -> disconnect(Component.text(reason), true));
+                return;
+            } catch (RejectedExecutionException ignored) {
+                // Shutdown raced the Bedrock connection closing.
+            }
+        }
+        disconnect(reason);
+    }
+
     public void disconnect(Component reason) {
+        disconnect(reason, false);
+    }
+
+    private void disconnect(Component reason, boolean bedrockLost) {
         if (!closed) {
             loggedIn = false;
 
@@ -1335,9 +1390,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
             // Disconnect downstream if necessary
             if (downstream != null) {
-                // No need to disconnect if already closed
                 if (!downstream.isClosed()) {
-                    downstream.disconnect(reason);
+                    CraftingReturn pending = craftingReturn;
+                    if (!bedrockLost || pending == null || !pending.close(reason)) {
+                        downstream.disconnect(reason);
+                    }
                 }
             } else {
                 // Downstream's disconnect will fire an event that prints a log message

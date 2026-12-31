@@ -47,6 +47,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.CraftResultsDeprecatedAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.DropAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestAction;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.ItemStackRequestActionType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.SwapAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.TransferItemStackRequestAction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemStackResponse;
@@ -255,6 +256,12 @@ public abstract class InventoryTranslator<Type extends Inventory> {
     }
 
     public final void translateRequests(GeyserSession session, Type inventory, List<ItemStackRequest> requests) {
+        if (!ConfirmedCraft.handle(session, inventory, this, requests)) {
+            translateImmediate(session, inventory, requests);
+        }
+    }
+
+    final boolean translateImmediate(GeyserSession session, Type inventory, List<ItemStackRequest> requests) {
         boolean refresh = false;
         ItemStackResponsePacket responsePacket = new ItemStackResponsePacket();
         for (ItemStackRequest request : requests) {
@@ -262,7 +269,11 @@ public abstract class InventoryTranslator<Type extends Inventory> {
             try {
                 if (request.getActions().length > 0) {
                     ItemStackRequestAction firstAction = request.getActions()[0];
-                    if (shouldHandleRequestFirst(firstAction, inventory)) {
+                    if (session.isCraftingGridHidden() && getGridSize() != -1
+                            && (firstAction.getType() == ItemStackRequestActionType.CRAFT_RECIPE
+                            || firstAction.getType() == ItemStackRequestActionType.CRAFT_RECIPE_AUTO)) {
+                        response = rejectRequest(request, false);
+                    } else if (shouldHandleRequestFirst(firstAction, inventory)) {
                         // Some special request that shouldn't be processed normally
                         response = translateSpecialRequest(session, inventory, request);
                     } else {
@@ -299,6 +310,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         // We're done with our batch of inventory requests so this hack should be reset
         inventory.resetNextStateId();
+        return !refresh;
     }
 
     public ItemStackResponse translateRequest(GeyserSession session, Type inventory, ItemStackRequest request) {
@@ -1037,6 +1049,9 @@ public abstract class InventoryTranslator<Type extends Inventory> {
     }
 
     public boolean checkNetId(GeyserSession session, Type inventory, ItemStackRequestSlotData slotInfoData) {
+        if (session.isCraftingGridHidden() && slotInfoData.getContainerName().getContainer() == ContainerSlotType.CRAFTING_INPUT) {
+            return false;
+        }
         if (BundleInventoryTranslator.isBundle(slotInfoData)) {
             // Will thoroughly be investigated, if needed, in bundle checks.
             return true;

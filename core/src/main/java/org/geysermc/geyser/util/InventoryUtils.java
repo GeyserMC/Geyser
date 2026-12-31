@@ -225,6 +225,7 @@ public class InventoryUtils {
 
     public static void sendJavaContainerClose(InventoryHolder<? extends Inventory> holder) {
         if (holder.inventory().shouldConfirmContainerClose()) {
+            holder.session().beforeInventoryClose(holder);
             ServerboundContainerClosePacket closeWindowPacket = new ServerboundContainerClosePacket(holder.inventory().getJavaId());
             holder.session().sendDownstreamGamePacket(closeWindowPacket);
         }

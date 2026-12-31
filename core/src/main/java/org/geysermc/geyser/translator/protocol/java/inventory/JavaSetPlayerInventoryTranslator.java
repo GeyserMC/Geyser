@@ -48,6 +48,9 @@ public class JavaSetPlayerInventoryTranslator extends PacketTranslator<Clientbou
         session.getBundleCache().initialize(newItem);
         session.getPlayerInventory().setItem(slot, newItem, session);
         session.getPlayerInventoryHolder().updateSlot(slot);
+        if (session.getConfirmedCraft() != null) {
+            session.getConfirmedCraft().playerWrite(slot);
+        }
     }
 
     /**

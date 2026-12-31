@@ -37,6 +37,9 @@ public class UIInventoryUpdater extends InventoryUpdater {
     @Override
     public void updateInventory(InventoryTranslator<?> translator, GeyserSession session, Inventory inventory) {
         super.updateInventory(translator, session, inventory);
+        if (session.isCraftingGridHidden() && translator.getGridSize() == 9) {
+            return;
+        }
 
         for (int i = 0; i < translator.size; i++) {
             final int bedrockSlot = translator.javaSlotToBedrock(i);
@@ -54,6 +57,9 @@ public class UIInventoryUpdater extends InventoryUpdater {
     public boolean updateSlot(InventoryTranslator<?> translator, GeyserSession session, Inventory inventory, int javaSlot) {
         if (super.updateSlot(translator, session, inventory, javaSlot))
             return true;
+        if (session.isCraftingGridHidden() && translator.getGridSize() == 9) {
+            return true;
+        }
 
         InventorySlotPacket slotPacket = new InventorySlotPacket();
         slotPacket.setContainerId(ContainerId.UI);

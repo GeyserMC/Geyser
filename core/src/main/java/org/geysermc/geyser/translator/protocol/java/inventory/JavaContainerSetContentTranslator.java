@@ -57,7 +57,13 @@ public class JavaContainerSetContentTranslator extends PacketTranslator<Clientbo
                     logger.debug(packet);
                     logger.debug(inventory);
                 }
-                holder.updateInventory();
+                var craft = session.getConfirmedCraft();
+                if (craft != null) {
+                    craft.cancel();
+                }
+                if (craft == null || session.getInventoryHolder() != holder) {
+                    holder.updateInventory();
+                }
                 // 1.18.1 behavior: the previous items will be correctly set, but the state ID and carried item will not
                 // as this produces a stack trace on the client.
                 // If Java processes this correctly in the future, we can revert this behavior
@@ -69,7 +75,9 @@ public class JavaContainerSetContentTranslator extends PacketTranslator<Clientbo
             inventory.setItem(i, newItem, session);
         }
 
-        holder.updateInventory();
+        if (session.getConfirmedCraft() == null) {
+            holder.updateInventory();
+        }
 
         int stateId = packet.getStateId();
         session.setEmulatePost1_16Logic(stateId > 0 || stateId != inventory.getStateId());
@@ -78,7 +86,15 @@ public class JavaContainerSetContentTranslator extends PacketTranslator<Clientbo
         GeyserItemStack cursor = GeyserItemStack.from(session, packet.getCarriedItem());
         session.getBundleCache().initialize(cursor);
         session.getPlayerInventory().setCursor(cursor, session);
-        InventoryUtils.updateCursor(session);
+        if (session.getConfirmedCraft() != null) {
+            session.getConfirmedCraft().observeContent(inventory);
+            // A table refresh does not include the player's armor or offhand.
+            if (holder != session.getInventoryHolder()) {
+                holder.updateInventory();
+            }
+        } else {
+            InventoryUtils.updateCursor(session);
+        }
 
         if (holder.translator() instanceof SmithingInventoryTranslator) {
             // On 1.21.1, the recipe output is sometimes only updated here.

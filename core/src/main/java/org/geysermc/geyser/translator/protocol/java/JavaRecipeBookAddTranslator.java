@@ -143,8 +143,12 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
         }
         session.getLastRecipeNetId().set(netId);
 
+        boolean hidden = session.isCraftingGridHidden();
+        if (packet.isReplace()) {
+            session.setCraftingGridHidden(false);
+        }
         if (packet.isReplace() && session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
-            if (session.isCraftingGridHidden() && holder.translator().getGridSize() != -1) {
+            if (hidden && holder.translator().getGridSize() != -1) {
                 for (int i = 1; i <= holder.translator().getGridSize(); i++) {
                     holder.updateSlot(i);
                 }
@@ -156,6 +160,5 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                     holder.inventory().getItem(SmithingInventoryTranslator.OUTPUT).getItemStack(), holder);
             }
         }
-        session.setCraftingGridHidden(false);
     }
 }

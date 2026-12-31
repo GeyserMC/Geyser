@@ -47,6 +47,8 @@ import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.data.UnexpectedEncryptionException;
 import org.geysermc.mcprotocollib.protocol.packet.handshake.serverbound.ClientIntentionPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetContentPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetSlotPacket;
 
 import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
@@ -226,6 +228,12 @@ public class GeyserSessionAdapter extends SessionAdapter {
 
     @Override
     public void packetReceived(Session session, Packet packet) {
+        CraftingReturn pending = this.session.craftingReturn;
+        if (pending != null && packet instanceof ClientboundContainerSetSlotPacket slot) {
+            pending.returned(slot);
+        } else if (pending != null && packet instanceof ClientboundContainerSetContentPacket content) {
+            pending.observeContent(content);
+        }
         Registries.JAVA_PACKET_TRANSLATORS.translate(packet.getClass(), packet, this.session, true);
     }
 

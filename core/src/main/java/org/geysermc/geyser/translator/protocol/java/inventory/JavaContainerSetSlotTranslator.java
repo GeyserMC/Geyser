@@ -84,12 +84,17 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
         session.getBundleCache().initialize(newItem);
 
         holder.inventory().setItem(slot, newItem, session);
-        holder.updateSlot(slot);
+        if (session.getConfirmedCraft() == null || session.getInventoryHolder() != holder) {
+            holder.updateSlot(slot);
+        }
 
         // Intentional behavior here below the cursor; Minecraft 1.18.1 also does this.
         int stateId = packet.getStateId();
         session.setEmulatePost1_16Logic(stateId > 0 || stateId != inventory.getStateId());
         inventory.setStateId(stateId);
+        if (session.getConfirmedCraft() != null) {
+            session.getConfirmedCraft().observeSlot(inventory, slot);
+        }
     }
 
     /**
@@ -114,11 +119,14 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             session.getContainerOutputFuture().cancel(false);
         }
 
-        if (InventoryUtils.isEmpty(item)) {
+        if (session.getConfirmedCraft() != null || session.isCraftingGridHidden() || InventoryUtils.isEmpty(item)) {
             return;
         }
 
         session.setContainerOutputFuture(session.scheduleInEventLoop(() -> {
+            if (session.getConfirmedCraft() != null || session.isCraftingGridHidden() || session.getInventoryHolder() != holder) {
+                return;
+            }
             int offset = gridSize == 4 ? 28 : 32;
             int gridDimensions = gridSize == 4 ? 2 : 3;
             int firstRow = -1, height = -1;

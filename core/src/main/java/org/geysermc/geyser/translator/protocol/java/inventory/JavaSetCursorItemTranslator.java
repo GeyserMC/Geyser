@@ -40,6 +40,10 @@ public class JavaSetCursorItemTranslator extends PacketTranslator<ClientboundSet
         GeyserItemStack newItem = GeyserItemStack.from(session, packet.getContents());
         session.getBundleCache().initialize(newItem);
         session.getPlayerInventory().setCursor(newItem, session);
-        InventoryUtils.updateCursor(session);
+        if (session.getConfirmedCraft() != null) {
+            session.getConfirmedCraft().advance();
+        } else {
+            InventoryUtils.updateCursor(session);
+        }
     }
 }
