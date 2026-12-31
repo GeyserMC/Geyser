@@ -44,6 +44,7 @@ import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
@@ -285,6 +286,76 @@ public class WebUtils {
         out.close();
 
         return connectionToString(con);
+    }
+
+    /**
+     * Post JSON to the given URL.
+     *
+     * @param uri URL to post to
+     * @param json JSON to post
+     * @return the status code, body and Retry-After header returned by the server
+     * @throws ConnectFailedException If no connection to the server could be made
+     * @throws IOException If the request fails after connecting
+     */
+    public static PostResponse postJson(URI uri, String json) throws IOException {
+        HttpURLConnection con = (HttpURLConnection) uri.toURL().openConnection();
+        con.setRequestMethod("POST");
+        con.setRequestProperty("Content-Type", "application/json");
+        con.setRequestProperty("Accept", "application/json");
+        con.setRequestProperty("User-Agent", getUserAgent());
+        con.setConnectTimeout(10000);
+        con.setReadTimeout(15000);
+        con.setDoOutput(true);
+
+        try {
+            con.connect();
+        } catch (IOException e) {
+            throw new ConnectFailedException(e);
+        }
+
+        try (OutputStream out = con.getOutputStream()) {
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+        }
+
+        int statusCode = con.getResponseCode();
+        String body = "";
+        try (InputStream stream = statusCode >= 400 ? con.getErrorStream() : con.getInputStream()) {
+            if (stream != null) {
+                body = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            }
+        }
+        return new PostResponse(statusCode, body, con.getHeaderField("Retry-After"));
+    }
+
+    /**
+     * Thrown when no connection could be made, e.g. because the host couldn't be resolved or refused the connection.
+     * The cause is the original exception.
+     */
+    public static final class ConnectFailedException extends IOException {
+        private ConnectFailedException(IOException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    /**
+     * @param statusCode the status code of the response
+     * @param body the body of the response, empty when there is none
+     * @param retryAfter the Retry-After header, if present
+     */
+    public record PostResponse(int statusCode, String body, @Nullable String retryAfter) {
+        /**
+         * @return the Retry-After header in seconds, or the fallback if it's missing or not a number of seconds
+         */
+        public long retryAfterSeconds(long fallback) {
+            if (retryAfter != null) {
+                try {
+                    return Math.max(0, Long.parseLong(retryAfter.trim()));
+                } catch (NumberFormatException ignored) {
+                    // HTTP dates aren't supported
+                }
+            }
+            return fallback;
+        }
     }
 
     /**

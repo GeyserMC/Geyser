@@ -28,6 +28,7 @@ package org.geysermc.geyser.entity.type.player;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import lombok.Getter;
 import lombok.Setter;
+import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3d;
@@ -36,6 +37,7 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
@@ -58,7 +60,7 @@ import org.geysermc.geyser.session.cache.tags.BlockTag;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.player.JavaPlayerPositionTranslator;
 import org.geysermc.geyser.util.AttributeUtils;
-import org.geysermc.geyser.util.DimensionUtils;
+import org.geysermc.geyser.util.GliderUtils;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
@@ -69,7 +71,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
-import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 
@@ -127,11 +129,8 @@ public class SessionPlayerEntity extends PlayerEntity {
     @Getter @Setter
     private Vector3f lastTickEndVelocity = Vector3f.ZERO;
 
-    /**
-     * The client claimed interact rotation, intended for touch (pocket) user.
-     */
-    @Getter @Setter
-    private Vector2f bedrockInteractRotation = Vector2f.ZERO;
+    @Getter
+    private Hand usedItemHand = Hand.MAIN_HAND;
 
     @Getter @Setter
     private float javaYaw;
@@ -165,6 +164,9 @@ public class SessionPlayerEntity extends PlayerEntity {
      */
     @Getter @Setter
     private @Nullable PendingBedInteraction pendingBedInteraction = null;
+
+    @Getter
+    private @Nullable Key deathWorld = null;
 
     public SessionPlayerEntity(GeyserSession session) {
         super(new EntitySpawnContext(session, VanillaEntities.PLAYER, -1, null), null, null);
@@ -412,10 +414,10 @@ public class SessionPlayerEntity extends PlayerEntity {
     }
 
     @Override
-    protected boolean hasChargedProjectiles() {
+    protected boolean hasChargedProjectiles(boolean offhand) {
         // Must be overridden to point to the player's inventory cache
-        List<ItemStack> chargedProjectiles = session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.CHARGED_PROJECTILES);
-        return chargedProjectiles != null && !chargedProjectiles.isEmpty();
+        Hand hand = offhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        return session.getPlayerInventory().getItemInHand(hand).hasChargedProjectiles();
     }
 
     @Override
@@ -467,10 +469,22 @@ public class SessionPlayerEntity extends PlayerEntity {
     public void setLastDeathPosition(@Nullable GlobalPos pos) {
         if (pos != null) {
             metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_POS, pos.getPosition());
-            metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, DimensionUtils.javaToBedrock(pos.getDimension().asString()));
+            deathWorld = pos.getDimension();
             metadata.put(EntityDataTypes.PLAYER_HAS_DIED, true);
+            syncDeathWorld();
         } else {
             metadata.put(EntityDataTypes.PLAYER_HAS_DIED, false);
+        }
+    }
+
+    public void syncDeathWorld() {
+        if (deathWorld == null || session.getWorldName() == null) return;
+        int dimension = session.getBedrockDimension().bedrockId();
+        if (session.getWorldName().equals(deathWorld)) {
+            metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, dimension);
+        } else {
+            // A different dimension, doesn't matter which
+            metadata.put(EntityDataTypes.PLAYER_LAST_DEATH_DIMENSION, (dimension + 1) % 3);
         }
     }
 
@@ -488,11 +502,18 @@ public class SessionPlayerEntity extends PlayerEntity {
     }
 
     @Override
+    protected ItemData translateEquipment(GeyserItemStack stack, EquipmentSlot slot) {
+        ItemData item = super.translateEquipment(stack, slot);
+        return slot == EquipmentSlot.CHESTPLATE ? GliderUtils.toBedrockChest(session, stack, item) : item;
+    }
+
+    @Override
     public void setLivingEntityFlags(ByteEntityMetadata entityMetadata) {
         super.setLivingEntityFlags(entityMetadata);
 
         byte xd = entityMetadata.getPrimitiveValue();
         boolean isUsingOffhand = (xd & 0x02) == 0x02;
+        usedItemHand = isUsingOffhand ? Hand.OFF_HAND : Hand.MAIN_HAND;
         if (session.getWorldCache().hasCooldown(isUsingOffhand ? getOffHandItem() : getMainHandItem())) {
             setFlag(EntityFlag.BLOCKING, false);
         }
@@ -507,6 +528,7 @@ public class SessionPlayerEntity extends PlayerEntity {
     @Override
     public void resetMetadata() {
         super.resetMetadata();
+        usedItemHand = Hand.MAIN_HAND;
 
         // Reset air
         this.resetAir();

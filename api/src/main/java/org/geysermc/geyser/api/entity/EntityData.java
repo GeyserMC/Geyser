@@ -28,28 +28,16 @@ package org.geysermc.geyser.api.entity;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
-import org.geysermc.geyser.api.entity.type.player.GeyserAvatarEntity;
-import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Provides entity lookup and input-lock utilities for a specific connection.
  * Accessed via {@link GeyserConnection#entities()}.
  */
 public interface EntityData {
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.11.0: use {@link #byJavaId(int)}
-     * @since 2.3.0
-     */
-    @Deprecated(since = "2.11.0", forRemoval = true)
-    CompletableFuture<@Nullable GeyserEntity> entityByJavaId(@NonNegative int javaId);
 
     /**
      * Returns the {@link GeyserEntity} for the given Java entity ID if it is tracked
@@ -101,33 +89,4 @@ public interface EntityData {
      * @return whether the movement is locked
      */
     boolean isMovementLocked();
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.9.3: use {@link GeyserConnection#requestOffhandSwap()} instead
-     */
-    @Deprecated(since = "2.9.3", forRemoval = true)
-    void switchHands();
-
-    /**
-     * This is the equivalent of {@link GeyserAvatarEntity#showEmote(String, boolean)},
-     * with the emote chat announcement silencing set to false.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @deprecated since 2.9.3: use {@link GeyserConnection#showEmote(GeyserPlayerEntity, String)} instead
-     */
-    @Deprecated(since = "2.9.3", forRemoval = true)
-    default void showEmote(GeyserPlayerEntity emoter, String emoteId) {
-        emoter.showEmote(emoteId);
-    }
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated Use {@link GeyserConnection#playerEntity()} instead.
-     */
-    @Deprecated(since = "2.9.3", forRemoval = true)
-    GeyserPlayerEntity playerEntity();
 }

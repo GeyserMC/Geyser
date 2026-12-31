@@ -39,10 +39,12 @@ import org.geysermc.geyser.inventory.item.BannerPattern;
 import org.geysermc.geyser.inventory.item.GeyserInstrument;
 import org.geysermc.geyser.item.enchantment.Enchantment;
 import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.level.JavaBiome;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.JukeboxSong;
 import org.geysermc.geyser.level.PaintingType;
 import org.geysermc.geyser.level.block.type.Block;
+import org.geysermc.geyser.level.gamerule.GameRule;
 import org.geysermc.geyser.registry.java.reader.JavaRegistryReader;
 import org.geysermc.geyser.registry.java.reader.JavaRegistryReaders;
 import org.geysermc.geyser.session.cache.tags.Tag;
@@ -86,11 +88,12 @@ public final class JavaRegistries {
     public static final JavaRegistryKey<Block> BLOCK = create("block");
     public static final JavaRegistryKey<Item> ITEM = create("item");
     public static final JavaRegistryKey<EntityTypeDefinition<?>> ENTITY_TYPE = create("entity_type");
+    public static final JavaRegistryKey<GameRule<?>> GAME_RULE = create("game_rule");
 
     // Most networked registries
     public static final JavaRegistryKey<ChatType> CHAT_TYPE = create("chat_type");
     public static final JavaRegistryKey<JavaDimension> DIMENSION_TYPE = create("dimension_type");
-    public static final JavaRegistryKey<Integer> BIOME = create("worldgen/biome");
+    public static final JavaRegistryKey<JavaBiome> BIOME = create("worldgen/biome");
     public static final JavaRegistryKey<Enchantment> ENCHANTMENT = create("enchantment");
     public static final JavaRegistryKey<BannerPattern> BANNER_PATTERN = create("banner_pattern");
     public static final JavaRegistryKey<GeyserInstrument> INSTRUMENT = create("instrument");

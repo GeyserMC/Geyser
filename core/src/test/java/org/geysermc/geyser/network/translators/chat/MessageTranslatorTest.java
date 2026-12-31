@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -34,9 +34,13 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class MessageTranslatorTest {
@@ -141,6 +145,20 @@ public class MessageTranslatorTest {
     }
 
     @Test
+    public void convertNoColorMessageEndsStyles() {
+        Component boldTitle = Component.text("Title", NamedTextColor.RED, TextDecoration.BOLD);
+        Assertions.assertEquals("§lTitle§r\nbody", MessageTranslator.convertNoColorMessage(
+            Component.text().append(boldTitle, Component.text("\nbody", NamedTextColor.RED)).build(), "en_US"));
+        Assertions.assertEquals("§lTitle§r\nbody", MessageTranslator.convertNoColorMessage(
+            Component.text().append(boldTitle.color(TextColor.color(0x123456)), Component.text("\nbody", TextColor.color(0x123456))).build(), "en_US"));
+        Assertions.assertEquals("§r§aGreen §r§fWhite", MessageTranslator.convertNoColorMessage(Component.text("§aGreen §fWhite"), "en_US"));
+        Assertions.assertEquals("plain", MessageTranslator.convertNoColorMessage(Component.text("plain"), "en_US"));
+        Assertions.assertEquals("§lTitle §r§cRed", MessageTranslator.convertNoColorMessage(Component.text("§lTitle §cRed"), "en_US"));
+        TextColor hex = TextColor.color(0x123456);
+        Assertions.assertEquals("5", MessageTranslator.convertNoColorMessage(Component.translatable("%s", hex).arguments(Component.text("5", hex)), "en_US"));
+    }
+
+    @Test
     public void convertIncomingToPlainText() {
         Assertions.assertEquals("Many colors here", MessageTranslator.convertToPlainTextLenient("{\"extra\":[{\"color\":\"red\",\"text\":\"M\"},{\"color\":\"gold\",\"text\":\"a\"},{\"color\":\"yellow\",\"text\":\"n\"},{\"color\":\"green\",\"text\":\"y \"},{\"color\":\"aqua\",\"text\":\"c\"},{\"color\":\"dark_purple\",\"text\":\"o\"},{\"color\":\"red\",\"text\":\"l\"},{\"color\":\"gold\",\"text\":\"o\"},{\"color\":\"yellow\",\"text\":\"r\"},{\"color\":\"green\",\"text\":\"s \"},{\"color\":\"aqua\",\"text\":\"h\"},{\"color\":\"dark_purple\",\"text\":\"e\"},{\"color\":\"red\",\"text\":\"r\"},{\"color\":\"gold\",\"text\":\"e\"}],\"text\":\"\"}", "en_US"), "JSON message is not handled properly");
         Assertions.assertEquals("Many colors here", MessageTranslator.convertIncomingToPlainText("§cM§6a§en§ay §bc§5o§cl§6o§er§as §bh§5e§cr§6e"), "Legacy formatted message is not handled properly (Colors)");
@@ -149,5 +167,46 @@ public class MessageTranslatorTest {
         Assertions.assertEquals("Strange", MessageTranslator.convertToPlainTextLenient("§rStrange", "en_US"), "Valid lenient JSON is not handled properly");
         Assertions.assertEquals("", MessageTranslator.convertToPlainTextLenient("", "en_US"), "Empty message is not handled properly");
         Assertions.assertEquals("     ", MessageTranslator.convertToPlainTextLenient("     ", "en_US"), "Whitespace is not preserved");
+    }
+
+    // Character widths come from SignUtils#getCharacterWidth: 'a'/'b'/'c' = 6, ' ' = 4; bold adds 1
+    private static Stream<Arguments> wrapLinesCases() {
+        return Stream.of(
+            // No wrapping needed
+            Arguments.of("", 100, ""),
+            Arguments.of("hello", 100, "hello"),
+            Arguments.of("aaa", 18, "aaa"),
+            // Breaks at the last space, dropping it
+            Arguments.of("aaa bbb", 30, "aaa\nbbb"),
+            Arguments.of("aaa bbb ccc", 50, "aaa bbb\nccc"),
+            // Breaks mid-word when there is no space to break at
+            Arguments.of("aaaaaa", 20, "aaa\naaa"),
+            // A single character wider than the limit still gets its own line (no infinite loop)
+            Arguments.of("aaa", 3, "a\na\na"),
+            // Formatting codes take no width and are carried onto wrapped lines
+            Arguments.of("§caaa bbb", 30, "§caaa\n§cbbb"),
+            Arguments.of("aaa §cbbb", 30, "aaa\n§cbbb"),
+            // Bold characters are one pixel wider
+            Arguments.of("aaa", 20, "aaa"),
+            Arguments.of("§laaa", 20, "§laa\n§la"),
+            Arguments.of("§c§laaa", 20, "§c§laa\n§c§la"),
+            Arguments.of("§Laaa", 20, "§Laa\n§la"),
+            // A color code resets bold
+            Arguments.of("§l§caaa", 20, "§l§caaa"),
+            // Existing newlines are kept and formatting is carried across them
+            Arguments.of("§ca\nb", 100, "§ca\n§cb"),
+            // §r clears carried formatting
+            Arguments.of("§ca§rb\nc", 100, "§ca§rb\nc"),
+            // Empty lines and lines containing only formatting codes get a trailing non-breaking space so they still render
+            Arguments.of("a\n\nb\n", 100, "a\n \nb\n "),
+            Arguments.of("§c\nb", 100, "§c \n§cb"),
+            Arguments.of("§ca\n\nb", 100, "§ca\n§c \n§cb")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("wrapLinesCases")
+    public void wrapLines(String input, int width, String expected) {
+        Assertions.assertEquals(expected, MessageTranslator.wrapLines(input, width));
     }
 }

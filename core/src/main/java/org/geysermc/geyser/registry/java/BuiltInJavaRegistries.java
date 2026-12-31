@@ -33,6 +33,8 @@ import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.type.Block;
+import org.geysermc.geyser.level.gamerule.GameRule;
+import org.geysermc.geyser.level.gamerule.GameRules;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.reader.JavaRegistryReaders;
 import org.geysermc.geyser.session.GeyserSession;
@@ -76,6 +78,10 @@ public final class BuiltInJavaRegistries {
      * Holds all Java entity types, as a {@link EntityTypeDefinition}.
      */
     public static final MutableJavaRegistry<EntityTypeDefinition<?>> ENTITY_TYPE = register(JavaRegistries.ENTITY_TYPE);
+    /**
+     * Holds all Java game rules.
+     */
+    public static final MutableJavaRegistry<GameRule<?>> GAME_RULE = register(JavaRegistries.GAME_RULE);
 
     /**
      * This {@link JavaRegistryProvider} will throw when trying to access networked registries or tags.
@@ -131,6 +137,7 @@ public final class BuiltInJavaRegistries {
         Blocks.bootstrap();
         Items.bootstrap();
         VanillaEntities.bootstrap();
+        GameRules.bootstrap();
 
         JavaRegistryReaders.bootstrap();
         JavaRegistryTagCache.bootstrap();

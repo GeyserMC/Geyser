@@ -45,10 +45,10 @@ class BannerItemTest {
         // Use literal text to keep this check independent of downloaded language files.
         components.put(DataComponentTypes.ITEM_NAME, Component.text("Ominous Banner"));
         assertEquals(ChatColor.RESET + ChatColor.YELLOW + "Ominous Banner",
-                ItemTranslator.getCustomName(session, components, mapping, Rarity.UNCOMMON.getColor(), false, false));
+                ItemTranslator.getCustomName(session, components, mapping));
         components.put(DataComponentTypes.ITEM_NAME, Component.text("Named Banner", NamedTextColor.RED));
-        assertEquals(ChatColor.RESET + ChatColor.YELLOW + ChatColor.RED + "Named Banner",
-                ItemTranslator.getCustomName(session, components, mapping, Rarity.UNCOMMON.getColor(), false, false));
+        assertEquals(ChatColor.RESET + ChatColor.RED + "Named Banner",
+                ItemTranslator.getCustomName(session, components, mapping));
 
         DataComponents ordinaryBanner = new DataComponents(new HashMap<>());
         banner.translateNbtToJava(session, NbtMap.EMPTY, ordinaryBanner, null);

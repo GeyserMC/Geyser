@@ -118,9 +118,11 @@ public interface MinecraftHasher<Type> {
 
     MinecraftHasher<long[]> LONG_ARRAY = (ints, encoder) -> encoder.longArray(ints);
 
-    MinecraftHasher<NbtMap> NBT_MAP = (map, encoder) -> encoder.nbtMap(map);
+    MinecraftHasher<Object> NBT_TAG = (tag, encoder) -> encoder.nbtTag(tag);
 
-    MinecraftHasher<NbtList<?>> NBT_LIST = (list, encoder) -> encoder.nbtList(list);
+    MinecraftHasher<NbtMap> NBT_MAP = (map, encoder) -> encoder.nbtTag(map);
+
+    MinecraftHasher<NbtList<?>> NBT_LIST = (list, encoder) -> encoder.nbtTag(list);
 
     MinecraftHasher<Vector3i> POS = INT_ARRAY.cast(pos -> new int[]{pos.getX(), pos.getY(), pos.getZ()});
 

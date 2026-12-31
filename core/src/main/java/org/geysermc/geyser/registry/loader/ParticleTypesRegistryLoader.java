@@ -45,7 +45,7 @@ public class ParticleTypesRegistryLoader extends EffectRegistryLoader<Map<Partic
 
     @Override
     public Map<ParticleType, ParticleMapping> load(String input) {
-        JsonObject particlesJson = this.loadFile(input);
+        JsonObject particlesJson = this.loadFile(input).getAsJsonObject();
         Map<ParticleType, ParticleMapping> particles = new Object2ObjectOpenHashMap<>();
         try {
             for (Map.Entry<String, JsonElement> entry : particlesJson.entrySet()) {

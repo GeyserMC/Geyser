@@ -57,14 +57,12 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
     private final int maxDamage;
     private final int attackDamage;
     private final String toolType;
-    private final String toolTier;
     private final String armorType;
     private final int protectionValue;
     private final String translationString;
     private final Set<String> repairMaterials;
     private final boolean isHat;
     private final boolean isFoil;
-    private final boolean isTool;
     private final boolean isEdible;
     private final boolean canAlwaysEat;
     private final boolean isChargeable;
@@ -81,14 +79,12 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
         this.maxDamage = builder.maxDamage;
         this.attackDamage = builder.attackDamage;
         this.toolType = builder.toolType;
-        this.toolTier = builder.toolTier;
         this.armorType = builder.armorType;
         this.protectionValue = builder.protectionValue;
         this.translationString = builder.translationString;
         this.repairMaterials = builder.repairMaterials;
         this.isHat = builder.hat;
         this.isFoil = builder.foil;
-        this.isTool = builder.tool;
         this.isEdible = builder.edible;
         this.canAlwaysEat = builder.canAlwaysEat;
         this.isChargeable = builder.chargeable;
@@ -125,12 +121,6 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
         return toolType;
     }
 
-    @SuppressWarnings("removal")
-    @Override
-    public String toolTier() {
-        return toolTier;
-    }
-
     @Override
     public @Nullable String armorType() {
         return armorType;
@@ -144,12 +134,6 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
     @Override
     public String translationString() {
         return translationString;
-    }
-
-    @SuppressWarnings("removal")
-    @Override
-    public Set<String> repairMaterials() {
-        return repairMaterials;
     }
 
     @Override
@@ -243,7 +227,6 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
         private int attackDamage = 0;
 
         private String toolType = null;
-        private String toolTier = null;
 
         private String armorType = null;
         private int protectionValue = 0;
@@ -254,7 +237,6 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
 
         private boolean hat = false;
         private boolean foil = false;
-        private boolean tool = false;
         private boolean edible = false;
         private boolean canAlwaysEat = false;
         private boolean chargeable = false;
@@ -343,12 +325,6 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
         }
 
         @Override
-        public Builder toolTier(@Nullable String toolTier) {
-            this.toolTier = toolTier;
-            return this;
-        }
-
-        @Override
         public Builder armorType(@Nullable String armorType) {
             this.armorType = armorType;
             return this;
@@ -363,12 +339,6 @@ public final class GeyserNonVanillaCustomItemData extends GeyserCustomItemData i
         @Override
         public Builder translationString(@Nullable String translationString) {
             this.translationString = translationString;
-            return this;
-        }
-
-        @Override
-        public Builder repairMaterials(@Nullable Set<String> repairMaterials) {
-            this.repairMaterials = repairMaterials;
             return this;
         }
 

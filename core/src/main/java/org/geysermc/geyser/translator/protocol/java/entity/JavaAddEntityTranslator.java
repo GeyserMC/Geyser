@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -33,6 +33,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FallingBlockEntity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.HangingEntity;
+import org.geysermc.geyser.entity.type.living.monster.FrostbiteEntity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.SkinManager;
@@ -131,6 +132,11 @@ public class JavaAddEntityTranslator extends PacketTranslator<ClientboundAddEnti
             if (entity instanceof HangingEntity hanging) {
                 hanging.setDirection((Direction) packet.getData());
             }
+        }
+
+        if (type.is(EntityType.ICE_BALL) && packet.getData() instanceof ProjectileData projectileData
+                && session.getEntityCache().getEntityByJavaId(projectileData.getOwnerId()) instanceof FrostbiteEntity frostbite) {
+            frostbite.markRangedAttack();
         }
 
         if (type.is(EntityType.WARDEN)) {

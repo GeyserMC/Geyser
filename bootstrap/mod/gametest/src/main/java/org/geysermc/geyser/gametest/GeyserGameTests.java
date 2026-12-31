@@ -43,6 +43,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
 import net.minecraft.network.protocol.game.GameProtocols;
 import net.minecraft.references.BlockIds;
+import net.minecraft.references.BlockItemIds;
 import net.minecraft.references.ItemIds;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -109,6 +110,9 @@ public final  class GeyserGameTests {
 
     private static void registerResolvableComponentLoadingTests(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, GeyserGameTestPlatform platform, FabricDynamicRegistryProvider.Entries entries) {
         for (Holder<Item> item : findItemsWithResolvableComponents(platform)) {
+            if (item.is(BlockItemIds.AIR.item())) {
+                continue;
+            }
             entries.add(createKey(GeyserGameTestTypes.RESOLVABLE_COMPONENTS, item.unwrapKey().orElseThrow().identifier()),
                 new ResolvableComponentLoadingTestInstance(testEnvironments, true, item));
         }
@@ -157,6 +161,7 @@ public final  class GeyserGameTests {
         HolderGetter<TestEnvironmentDefinition<?>> testEnvironments = registries.lookupOrThrow(Registries.TEST_ENVIRONMENT);
 
         registerEntityTypeTests(testEnvironments, entries);
+        registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.ENDER_DRAGON_PARTS);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.REQUIRED_COMPONENTS_FOR_HASHING);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.MINECRAFT_VERSION);
         registerResolvableComponentLoadingTests(testEnvironments, platform, entries);

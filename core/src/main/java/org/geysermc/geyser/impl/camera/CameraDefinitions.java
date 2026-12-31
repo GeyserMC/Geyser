@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -49,7 +49,11 @@ public class CameraDefinitions {
             CameraPreset.builder().identifier(CameraPerspective.THIRD_PERSON_FRONT.id()).build(),
             CameraPreset.builder().identifier("geyser:free_audio").parentPreset(CameraPerspective.FREE.id()).listener(CameraAudioListener.PLAYER).playEffect(OptionalBoolean.of(false)).build(),
             CameraPreset.builder().identifier("geyser:free_effects").parentPreset(CameraPerspective.FREE.id()).listener(CameraAudioListener.CAMERA).playEffect(OptionalBoolean.of(true)).build(),
-            CameraPreset.builder().identifier("geyser:free_audio_effects").parentPreset(CameraPerspective.FREE.id()).listener(CameraAudioListener.PLAYER).playEffect(OptionalBoolean.of(true)).build()
+            CameraPreset.builder().identifier("geyser:free_audio_effects").parentPreset(CameraPerspective.FREE.id()).listener(CameraAudioListener.PLAYER).playEffect(OptionalBoolean.of(true)).build(),
+            CameraPreset.builder().identifier("minecraft:follow_orbit").build(),
+            CameraPreset.builder().identifier("minecraft:fixed_boom").build(),
+            // Geyser's spectator view, so it leaves the pose of the free presets the API uses alone
+            CameraPreset.builder().identifier("geysermc:spectator").parentPreset(CameraPerspective.FREE.id()).build()
         );
 
         SimpleDefinitionRegistry.Builder<NamedDefinition> builder = SimpleDefinitionRegistry.builder();
@@ -61,6 +65,10 @@ public class CameraDefinitions {
 
     public static NamedDefinition getById(int id) {
         return CAMERA_DEFINITIONS.getDefinition(id);
+    }
+
+    public static NamedDefinition spectator() {
+        return getById(9); // SPECTATOR
     }
 
     public static NamedDefinition getByFunctionality(boolean audio, boolean effects) {

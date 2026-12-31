@@ -28,8 +28,10 @@ package org.geysermc.geyser.registry.loader;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.kyori.adventure.key.Key;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.registry.type.SoundMapping;
+import org.geysermc.geyser.util.MinecraftKey;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,9 +42,10 @@ import java.util.Map;
 /**
  * Loads sounds from the given input.
  */
-public class SoundRegistryLoader implements RegistryLoader<String, Map<String, SoundMapping>> {
+public final class SoundRegistryLoader implements RegistryLoader<String, Map<Key, SoundMapping>> {
+
     @Override
-    public Map<String, SoundMapping> load(String input) {
+    public Map<Key, SoundMapping> load(String input) {
         JsonObject soundsJson;
         try (InputStream stream = GeyserImpl.getInstance().getBootstrap().getResourceOrThrow(input);
               InputStreamReader isr = new InputStreamReader(stream)) {
@@ -52,20 +55,9 @@ public class SoundRegistryLoader implements RegistryLoader<String, Map<String, S
             throw new AssertionError("Unable to load sound mappings", e);
         }
 
-        Map<String, SoundMapping> soundMappings = new HashMap<>();
+        Map<Key, SoundMapping> soundMappings = new HashMap<>();
         for (Map.Entry<String, JsonElement> entry : soundsJson.entrySet()) {
-            JsonObject brMap = entry.getValue().getAsJsonObject();
-            String javaSound = entry.getKey();
-            soundMappings.put(javaSound, new SoundMapping(
-                            javaSound,
-                            brMap.has("bedrock_mapping") ? brMap.get("bedrock_mapping").getAsString() : null,
-                            brMap.has("playsound_mapping") ? brMap.get("playsound_mapping").getAsString() : null,
-                            brMap.has("extra_data") ? brMap.get("extra_data").getAsInt() : -1,
-                            brMap.has("identifier") ? brMap.get("identifier").getAsString() : null,
-                            brMap.has("level_event") && brMap.get("level_event").getAsBoolean(),
-                            brMap.has("pitch_adjust") ? brMap.get("pitch_adjust").getAsFloat() : 1.0f
-                    )
-            );
+            soundMappings.put(MinecraftKey.key(entry.getKey()), SoundMapping.read(entry.getValue()));
         }
         return soundMappings;
     }

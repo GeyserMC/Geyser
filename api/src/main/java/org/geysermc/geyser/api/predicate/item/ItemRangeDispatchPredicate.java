@@ -44,17 +44,6 @@ import org.jetbrains.annotations.ApiStatus;
 public interface ItemRangeDispatchPredicate {
 
     /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.9.4: use {@link #bundleFullness(double)} instead
-     * @since 2.9.3
-     */
-    @Deprecated(since = "2.9.4", forRemoval = true)
-    static MinecraftPredicate<ItemPredicateContext> bundleFullness(int threshold) {
-        return bundleFullness((double) threshold);
-    }
-
-    /**
      * Creates a predicate checking the item's bundle fullness (the relative weight of all items in a bundle).
      *
      * <p>Usually used with bundles, but works for any item with the {@code minecraft:bundle_contents} component.</p>

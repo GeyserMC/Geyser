@@ -51,8 +51,8 @@ public class TrialSpawnerBlockEntityTranslator extends BlockEntityTranslator {
         }
         NbtMapBuilder spawnData = NbtMap.builder();
         Optional<EntityTypeDefinition<?>> definition = BuiltInJavaRegistries.ENTITY_TYPE.get(MinecraftKey.key(entityData.getString("id")));
-        if (definition.isPresent() && definition.get().defaultBedrockDefinition() != null) {
-            spawnData.putString("TypeId", definition.get().defaultBedrockDefinition().identifier().toString());
+        if (definition.isPresent() && definition.get().versionedBedrockDefinition(session.protocolVersion()) != null) {
+            spawnData.putString("TypeId", definition.get().versionedBedrockDefinition(session.protocolVersion()).identifier().toString());
         }
         spawnData.putInt("Weight", entityData.getInt("Size", 1)); // ??? presumably since these are the only other two extra attributes
         bedrockNbt.putCompound("spawn_data", spawnData.build());

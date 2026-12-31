@@ -33,6 +33,7 @@ import net.minecraft.gametest.framework.GameTestInstance;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
 import org.geysermc.geyser.gametest.tests.ComponentHashTestInstance;
+import org.geysermc.geyser.gametest.tests.EnderDragonPartsTestInstance;
 import org.geysermc.geyser.gametest.tests.EntityMetadataTest;
 import org.geysermc.geyser.gametest.tests.GeyserHolderSetTestInstance;
 import org.geysermc.geyser.gametest.tests.MinecraftVersionTestInstance;
@@ -44,6 +45,7 @@ public interface GeyserGameTestTypes {
     Identifier COMPONENT_HASH = createKey("component_hash");
     SingletonTestType REQUIRED_COMPONENTS_FOR_HASHING = createSingleton("required_components_for_hashing", RequiredComponentsForHashingTestInstance::new);
     Identifier ENTITY_METADATA = createKey("entity_metadata");
+    SingletonTestType ENDER_DRAGON_PARTS = createSingleton("ender_dragon_parts", EnderDragonPartsTestInstance::new);
     SingletonTestType MINECRAFT_VERSION = createSingleton("minecraft_version", MinecraftVersionTestInstance::new);
     Identifier RESOLVABLE_COMPONENTS = createKey("resolvable_components");
     Identifier PACKET_TRANSLATOR_EXISTENCE = createKey("java_packet_translator_existence");
@@ -69,6 +71,7 @@ public interface GeyserGameTestTypes {
         register(COMPONENT_HASH, ComponentHashTestInstance.MAP_CODEC);
         register(REQUIRED_COMPONENTS_FOR_HASHING, RequiredComponentsForHashingTestInstance.MAP_CODEC);
         register(ENTITY_METADATA, EntityMetadataTest.MAP_CODEC);
+        register(ENDER_DRAGON_PARTS, EnderDragonPartsTestInstance.MAP_CODEC);
         register(MINECRAFT_VERSION, MinecraftVersionTestInstance.MAP_CODEC);
         register(RESOLVABLE_COMPONENTS, ResolvableComponentLoadingTestInstance.MAP_CODEC);
         register(PACKET_TRANSLATOR_EXISTENCE, JavaPacketTranslatorExistenceTest.MAP_CODEC);

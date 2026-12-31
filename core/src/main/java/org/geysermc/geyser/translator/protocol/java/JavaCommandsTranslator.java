@@ -78,7 +78,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-@SuppressWarnings("removal") // We know. This is our doing.
 @Translator(packet = ClientboundCommandsPacket.class)
 public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommandsPacket> {
 
@@ -159,7 +158,7 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
         Int2ObjectMap<List<CommandNode>> commandArgs = new Int2ObjectOpenHashMap<>();
 
         // Get the first node, it should be a root node
-        CommandNode rootNode = nodes[packet.getFirstNodeIndex()];
+        CommandNode rootNode = nodes[packet.getRootIndex()];
         CommandBuilderContext context = new CommandBuilderContext(session);
 
         List<String> knownCommands = new ArrayList<>();
@@ -202,12 +201,6 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
         var event = new ServerDefineCommandsEvent(session, commands.keySet());
         eventBus.fire(event);
         if (event.isCancelled()) {
-            return;
-        }
-
-        var oldEvent = new org.geysermc.geyser.api.event.downstream.ServerDefineCommandsEvent(session, commands.keySet());
-        eventBus.fire(oldEvent);
-        if (oldEvent.isCancelled()) {
             return;
         }
 
@@ -362,10 +355,7 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
     /**
      * Stores the command description and parameter data for best optimizing the Bedrock commands packet.
      */
-    private record BedrockCommandInfo(String name, String description, CommandOverloadData[] paramData) implements
-            org.geysermc.geyser.api.event.downstream.ServerDefineCommandsEvent.CommandInfo,
-            ServerDefineCommandsEvent.CommandInfo
-    {
+    private record BedrockCommandInfo(String name, String description, CommandOverloadData[] paramData) implements ServerDefineCommandsEvent.CommandInfo {
     }
 
     /**
@@ -566,7 +556,7 @@ public class JavaCommandsTranslator extends PacketTranslator<ClientboundCommands
                     Object mappedType = mapCommandType(context, paramNode);
                     // Namespaced labels ("plugin:command") repeat the plain ones, so they are not worth a request each
                     if (mappedType == CommandParam.STRING && typed != null && typed.indexOf(':') < 0
-                        && SuggestionType.ASK_SERVER.getResourceLocation().equals(paramNode.getSuggestionType())
+                        && paramNode.getSuggestionType() == SuggestionType.ASK_SERVER
                         && addServerSuggestions(context, paramID, paramNode, typed)) {
                         continue;
                     }

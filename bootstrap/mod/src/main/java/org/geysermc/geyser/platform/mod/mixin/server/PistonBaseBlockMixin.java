@@ -63,7 +63,7 @@ public class PistonBaseBlockMixin {
     private boolean isSticky;
 
     @ModifyExpressionValue(method = "moveBlocks",
-        at = @At(value = "INVOKE", target = "Lcom/google/common/collect/Maps;newHashMap()Ljava/util/HashMap;")
+        at = @At(value = "NEW", target = "java/util/HashMap")
     )
     private HashMap<BlockPos, BlockState> geyser$onMapCreate(HashMap<BlockPos, BlockState> original, @Share("pushBlocks") LocalRef<Map<BlockPos, BlockState>> localRef) {
         localRef.set(original);
