@@ -73,6 +73,9 @@ public class PlayerEntity extends AvatarEntity implements GeyserPlayerEntity {
      */
     private boolean listed = false;
 
+    // A listed player can leave tracking range without leaving the Bedrock player list.
+    private PlayerListPacket.@Nullable Entry listedEntry;
+
     public PlayerEntity(EntitySpawnContext context, GameProfile profile) {
         super(context, profile.getName());
         this.customNameVisible = true;

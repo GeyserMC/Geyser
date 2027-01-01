@@ -30,6 +30,7 @@ import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
 import org.geysermc.api.util.BedrockPlatform;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
+import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
 
 import java.awt.*;
@@ -118,9 +119,23 @@ public class PlayerListUtils {
     }
 
     public static void sendSkinUsingPlayerList(GeyserSession session, PlayerListPacket.Entry entry, AvatarEntity entity, boolean persistent) {
+        entry.setAction(PlayerListPacket.Action.ADD);
+        if (entity instanceof PlayerEntity player && !player.uuid().equals(session.getPlayerEntity().uuid())) {
+            // A delayed skin lookup can finish after a quit or a replacement profile.
+            if (session.getEntityCache().getPlayerEntity(player.uuid()) != player) {
+                return;
+            }
+            if (persistent && !shouldLimitPlayerListEntries(session)) {
+                // Spawning the actor again does not invalidate its existing player list entry.
+                if (entry.equals(player.getListedEntry())) {
+                    return;
+                }
+                player.setListedEntry(entry);
+            }
+        }
+
         PlayerListPacket listPacket = new PlayerListPacket();
         listPacket.setAction(PlayerListPacket.Action.ADD);
-        entry.setAction(PlayerListPacket.Action.ADD);
         listPacket.getEntries().add(entry);
         session.sendUpstreamPacket(listPacket);
 

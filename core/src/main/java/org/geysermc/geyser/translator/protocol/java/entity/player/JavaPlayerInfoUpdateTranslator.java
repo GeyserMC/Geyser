@@ -96,9 +96,11 @@ public class JavaPlayerInfoUpdateTranslator extends PacketTranslator<Clientbound
                     if (!PlayerListUtils.shouldLimitPlayerListEntries(session)) {
                         PlayerListPacket.Entry playerListEntry = SkinManager.buildEntryFromCachedSkin(session, entity);
                         playerListEntry.setAction(PlayerListPacket.Action.ADD);
+                        entity.setListedEntry(playerListEntry);
                         toAdd.add(playerListEntry);
                     }
                 } else {
+                    entity.setListedEntry(null);
                     // No need to unlist players that were never listed
                     if (entity.isListed()) {
                         PlayerListPacket.Entry playerListEntry = new PlayerListPacket.Entry(entity.getTabListUuid());
