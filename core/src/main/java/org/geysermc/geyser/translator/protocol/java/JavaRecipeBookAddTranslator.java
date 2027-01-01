@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.protocol.java;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.ShapedRecipeData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.crafting.recipe.ShapelessRecipeData;
 import org.cloudburstmc.protocol.bedrock.packet.CraftingDataPacket;
@@ -64,9 +65,19 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
         UnlockedRecipesPacket recipesPacket = new UnlockedRecipesPacket();
         recipesPacket.setAction(packet.isReplace() ? UnlockedRecipesPacket.ActionType.INITIALLY_UNLOCKED : UnlockedRecipesPacket.ActionType.NEWLY_UNLOCKED);
 
+        // A retained definition may be active, temporarily locked, or missing from a new book.
+        IntLinkedOpenHashSet replacement = packet.isReplace() && !javaToBedrockRecipeIds.isEmpty() ? new IntLinkedOpenHashSet() : null;
         for (ClientboundRecipeBookAddPacket.Entry entry : packet.getEntries()) {
             RecipeDisplayEntry contents = entry.contents();
-            if (javaToBedrockRecipeIds.containsKey(contents.id())) {
+            if (replacement != null && !replacement.add(contents.id())) {
+                continue;
+            }
+            List<String> known = javaToBedrockRecipeIds.get(contents.id());
+            if (known != null) {
+                if (known instanceof LockedRecipeIds locked) {
+                    javaToBedrockRecipeIds.put(contents.id(), locked.unlocked());
+                    recipesPacket.getUnlockedRecipes().addAll(locked);
+                }
                 continue;
             }
 
@@ -131,15 +142,25 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             }
         }
 
+        if (replacement != null) {
+            int[] omitted = javaToBedrockRecipeIds.keySet().intStream().filter(id -> !replacement.contains(id)).toArray();
+            JavaRecipeBookRemoveTranslator.remove(session, omitted);
+            if (!recipesPacket.getUnlockedRecipes().isEmpty()) {
+                // Include unchanged recipes in a replacement, even if only one definition was added.
+                recipesPacket.getUnlockedRecipes().clear();
+                for (int id : replacement) {
+                    recipesPacket.getUnlockedRecipes().addAll(javaToBedrockRecipeIds.getOrDefault(id, List.of()));
+                }
+            }
+        }
+
+        if (!craftingDataPacket.getShapedData().isEmpty() || !craftingDataPacket.getShapelessData().isEmpty()
+                || !craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
+            session.sendUpstreamPacket(craftingDataPacket);
+        }
         if (!recipesPacket.getUnlockedRecipes().isEmpty()) {
             // Sending an empty list here will crash the client as of 1.20.60
-            // This was definitely in the codebase the entire time and did not
-            // accidentally get refactored out during Java 1.21.3. :)
-            session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
-        } else if (!craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
-            // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a packet of its own
-            session.sendUpstreamPacket(craftingDataPacket);
         }
         session.getLastRecipeNetId().set(netId);
 
