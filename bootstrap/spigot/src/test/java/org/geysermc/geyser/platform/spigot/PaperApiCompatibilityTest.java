@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026-2027 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,6 +27,7 @@ package org.geysermc.geyser.platform.spigot;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -41,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -106,6 +108,13 @@ public class PaperApiCompatibilityTest {
         assertTrue(!checked.isEmpty(), className + " implements no Paper or Bukkit interface; remove it from this test");
         assertTrue(missing.isEmpty(), className + " does not implement " + missing
             + " from the runServer paper-api, so calls to them fail with an AbstractMethodError on that version");
+    }
+
+    @Test
+    void knowsRunServerPingEventConstructor() throws ClassNotFoundException {
+        Class<?> event = Class.forName("com.destroystokyo.paper.event.server.PaperServerListPingEvent", false, runServerApi);
+        assertNotNull(ReflectedNames.PaperPingEventSignature.find(event), "No known signature in "
+            + Arrays.toString(event.getConstructors()) + "; add it to PaperPingEventSignature, or ping passthrough stops working on that version");
     }
 
     /**
