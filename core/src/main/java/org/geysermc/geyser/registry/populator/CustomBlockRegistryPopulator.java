@@ -292,7 +292,7 @@ public class CustomBlockRegistryPopulator {
                     box.sizeX(), box.sizeY(), box.sizeZ()))
                 .toArray(BoundingBox[]::new);
             OtherCollision collision = new OtherCollision(geyserCollisions);
-            BlockRegistries.COLLISIONS.registerWithAnyIndex(javaBlockState.javaId(), collision, collision);
+            BlockRegistries.COLLISIONS.registerWithAnyIndex(javaBlockState.javaId(), collision, null);
         }
 
         BlockRegistries.BLOCK_STATES.freeze();
