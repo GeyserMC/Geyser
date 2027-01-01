@@ -70,7 +70,54 @@ import java.util.function.Supplier;
 
 @Data
 public class GeyserItemStack {
-    public static final GeyserItemStack EMPTY = new GeyserItemStack(null, Items.AIR_ID, 0, null); // session can be null because air is a vanilla item
+    /**
+     * Shared by every session, so it must never change. Changes made to it are dropped.
+     */
+    public static final GeyserItemStack EMPTY = new GeyserItemStack(null, Items.AIR_ID, 0, null) { // session can be null because air is a vanilla item
+        @Override
+        public @NonNull DataComponents getOrCreateComponents() {
+            dropChange();
+            return new DataComponents(new HashMap<>());
+        }
+
+        @Override
+        public void setAmount(int amount) {
+            dropChange();
+        }
+
+        @Override
+        public void add(int add) {
+            dropChange();
+        }
+
+        @Override
+        public void sub(int sub) {
+            dropChange();
+        }
+
+        @Override
+        public void setComponents(DataComponents components) {
+            dropChange();
+        }
+
+        @Override
+        public void setNetId(int netId) {
+            dropChange();
+        }
+
+        @Override
+        public void setBundleData(BundleCache.BundleData bundleData) {
+            dropChange();
+        }
+
+        private void dropChange() {
+            GeyserImpl geyser = GeyserImpl.getInstance();
+            if (geyser != null && geyser.getLogger().isDebug()) {
+                geyser.getLogger().debug("Ignoring a change to GeyserItemStack.EMPTY");
+                Thread.dumpStack();
+            }
+        }
+    };
 
     private final ResolvableComponentGetter resolvableComponentGetter;
     private final int javaId;

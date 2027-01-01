@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -76,6 +76,13 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      * 10% of its height below the top and scales from there.
      */
     private static final float BEDROCK_ANCHOR_OFFSET = JAVA_LINE_HEIGHT * 0.1f;
+
+    /**
+     * How far up Bedrock moves primitive text for every line after the first, in blocks.
+     */
+    private static final float BEDROCK_EXTRA_LINE_OFFSET = 0.125f;
+
+    private static final double MIN_SCALE = 1.0E-4;
 
     private static final Color DEFAULT_BACKGROUND = new Color(0, 0, 0, 64);
 
@@ -275,7 +282,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveRelativeRaw(relX, relY, relZ, yaw, pitch, headYaw, isOnGround);
         }
 
-        if (getBillboard() != Billboard.CENTER && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (followsEntityRotation() && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -288,7 +295,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             secondEntity.moveAbsoluteRaw(position.down(LINE_HEIGHT_OFFSET), yaw, pitch, headYaw, isOnGround, teleported);
         }
 
-        if (getBillboard() != Billboard.CENTER && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
+        if (followsEntityRotation() && (yaw != oldYaw || pitch != oldPitch)) updatePrimitiveText();
     }
 
     @Override
@@ -336,24 +343,18 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         DebugText text = new DebugText();
         applyTransformation(text);
         text.setId(geyserId);
-        // Text opacity still has to apply when the colors come from legacy codes, -1 is the fully opaque default
-        Color baseColor = color == null && textOpacity != -1 ? Color.WHITE : color;
-        text.setColor(
-            baseColor == null ? null :
-                new Color(
-                    baseColor.getRed(),
-                    baseColor.getGreen(),
-                    baseColor.getBlue(),
-                    textOpacity < 0 ? (textOpacity + 256) : textOpacity
-                )
-        );
+        // Always send a color, as Bedrock keeps the previous one when an update leaves it out. -1 is the fully opaque default
+        Color baseColor = color == null ? Color.WHITE : color;
+        text.setColor(new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), textOpacity < 0 ? (textOpacity + 256) : textOpacity));
         if (getVehicle() != null) {
             text.setAttachedToEntityId(getVehicle().geyserId);
             text.setPosition(text.getPosition().add(0, getVehicle().getBoundingBoxHeight() - 0.2f, 0));
         } else {
             text.setAttachedToEntityId(geyserId);
         }
-        text.setUseRotation(!getBillboard().equals(Billboard.CENTER));
+        // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL than a fixed rotation
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L104
+        text.setUseRotation(followsEntityRotation());
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
         text.setBackgroundColor(defaultBackground ? DEFAULT_BACKGROUND : backgroundColor);
@@ -373,6 +374,16 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         session.sendUpstreamPacket(packet);
     }
 
+    /**
+     * Java turns FIXED text by the entity's yaw and pitch, and HORIZONTAL text by its yaw and the camera's pitch.
+     * Bedrock can't follow the camera on one axis only, so HORIZONTAL is sent as upright text turned by the yaw.
+     *
+     * @see <a href="https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L102-103">DisplayRenderer#calculateOrientation</a>
+     */
+    private boolean followsEntityRotation() {
+        return getBillboard() == Billboard.FIXED || getBillboard() == Billboard.HORIZONTAL;
+    }
+
     private void applyTransformation(DebugText text) {
         // Create the matrix
         // Java's transformation is T * L * S * R. Cloudburst's translate/rotate/scale pre-multiply, so build it with mul()
@@ -381,9 +392,13 @@ public class TextDisplayEntity extends DisplayBaseEntity {
             .mul(Matrix4f.createScaling(Vector4f.from(getBaseScale(), 1)))
             .mul(Matrix4f.createRotation(getRightRotation()));
 
+        // Only FIXED text follows the entity's pitch on Java, and Bedrock keeps billboarded text upright
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L101-108
+        float pitch = getBillboard() == Billboard.FIXED ? getPitch() : 0;
+        Matrix4f orientation = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
+            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(pitch, Vector3f.UNIT_X)));
         // Apply yaw, pitch, the LSR matrix then finally 180 on the Y axis, this is how java handles this
-        Matrix4f matrix = Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(-getYaw(), Vector3f.UNIT_Y))
-            .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(getPitch(), Vector3f.UNIT_X)))
+        Matrix4f matrix = orientation
             .mul(LSR)
             .mul(Matrix4f.createRotation(Quaternionf.fromAngleDegAxis(180, Vector3f.UNIT_Y)));
 
@@ -402,10 +417,9 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Apply scale
         double sx = Math.sqrt(m00*m00 + m10*m10 + m20*m20);
         double sy = Math.sqrt(m01*m01 + m11*m11 + m21*m21);
-        double sz = Math.sqrt(m02*m02 + m12*m12 + m22*m22);
 
-        // sz doesn't affect the java scale with text displays, so don't use it
-        if (sx == 0 || sy == 0) {
+        // The z scale doesn't affect flat text. The 180 degree turn leaves a tiny rounding error, so a zero scale isn't exactly 0
+        if (sx < MIN_SCALE || sy < MIN_SCALE) {
             // One of these 2 being 0 will hide the display, so let's skip the maths which could
             // make the display visible when it shouldn't be!
             text.setScale(0f);
@@ -418,10 +432,11 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Apply rotation
         // A zero scale (often used to hide a display) would divide by zero and send NaN rotations to the client
         // although this wouldn't be an issue (since a 0 scale hides it, so who cares), we'll account anyway
-        double ix = sx == 0 ? 0 : 1 / sx, iy = sy == 0 ? 0 : 1 / sy, iz = sz == 0 ? 0 : 1 / sz;
+        double ix = sx < MIN_SCALE ? 0 : 1 / sx, iy = sy < MIN_SCALE ? 0 : 1 / sy;
         double r00 = m00 * ix, r10 = m10 * ix, r20 = m20 * ix;
         double r01 = m01 * iy, r11 = m11 * iy, r21 = m21 * iy;
-        double r02 = m02 * iz, r12 = m12 * iz, r22 = m22 * iz;
+        // The facing comes from the text's own axes, so a z scale of 0 or below doesn't turn the text away
+        double r02 = r10 * r21 - r20 * r11, r12 = r20 * r01 - r00 * r21, r22 = r00 * r11 - r10 * r01;
 
         double x = Math.atan2(r21, r22);
         double y = Math.atan2(-r20, Math.hypot(r00, r10));
@@ -435,13 +450,18 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         Vector4f anchor = matrix.transform(0, JAVA_LINE_HEIGHT * lines - BEDROCK_ANCHOR_OFFSET, 0, 1);
         Vector3f translation = Vector3f.from(anchor.getX(), anchor.getY(), anchor.getZ());
 
-        // Bedrock moves the text up by half of an unscaled line for every extra line, so undo that along the text's up axis
-        if (lines > 1 && sy != 0) {
-            Vector4f up = matrix.transform(0, 1, 0, 0).normalize().mul(BEDROCK_LINE_HEIGHT * (lines - 1) / 2);
-            translation = translation.sub(up.getX(), up.getY(), up.getZ());
+        // Bedrock moves the text straight up for every extra line, ignoring scale and rotation
+        translation = translation.down(BEDROCK_EXTRA_LINE_OFFSET * (lines - 1));
+
+        // Java turns the translation with the text, which Bedrock can only follow when the text follows the entity's rotation
+        // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L92-94
+        Vector3f baseTranslation = getBaseTranslation();
+        if (followsEntityRotation()) {
+            Vector4f turned = orientation.transform(baseTranslation.getX(), baseTranslation.getY(), baseTranslation.getZ(), 0);
+            baseTranslation = Vector3f.from(turned.getX(), turned.getY(), turned.getZ());
         }
 
-        text.setPosition(translation.add(getBaseTranslation()));
+        text.setPosition(translation.add(baseTranslation));
     }
 
     public void updateNameTag() {

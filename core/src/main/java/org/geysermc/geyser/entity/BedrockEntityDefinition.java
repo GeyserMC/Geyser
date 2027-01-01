@@ -33,6 +33,7 @@ import org.geysermc.geyser.api.entity.definition.GeyserEntityDefinition;
 import org.geysermc.geyser.api.entity.property.GeyserEntityProperty;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.registry.Registries;
 
 import java.util.List;
@@ -52,7 +53,8 @@ public class BedrockEntityDefinition implements GeyserEntityDefinition {
         return new Builder();
     }
 
-    static BedrockEntityDefinition ofVanilla(Identifier identifier) {
+    static BedrockEntityDefinition ofVanilla(String name) {
+        Identifier identifier = IdentifierImpl.parse(name);
         BedrockEntityDefinition bedrockEntityDefinition = builder().identifier(identifier).build();
         Registries.BEDROCK_ENTITY_DEFINITIONS.register(identifier, bedrockEntityDefinition);
         return bedrockEntityDefinition;

@@ -29,7 +29,10 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntLists;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.nbt.NbtMap;
+import org.geysermc.geyser.biome.custom.GeyserCustomBiomeAppearance;
 import org.geysermc.geyser.level.BedrockDimension;
+import org.geysermc.geyser.level.JavaBiome;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.chunk.BlockStorage;
 import org.geysermc.geyser.level.chunk.bitarray.BitArray;
@@ -52,14 +55,19 @@ import java.util.Optional;
 public class BiomeTranslator {
 
     /**
-     * Marks a Java biome with no direct Bedrock equivalent; a dimension-appropriate fallback
-     * is selected in {@link #bedrockBiomeId(GeyserSession, JavaRegistryLookup, int)} instead.
+     * Marks a Java biome with no vanilla Bedrock equivalent. A custom biome mapped for the
+     * session takes precedence; otherwise a dimension-appropriate fallback is selected in
+     * {@link #bedrockBiomeId(GeyserSession, JavaRegistryLookup, int)}.
      */
-    private static final int UNKNOWN_BIOME = -1;
+    public static final int UNKNOWN_BIOME = -1;
 
-    public static int loadServerBiome(RegistryEntryContext entry) {
-        String javaIdentifier = entry.id().asString();
-        return Registries.BIOME_IDENTIFIERS.get().getOrDefault(javaIdentifier, UNKNOWN_BIOME);
+    private static final int BIOME_CHUNK_SIZE = 16 * 16 * 16;
+
+    public static JavaBiome loadServerBiome(RegistryEntryContext entry) {
+        NbtMap data = entry.dataAsMap();
+        int bedrockId = Registries.BIOME_IDENTIFIERS.get().getOrDefault(entry.id().asString(), UNKNOWN_BIOME);
+        return new JavaBiome(bedrockId, data.getFloat("temperature"), data.getFloat("downfall"), data.getBoolean("has_precipitation"),
+            bedrockId == UNKNOWN_BIOME ? GeyserCustomBiomeAppearance.fromJavaBiome(data) : null);
     }
 
     /**
@@ -68,12 +76,19 @@ public class BiomeTranslator {
      * vanilla biome fitting the session's current dimension so that sky, fog and weather
      * render sensibly instead of always defaulting to ocean.
      */
-    private static int bedrockBiomeId(GeyserSession session, JavaRegistryLookup<Integer> biomeTranslations, int javaId) {
-        Optional<Integer> bedrockId = javaId < 0 ? Optional.empty() : biomeTranslations.get(javaId);
-        if (bedrockId.isEmpty() || bedrockId.get() == UNKNOWN_BIOME) {
+    private static int bedrockBiomeId(GeyserSession session, JavaRegistryLookup<JavaBiome> biomeTranslations, int javaId) {
+        Optional<JavaBiome> biome = javaId < 0 ? Optional.empty() : biomeTranslations.get(javaId);
+        if (biome.isEmpty()) {
             return fallbackBiomeId(session.getDimensionType());
         }
-        return bedrockId.get();
+        int customId = session.getCustomBiomeCache().bedrockId(javaId);
+        if (customId != UNKNOWN_BIOME) {
+            return customId;
+        }
+        if (biome.get().bedrockId() == UNKNOWN_BIOME) {
+            return fallbackBiomeId(session.getDimensionType());
+        }
+        return biome.get().bedrockId();
     }
 
     private static int fallbackBiomeId(@Nullable JavaDimension dimension) {
@@ -93,7 +108,7 @@ public class BiomeTranslator {
     }
 
     public static BlockStorage toNewBedrockBiome(GeyserSession session, DataPalette biomeData) {
-        JavaRegistryLookup<Integer> biomeTranslations = session.javaRegistries().registry(JavaRegistries.BIOME);
+        JavaRegistryLookup<JavaBiome> biomeTranslations = session.javaRegistries().registry(JavaRegistries.BIOME);
         // As of 1.17.10: the client expects the same format as a chunk but filled with biomes
         // As of 1.18 this is the same as Java Edition
 
@@ -105,13 +120,13 @@ public class BiomeTranslator {
             BlockStorage storage;
             if (!(palette instanceof GlobalPalette)) {
                 BitStorage bitStorage = biomeData.getStorage();
-                int size = palette.size();
+                int paletteSize = palette.size();
 
-                // Fast-path: if all 64 biome cells use the same palette index,
-                // use a singleton instead of computing the full 4096-entry BitArray
+                // Fast-path: if all 4096 biome cells use the same palette index,
+                // use a singleton instead of computing the full BitArray
                 int firstIdx = bitStorage.get(0);
                 boolean allSame = true;
-                for (int i = 1; i < 64; i++) {
+                for (int i = 1; i < BIOME_CHUNK_SIZE; i++) {
                     if (bitStorage.get(i) != firstIdx) {
                         allSame = false;
                         break;
@@ -126,22 +141,15 @@ public class BiomeTranslator {
                     BitArray bitArray = BitArrayVersion.forBitsCeil(bitStorage.getBitsPerEntry())
                             .createArray(BlockStorage.SIZE);
 
-                    IntList bedrockPalette = new IntArrayList(size);
+                    IntList bedrockPalette = new IntArrayList(paletteSize);
 
-                    for (int i = 0; i < size; i++) {
+                    for (int i = 0; i < paletteSize; i++) {
                         int javaId = palette.idToState(i);
                         bedrockPalette.add(bedrockBiomeId(session, biomeTranslations, javaId));
                     }
 
-                    // Each section of biome corresponding to a chunk section contains 4 * 4 * 4 entries
-                    for (int i = 0; i < 64; i++) {
-                        int idx = bitStorage.get(i);
-                        int x = i & 3;
-                        int y = (i >> 4) & 3;
-                        int z = (i >> 2) & 3;
-                        // Convert biome coordinates into block coordinates
-                        // Bedrock expects a full 4096 blocks
-                        multiplyIdToStorage(bitArray, idx, x, y, z);
+                    for (int i = 0; i < BIOME_CHUNK_SIZE; i++) {
+                        bitArray.set(bedrockIndex(i), bitStorage.get(i));
                     }
 
                     storage = new BlockStorage(bitArray, bedrockPalette);
@@ -149,33 +157,29 @@ public class BiomeTranslator {
             } else {
                 storage = new BlockStorage(0);
 
-                // Each section of biome corresponding to a chunk section contains 4 * 4 * 4 entries
-                for (int i = 0; i < 64; i++) {
+                // Each section of biome corresponding to a chunk section
+                for (int i = 0; i < 4096; i++) {
                     int javaId = palette.idToState(biomeData.getStorage().get(i));
-                    int x = i & 3;
-                    int y = (i >> 4) & 3;
-                    int z = (i >> 2) & 3;
                     // Get the Bedrock biome ID override
                     int biomeId = bedrockBiomeId(session, biomeTranslations, javaId);
                     int idx = storage.idFor(biomeId);
-                    // Convert biome coordinates into block coordinates
-                    // Bedrock expects a full 4096 blocks
+                    // Convert Java biome coordinates into bedrock coordinates (YZX to XZY)
                     // Implementation note: storage.getBitArray() must be called and not stored - if the palette
                     // grows, then the instance can change
-                    multiplyIdToStorage(storage.getBitArray(), idx, x, y, z);
+                    storage.getBitArray().set(bedrockIndex(i), idx);
                 }
             }
             return storage;
         }
     }
 
-    private static void multiplyIdToStorage(final BitArray bitArray, final int idx, final int x, final int y, final int z) {
-        for (int blockX = x << 2; blockX < (x << 2) + 4; blockX++) {
-            for (int blockZ = z << 2; blockZ < (z << 2) + 4; blockZ++) {
-                for (int blockY = y << 2; blockY < (y << 2) + 4; blockY++) {
-                    bitArray.set((blockX << 8) | (blockZ << 4) | blockY, idx);
-                }
-            }
-        }
+    /**
+     * Converts a Java biome index (YZX order) into the Bedrock storage index (XZY order).
+     */
+    private static int bedrockIndex(int javaIndex) {
+        int x = javaIndex & 15;
+        int z = (javaIndex >> 4) & 15;
+        int y = (javaIndex >> 8) & 15;
+        return (x << 8) | (z << 4) | y;
     }
 }

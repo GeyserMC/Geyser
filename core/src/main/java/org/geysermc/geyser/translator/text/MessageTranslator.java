@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -69,6 +69,8 @@ public class MessageTranslator {
 
     private static final LegacyComponentSerializer LEGACY_JAVA_SERIALIZER = LegacyComponentSerializer.legacySection();
     private static final LegacyComponentSerializer BEDROCK_SERIALIZER;
+    private static final ComponentFlattener FLATTENER;
+    private static final BedrockStyleWriter.ColorCodes COLOR_CODES;
     private static final LegacyComponentSerializer NO_COLOR_SERIALIZER;
     private static final String BEDROCK_COLORS;
     private static final String BEDROCK_DECORATIONS;
@@ -79,6 +81,7 @@ public class MessageTranslator {
     // Reset character
     private static final String RESET = BASE + "r";
     private static final Pattern LOCALIZATION_PATTERN = Pattern.compile("%(?:(\\d+)\\$)?s");
+    private static final Pattern LEGACY_COLOR = Pattern.compile("\u00a7(?=[0-9a-fA-F])");
 
     private static final String ERROR_MESSAGE = "§cReport to Geyser";
 
@@ -103,7 +106,7 @@ public class MessageTranslator {
         formats.add(CharacterAndFormat.characterAndFormat('u', TextColor.color(154, 92, 198))); // Amethyst
         formats.add(CharacterAndFormat.characterAndFormat('v', TextColor.color(235, 114, 20))); // Resin
 
-        ComponentFlattener flattener = ComponentFlattener.basic().toBuilder()
+        FLATTENER = ComponentFlattener.basic().toBuilder()
             .nestingLimit(30)
             .complexMapper(TranslatableComponent.class, (translatable, consumer) -> {
                 final String translated = translatable.key();
@@ -144,9 +147,10 @@ public class MessageTranslator {
             })
             .build();
 
+        COLOR_CODES = new BedrockStyleWriter.ColorCodes(formats);
         BEDROCK_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
                 .formats(formats)
-                .flattener(flattener)
+                .flattener(FLATTENER)
                 .build();
 
         NO_COLOR_SERIALIZER = LegacyComponentSerializer.legacySection().toBuilder()
@@ -154,9 +158,9 @@ public class MessageTranslator {
                 CharacterAndFormat.OBFUSCATED,
                 CharacterAndFormat.BOLD,
                 CharacterAndFormat.ITALIC,
-                CharacterAndFormat.WHITE
+                CharacterAndFormat.RESET
             ))
-            .flattener(flattener)
+            .flattener(FLATTENER)
             .build();
 
         // Cache all the legacy character codes and formats
@@ -259,8 +263,19 @@ public class MessageTranslator {
         // Translate the component
         message = RENDERER.render(message, locale);
 
-        // Wait what, color? Yes! LegacyComponentSerializer NoSuchElementExceptions with no colors present, so we add white and remove!
-        return NO_COLOR_SERIALIZER.serialize(message).replace("" + LegacyComponentSerializer.SECTION_CHAR + CharacterAndFormat.WHITE.character(), "");
+        // Without colors, the serializer ends a style with a reset instead of repeating the color, which Bedrock can't show here
+        String legacy = NO_COLOR_SERIALIZER.serialize(withoutColor(message));
+        // On Java a legacy color code also ends bold, italic and obfuscated text, Bedrock needs a reset for that
+        // https://mcsrc.dev/2/26.3/net/minecraft/network/chat/Style#L450-456
+        return LEGACY_COLOR.matcher(legacy).replaceAll("\u00a7r\u00a7");
+    }
+
+    private static Component withoutColor(Component component) {
+        if (component instanceof TranslatableComponent translatable) {
+            // Untranslated keys keep their arguments, and a color left there has no code in the serializer
+            component = translatable.arguments(translatable.arguments().stream().map(argument -> withoutColor(argument.asComponent())).toList());
+        }
+        return component.color(null).children(component.children().stream().map(MessageTranslator::withoutColor).toList());
     }
 
     /**
@@ -286,6 +301,43 @@ public class MessageTranslator {
      */
     public static String convertMessage(Component message, String locale) {
         return convertMessage(message, locale, true);
+    }
+
+    /**
+     * Convert a Java message for a place where the Bedrock client already puts its own format codes in front of
+     * the text, such as item names and lore. Codes are only written where the message's style differs from that.
+     *
+     * @param message Java message, with its base style (e.g. the item's rarity colour) already applied
+     * @param locale Locale to use for translation strings
+     * @param clientStyle the style the Bedrock client applies in front of the text, without a colour if that is
+     *                    unknown, so one is always written
+     * @return Parsed and formatted message for bedrock
+     */
+    public static String convertMessageAfterClientStyle(Component message, String locale, Style clientStyle) {
+        return convertMessageAfterClientStyle(message, locale, clientStyle, null);
+    }
+
+    /**
+     * Like {@link #convertMessageAfterClientStyle(Component, String, Style)}, for text the client appends more text to.
+     *
+     * @param trailingStyle the style to switch back to at the end, so the client's appended text gets it,
+     *                      or {@code null} if nothing follows
+     */
+    public static String convertMessageAfterClientStyle(Component message, String locale, Style clientStyle, @Nullable Style trailingStyle) {
+        try {
+            BedrockStyleWriter writer = new BedrockStyleWriter(COLOR_CODES, clientStyle);
+            FLATTENER.flatten(RENDERER.render(message, locale), writer);
+            if (trailingStyle != null) {
+                writer.switchTo(trailingStyle);
+            }
+            return writer.result();
+        } catch (Exception e) {
+            if (GeyserImpl.getInstance().config().debugMode()) {
+                GeyserImpl.getInstance().getLogger().debug(DefaultComponentSerializer.nbt().serialize(message));
+            }
+            GeyserImpl.getInstance().getLogger().error("Failed to parse message", e);
+            return "";
+        }
     }
 
     /**
@@ -407,18 +459,6 @@ public class MessageTranslator {
         return convertMessage(componentFromNbtTag(tag), locale);
     }
 
-    /**
-     * Convert a Java message to the legacy format ready for bedrock, for use in item tooltips
-     * (a gray color is applied).
-     *
-     * @param message Java message
-     * @param locale Locale to use for translation strings
-     * @return Parsed and formatted message for bedrock, in gray color
-     */
-    public static String convertMessageForTooltip(Component message, String locale) {
-        return RESET + ChatColor.GRAY + convertMessageRaw(message, locale);
-    }
-
     /* === Java -> Bedrock conversion (plain text) === */
 
     /**
@@ -433,6 +473,20 @@ public class MessageTranslator {
             return "";
         }
         return PlainTextComponentSerializer.plainText().serialize(RENDERER.render(message, locale));
+    }
+
+    /**
+     * Java's <a href="https://mcsrc.dev/2/26.3/net/minecraft/util/StringUtil">StringUtil#isBlank</a>: empty, or only
+     * whitespace and space characters (unlike {@link String#isBlank()}, which misses e.g. a no-break space).
+     */
+    public static boolean isJavaBlank(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -544,6 +598,10 @@ public class MessageTranslator {
     /* ===== Utility methods ===== */
 
     public static String wrapLines(String text, int width) {
+        if (text.isEmpty()) {
+            return text;
+        }
+
         List<String> lines = new ArrayList<>();
         // Bedrock only keeps colors across new lines, so carry the formatting over and reapply it to every line
         String formatting = "";
@@ -617,14 +675,14 @@ public class MessageTranslator {
     }
 
     private static void addLine(String line, List<String> lines) {
-        // Lines with only formatting codes don't render, so give them something to show
+        // Bedrock drops empty lines and lines with only formatting codes, so give them something to show
         for (int i = 0; i < line.length(); i++) {
             if (line.charAt(i) != ChatColor.ESCAPE || ++i >= line.length()) {
                 lines.add(line);
                 return;
             }
         }
-        lines.add(line.isEmpty() ? line : line + " ");
+        lines.add(line + " ");
     }
 
     public static void handleChatPacket(GeyserSession session, Component message, Holder<ChatType> chatTypeHolder, Component targetName, Component sender, @Nullable UUID senderUuid) {

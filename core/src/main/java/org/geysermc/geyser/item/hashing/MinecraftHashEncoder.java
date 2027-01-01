@@ -139,10 +139,25 @@ public class MinecraftHashEncoder {
         return mapHasher.hash();
     }
 
-    public HashCode nbtMap(NbtMap map) {
+    public HashCode nbtTag(Object value) {
+        return switch (value) {
+            case Number number -> number(number);
+            case String string -> string(string);
+            case NbtMap map -> nbtMap(map);
+            case NbtList<?> list -> nbtList(list);
+            case byte[] bytes -> byteArray(bytes);
+            case int[] ints -> intArray(ints);
+            case long[] longs -> longArray(longs);
+            default -> throw new IllegalArgumentException(
+                "Unsupported NBT value: " + value
+            );
+        };
+    }
+
+    private HashCode nbtMap(NbtMap map) {
         Map<HashCode, HashCode> hashed = new HashMap<>();
         map.forEach((key, value) ->
-            hashed.put(string(key), nbtValue(value)));
+            hashed.put(string(key), nbtTag(value)));
         return map(hashed);
     }
 
@@ -154,8 +169,8 @@ public class MinecraftHashEncoder {
         return listHasher.hash();
     }
 
-    public HashCode nbtList(NbtList<?> list) {
-        return list(HeterogeneousNbtList.tryUnwrap(list).stream().map(this::nbtValue).toList());
+    private HashCode nbtList(NbtList<?> list) {
+        return list(HeterogeneousNbtList.tryUnwrap(list).stream().map(this::nbtTag).toList());
     }
 
     public HashCode byteArray(byte[] bytes) {
@@ -184,20 +199,5 @@ public class MinecraftHashEncoder {
         }
         arrayHasher.putByte(TAG_LONG_ARRAY_END);
         return arrayHasher.hash();
-    }
-
-    private HashCode nbtValue(Object value) {
-        return switch (value) {
-            case Number number -> number(number);
-            case String string -> string(string);
-            case NbtMap map -> nbtMap(map);
-            case NbtList<?> list -> nbtList(list);
-            case byte[] bytes -> byteArray(bytes);
-            case int[] ints -> intArray(ints);
-            case long[] longs -> longArray(longs);
-            default -> throw new IllegalArgumentException(
-                "Unsupported NBT value: " + value
-            );
-        };
     }
 }

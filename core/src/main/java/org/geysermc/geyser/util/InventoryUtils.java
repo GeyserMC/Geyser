@@ -43,6 +43,7 @@ import org.geysermc.geyser.inventory.click.Click;
 import org.geysermc.geyser.inventory.recipe.GeyserRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapedRecipe;
 import org.geysermc.geyser.inventory.recipe.GeyserShapelessRecipe;
+import org.geysermc.geyser.inventory.recipe.RecipeUtil;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.block.type.BlockState;
@@ -82,8 +83,9 @@ public class InventoryUtils {
     /**
      * Stores the last used recipe network ID. Since 1.16.200 (and for server-authoritative inventories),
      * each recipe needs a unique network ID (or else in .200 the client crashes).
+     * IDs up to this one belong to the cartography recipes, which are always sent.
      */
-    public static int LAST_RECIPE_NET_ID;
+    public static final int LAST_RECIPE_NET_ID = RecipeUtil.CARTOGRAPHY_RECIPES.size();
     
     public static final ItemStack REFRESH_ITEM = new ItemStack(1, 127, new DataComponents(new HashMap<>()));
 
@@ -270,12 +272,12 @@ public class InventoryUtils {
             canStackDebug(item1, item2);
         if (item1.isEmpty() || item2.isEmpty())
             return false;
-        return item1.isSameItem(item2) && Objects.equals(item1.getComponents(), item2.getComponents());
+        return item1.isSameItem(item2) && Objects.equals(item1.getAllComponents(), item2.getAllComponents());
     }
 
     private static void canStackDebug(GeyserItemStack item1, GeyserItemStack item2) {
-        DataComponents components1 = item1.getComponents();
-        DataComponents components2 = item2.getComponents();
+        DataComponents components1 = item1.getAllComponents();
+        DataComponents components2 = item2.getAllComponents();
         if (components1 != null && components2 != null) {
             if (components1.hashCode() == components2.hashCode() && !components1.equals(components2)) {
                 GeyserImpl.getInstance().getLogger().error("DEBUG: DataComponents hash collision");

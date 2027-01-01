@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,6 +25,10 @@
 
 package org.geysermc.geyser.entity.type;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+
 /**
  * I can haz lead
  * (The item, not the mineral)
@@ -40,5 +44,26 @@ public interface Leashable {
 
     default boolean isLeashed() {
         return leashHolderBedrockId() != -1L;
+    }
+
+    /**
+     * Shows the leash from this entity to the holder, or removes it if the holder is null. The Bedrock client draws
+     * the rope from {@code LEASH_HOLDER}.
+     */
+    default void setLeashHolder(@Nullable Entity holder) {
+        Entity self = (Entity) this;
+        if (holder == null) {
+            if (!isLeashed()) {
+                return;
+            }
+            self.setFlag(EntityFlag.LEASHED, false);
+            setLeashHolderBedrockId(-1L);
+            self.updateBedrockMetadata();
+            self.playEntityEvent(EntityEventType.REMOVE_LEASH);
+        } else {
+            self.setFlag(EntityFlag.LEASHED, true);
+            setLeashHolderBedrockId(holder.geyserId());
+            self.updateBedrockMetadata();
+        }
     }
 }

@@ -26,11 +26,12 @@
 package org.geysermc.geyser;
 
 import java.net.URI;
-import java.net.URISyntaxException;
 
 public final class Constants {
-    public static final URI GLOBAL_API_WS_URI;
-    public static final URI GLOBAL_API_WS_URI_ALT;
+    public static final URI SKIN_CONVERT_LEGACY_WS_URI = URI.create("wss://api.geysermc.org/ws?skin_convert=v1");
+
+    public static final URI SKIN_CONVERT_URI = URI.create("https://api.geysermc.org/skins/bedrock/v1/convert");
+    public static final URI SKIN_CONVERT_WATCH_URI = URI.create("wss://api.geysermc.org/skins/bedrock/v1/convert/watch");
 
     public static final String NEWS_OVERVIEW_URL = "https://api.geysermc.org/v2/news/";
     public static final String NEWS_PROJECT_NAME = "geyser";
@@ -46,21 +47,4 @@ public final class Constants {
     public static final int CONFIG_VERSION = 12;
 
     public static final int BSTATS_ID = 5273;
-
-    static {
-        URI wsUri = null;
-        try {
-            wsUri = new URI("wss://api.geysermc.org/ws");
-        } catch (URISyntaxException e) {
-            e.printStackTrace();
-        }
-        GLOBAL_API_WS_URI = wsUri;
-
-        URI wsUriAlt = null;
-        try {
-            wsUriAlt = new URI("wss://ws.geysermc.org/ws");
-        } catch (URISyntaxException ignored) {
-        }
-        GLOBAL_API_WS_URI_ALT = wsUriAlt;
-    }
 }

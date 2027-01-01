@@ -50,19 +50,14 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     Integer lightDampening;
     TransformationComponent transformation;
     boolean placeAir;
+    boolean interactable;
     Set<String> tags;
 
     private GeyserCustomBlockComponents(Builder builder) {
         this.selectionBox = builder.selectionBox;
         this.collisionBoxes = builder.collisionBoxes;
         this.displayName = builder.displayName;
-        GeometryComponent geo = builder.geometry;
-        if (builder.unitCube && geo == null) {
-            geo = GeometryComponent.builder()
-                .identifier("minecraft:geometry.full_block")
-                .build();
-        }
-        this.geometry = geo;
+        this.geometry = builder.geometry;
         if (builder.materialInstances.isEmpty()) {
             this.materialInstances = Object2ObjectMaps.emptyMap();
         } else {
@@ -75,6 +70,7 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         this.lightDampening = builder.lightDampening;
         this.transformation = builder.transformation;
         this.placeAir = builder.placeAir;
+        this.interactable = builder.interactable;
         if (builder.tags.isEmpty()) {
             this.tags = Set.of();
         } else {
@@ -85,21 +81,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     @Override
     public @Nullable BoxComponent selectionBox() {
         return selectionBox;
-    }
-
-    @Override
-    public @Nullable BoxComponent collisionBox() {
-        if (collisionBoxes.isEmpty()) {
-            return null;
-        }
-
-        for (BoxComponent box : collisionBoxes) {
-            if (!box.isEmpty()) {
-                return box;
-            }
-        }
-
-        return null;
     }
 
     @Override
@@ -153,13 +134,13 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
     }
 
     @Override
-    public boolean unitCube() {
-        return geometry.identifier().equals("minecraft:geometry.full_block");
+    public boolean placeAir() {
+        return placeAir;
     }
 
     @Override
-    public boolean placeAir() {
-        return placeAir;
+    public boolean interactable() {
+        return interactable;
     }
 
     @Override
@@ -179,8 +160,8 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         protected Integer lightEmission;
         protected Integer lightDampening;
         protected TransformationComponent transformation;
-        protected boolean unitCube = false;
         protected boolean placeAir = false;
+        protected boolean interactable = false;
         protected Set<String> tags = new HashSet<>();
 
         private void validateBox(@Nullable BoxComponent box, boolean collision) {
@@ -212,13 +193,6 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         public Builder selectionBox(@Nullable BoxComponent selectionBox) {
             validateBox(selectionBox, false);
             this.selectionBox = selectionBox;
-            return this;
-        }
-
-        @Override
-        public Builder collisionBox(@Nullable BoxComponent collisionBox) {
-            validateBox(collisionBox, true);
-            this.collisionBoxes = collisionBox == null ? Collections.emptySet() : Collections.singleton(collisionBox);
             return this;
         }
 
@@ -346,14 +320,14 @@ public class GeyserCustomBlockComponents implements CustomBlockComponents {
         }
 
         @Override
-        public Builder unitCube(boolean unitCube) {
-            this.unitCube = unitCube;
+        public Builder placeAir(boolean placeAir) {
+            this.placeAir = placeAir;
             return this;
         }
 
         @Override
-        public Builder placeAir(boolean placeAir) {
-            this.placeAir = placeAir;
+        public Builder interactable(boolean interactable) {
+            this.interactable = interactable;
             return this;
         }
 

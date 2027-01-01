@@ -35,6 +35,7 @@ import org.geysermc.geyser.entity.factory.EntityFactory;
 import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
 import org.geysermc.geyser.entity.properties.type.PropertyType;
 import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.registry.populator.conversion.ConversionHelpers;
 import org.geysermc.geyser.translator.entity.EntityMetadataTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataType;
@@ -64,6 +65,10 @@ public abstract class EntityTypeDefinition<T extends Entity> extends EntityTypeB
         this.type = type;
         this.factory = factory;
         this.defaultBedrockDefinition = defaultBedrockDefinition;
+    }
+
+    public BedrockEntityDefinition versionedBedrockDefinition(int protocolVersion) {
+        return ConversionHelpers.getForProtocolVersion(protocolVersion).remapEntity(this);
     }
 
     public abstract boolean is(EntityType EntityType);

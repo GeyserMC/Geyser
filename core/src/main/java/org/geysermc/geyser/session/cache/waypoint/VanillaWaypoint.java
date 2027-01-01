@@ -29,13 +29,14 @@ import org.checkerframework.common.returnsreceiver.qual.This;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.api.waypoint.CustomWaypointStyle;
+import org.geysermc.geyser.impl.IdentifierImpl;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 public record VanillaWaypoint(int nearDistance, int farDistance, List<String> textures) implements CustomWaypointStyle {
-    public static final Identifier VANILLA_WAYPOINT_STYLE = Identifier.of("default");
+    public static final Identifier VANILLA_WAYPOINT_STYLE = IdentifierImpl.parse("default");
     // Default near and far distance: https://mcsrc.dev/1/26.1.2/net/minecraft/client/resources/WaypointStyle#L15-16
     // Default textures from bedrock's resourcepack (26.20)
     public static final CustomWaypointStyle VANILLA_DEFAULT = new Builder(128, 332)

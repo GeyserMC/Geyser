@@ -115,7 +115,7 @@ public class Container extends Inventory {
         return switch (containerType) {
             case GENERIC_9X1 -> "§z§1§r";
             case GENERIC_9X2 -> "§z§2§r";
-            case GENERIC_9X3 -> "§z§3§r";
+            case GENERIC_9X3, JUKEBOX -> "§z§3§r";
             case GENERIC_9X4 -> "§z§4§r";
             case GENERIC_9X5 -> "§z§5§r";
             case GENERIC_9X6 -> "§z§6§r";

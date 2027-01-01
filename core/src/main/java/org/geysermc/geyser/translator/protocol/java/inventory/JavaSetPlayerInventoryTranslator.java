@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.translator.protocol.java.inventory;
 
-import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
@@ -37,26 +36,11 @@ public class JavaSetPlayerInventoryTranslator extends PacketTranslator<Clientbou
 
     @Override
     public void translate(GeyserSession session, ClientboundSetPlayerInventoryPacket packet) {
-        int slot = packet.getSlot();
-        if (slot == 41 || slot == 42) {
-            // ugly temp hack https://github.com/GeyserMC/Geyser/issues/6118
-            // the player's "body" / "saddle" slot is not free real estate
-            return;
-        }
-
-        if (slot >= 0 && slot <= 8) {
-            // As of 1.21.3 - can be replicated in vanilla server survival by picking an item in-world in your inventory not in your hotbar.
-            slot = session.getPlayerInventory().getOffsetForHotbar(slot);
-        }
-
-        if (slot >= session.getPlayerInventory().getSize()) {
-            GeyserLogger logger = session.getGeyser().getLogger();
-            logger.warning("ClientboundSetPlayerInventoryPacket sent to " + session.bedrockUsername()
-                + " that exceeds inventory size!");
-            if (logger.isDebug()) {
-                logger.debug(packet.toString());
-                logger.debug(session.getPlayerInventory().toString());
-            }
+        int slot = toMenuSlot(packet.getSlot());
+        if (slot == -1) {
+            // The player's "body" / "saddle" slots have no place in the player inventory menu
+            // https://github.com/GeyserMC/Geyser/issues/6118
+            session.getGeyser().getLogger().debug("Ignoring ClientboundSetPlayerInventoryPacket for inventory slot " + packet.getSlot());
             return;
         }
 
@@ -64,5 +48,27 @@ public class JavaSetPlayerInventoryTranslator extends PacketTranslator<Clientbou
         session.getBundleCache().initialize(newItem);
         session.getPlayerInventory().setItem(slot, newItem, session);
         session.getPlayerInventoryHolder().updateSlot(slot);
+    }
+
+    /**
+     * Maps a Java {@code Inventory} index (as used by this packet) to the player inventory menu slot that Geyser stores.
+     * Vanilla sends hotbar/main slots and the offhand (40) here, when it returns an item to the inventory.
+     *
+     * @return the menu slot, or -1 if the index has no slot in the player inventory menu
+     */
+    static int toMenuSlot(int inventorySlot) {
+        if (inventorySlot >= 0 && inventorySlot <= 8) {
+            return inventorySlot + 36; // hotbar
+        }
+        if (inventorySlot <= 35 && inventorySlot >= 9) {
+            return inventorySlot; // main inventory
+        }
+        if (inventorySlot >= 36 && inventorySlot <= 39) {
+            return 44 - inventorySlot; // armor: feet (36) is menu slot 8, head (39) is menu slot 5
+        }
+        if (inventorySlot == 40) {
+            return 45; // offhand
+        }
+        return -1;
     }
 }

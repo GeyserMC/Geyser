@@ -30,14 +30,12 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.entity.EntityData;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
-import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.session.GeyserSession;
 
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class GeyserEntityData implements EntityData {
@@ -47,13 +45,6 @@ public class GeyserEntityData implements EntityData {
 
     public GeyserEntityData(GeyserSession session) {
         this.session = session;
-    }
-
-    @Override
-    public @NonNull CompletableFuture<@Nullable GeyserEntity> entityByJavaId(@NonNegative int javaId) {
-        CompletableFuture<GeyserEntity> future = new CompletableFuture<>();
-        session.ensureInEventLoop(() -> future.complete(session.getEntityCache().getEntityByJavaId(javaId)));
-        return future;
     }
 
     @Override
@@ -81,11 +72,6 @@ public class GeyserEntityData implements EntityData {
     }
 
     @Override
-    public @NonNull GeyserPlayerEntity playerEntity() {
-        return session.getPlayerEntity();
-    }
-
-    @Override
     public boolean lockMovement(boolean lock, @NonNull UUID owner) {
         Objects.requireNonNull(owner, "owner must not be null!");
         if (lock) {
@@ -104,10 +90,5 @@ public class GeyserEntityData implements EntityData {
     @Override
     public boolean isMovementLocked() {
         return !movementLockOwners.isEmpty();
-    }
-
-    @Override
-    public void switchHands() {
-        session.requestOffhandSwap();
     }
 }

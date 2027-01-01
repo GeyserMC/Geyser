@@ -25,8 +25,6 @@
 
 package org.geysermc.geyser.entity;
 
-import org.geysermc.geyser.api.util.Identifier;
-
 /**
  * Most Bedrock entities are registered in {@link VanillaEntities} - however, some are
  * done here to be able to re-use the same bedrock entity across multiple Java types
@@ -43,15 +41,15 @@ public class BedrockEntityDefinitions {
     public static final BedrockEntityDefinition ZOMBIE;
 
     static {
-        ARMOR_STAND = BedrockEntityDefinition.ofVanilla(Identifier.of("armor_stand"));
-        ARROW = BedrockEntityDefinition.ofVanilla(Identifier.of("arrow"));
-        BOAT = BedrockEntityDefinition.ofVanilla(Identifier.of("boat"));
-        CHEST_BOAT = BedrockEntityDefinition.ofVanilla(Identifier.of("chest_boat"));
-        EVOCATION_ILLAGER = BedrockEntityDefinition.ofVanilla(Identifier.of("evocation_illager"));
-        LLAMA = BedrockEntityDefinition.ofVanilla(Identifier.of("llama"));
-        MINECART = BedrockEntityDefinition.ofVanilla(Identifier.of("minecart"));
-        SPLASH_POTION = BedrockEntityDefinition.ofVanilla(Identifier.of("splash_potion"));
-        ZOMBIE = BedrockEntityDefinition.ofVanilla(Identifier.of("zombie"));
+        ARMOR_STAND = BedrockEntityDefinition.ofVanilla("armor_stand");
+        ARROW = BedrockEntityDefinition.ofVanilla("arrow");
+        BOAT = BedrockEntityDefinition.ofVanilla("boat");
+        CHEST_BOAT = BedrockEntityDefinition.ofVanilla("chest_boat");
+        EVOCATION_ILLAGER = BedrockEntityDefinition.ofVanilla("evocation_illager");
+        LLAMA = BedrockEntityDefinition.ofVanilla("llama");
+        MINECART = BedrockEntityDefinition.ofVanilla("minecart");
+        SPLASH_POTION = BedrockEntityDefinition.ofVanilla("splash_potion");
+        ZOMBIE = BedrockEntityDefinition.ofVanilla("zombie");
     }
 
     public static void init() {

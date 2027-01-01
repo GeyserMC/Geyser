@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.protocol.java;
 
 import net.kyori.adventure.key.Key;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.network.AuthType;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
@@ -55,6 +56,7 @@ public class JavaLoginFinishedTranslator extends PacketTranslator<ClientboundLog
         playerEntity.uuid(profile.getId());
 
         session.getGeyser().getSessionManager().addSession(playerEntity.uuid(), session);
+        session.getNetwork().defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.LOGGED_IN);
 
         // Check if they are not using a linked account
         if (remoteAuthType == AuthType.OFFLINE || playerEntity.uuid().getMostSignificantBits() == 0) {
@@ -62,15 +64,11 @@ public class JavaLoginFinishedTranslator extends PacketTranslator<ClientboundLog
         }
 
         if (session.getGeyser().getSkinUploader() != null) {
-            // We'll send the skin upload a bit after the handshake packet (aka this packet),
-            // because otherwise the global server returns the data too fast.
-            // We upload it after we know for sure that the target server
-            // is ready to handle the result of the global server.
+            // The converted skin is held on to until the player has spawned, see GeyserSession#sendFloodgateSkin
             session.getGeyser().getSkinUploader().uploadSkin(session);
         }
 
         // We no longer need these variables; they're just taking up space in memory now
-        session.setCertChainData(null);
         session.setToken(null);
         session.getClientData().setOriginalString(null);
 

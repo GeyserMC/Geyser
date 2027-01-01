@@ -31,7 +31,6 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserRegisterPermissionsEvent;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.TriState;
 
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -69,30 +68,6 @@ public interface Command {
     List<String> aliases();
 
     /**
-     * Gets if this command is designed to be used only by server operators.
-     *
-     * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-     *
-     * @return if this command is designated to be used only by server operators.
-     * @deprecated since 2.4.1: this method is not guaranteed to provide meaningful or expected results.
-     */
-    @Deprecated(since = "2.4.1", forRemoval = true)
-    default boolean isSuggestedOpOnly() {
-        return false;
-    }
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @return true if this command is executable on console
-     * @deprecated since 2.4.1: use {@link #isPlayerOnly()} instead (inverted)
-     */
-    @Deprecated(since = "2.4.1", forRemoval = true)
-    default boolean isExecutableOnConsole() {
-        return !isPlayerOnly();
-    }
-
-    /**
      * @return true if this command can only be used by players
      */
     boolean isPlayerOnly();
@@ -101,16 +76,6 @@ public interface Command {
      * @return true if this command can only be used by Bedrock players
      */
     boolean isBedrockOnly();
-
-    /**
-     * This method is deprecated for removal and will be removed in Geyser 2.13.0.
-     *
-     * @deprecated since 2.4.1: this method will always return an empty immutable list
-     */
-    @Deprecated(since = "2.4.1", forRemoval = true)
-    default List<String> subCommands() {
-        return Collections.emptyList();
-    }
 
     /**
      * Creates a new {@link Command.Builder} used to construct commands.
@@ -188,30 +153,6 @@ public interface Command {
         Builder<T> aliases(List<String> aliases);
 
         /**
-         * Sets if this command is designed to be used only by server operators.
-         *
-         * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-         *
-         * @param suggestedOpOnly if this command is designed to be used only by server operators
-         * @return this builder
-         * @deprecated since 2.4.1: this method is not guaranteed to produce meaningful or expected results
-         */
-        @Deprecated(since = "2.4.1", forRemoval = true)
-        Builder<T> suggestedOpOnly(boolean suggestedOpOnly);
-
-        /**
-         * Sets if this command is executable on console.
-         *
-         * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-         *
-         * @param executableOnConsole if this command is executable on console
-         * @return this builder
-         * @deprecated since 2.4.1: use {@link #isPlayerOnly()} instead (inverted)
-         */
-        @Deprecated(since = "2.4.1", forRemoval = true)
-        Builder<T> executableOnConsole(boolean executableOnConsole);
-
-        /**
          * Sets if this command can only be executed by players.
          *
          * @param playerOnly if this command is player only
@@ -226,20 +167,6 @@ public interface Command {
          * @return this builder
          */
         Builder<T> bedrockOnly(boolean bedrockOnly);
-
-        /**
-         * Sets the subcommands.
-         *
-         * <p>This method is deprecated for removal and will be removed in Geyser 2.13.0.</p>
-         *
-         * @param subCommands the subcommands
-         * @return this builder
-         * @deprecated since 2.4.1: this method has no effect
-         */
-        @Deprecated(since = "2.4.1", forRemoval = true)
-        default Builder<T> subCommands(List<String> subCommands) {
-            return this;
-        }
 
         /**
          * Sets the {@link CommandExecutor} for this command.

@@ -94,7 +94,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.gson.runtime) // Record support
     testImplementation(libs.mockito)
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.junit.platform:junit-platform-launcher")
 
     // Annotation Processors
     compileOnly(projects.ap)
@@ -254,9 +254,11 @@ tasks.register<DownloadFilesTask>("downloadBedrockData") {
         "https://raw.githubusercontent.com/CloudburstMC/Data/master/block_palette.nbt",
         "https://raw.githubusercontent.com/CloudburstMC/Data/master/creative_items.json",
         "https://raw.githubusercontent.com/CloudburstMC/Data/master/runtime_item_states.json",
-        "https://raw.githubusercontent.com/CloudburstMC/Data/master/stripped_biome_definitions.json"
+        "https://raw.githubusercontent.com/CloudburstMC/Data/master/stripped_biome_definitions.json",
+        "https://raw.githubusercontent.com/CloudburstMC/Data/master/data_driven_blocks.nbt",
+        "https://raw.githubusercontent.com/CloudburstMC/Data/master/item_components.nbt"
     )
-    suffixedFiles = listOf("block_palette.nbt", "creative_items.json", "runtime_item_states.json")
+    suffixedFiles = listOf("block_palette.nbt", "creative_items.json", "runtime_item_states.json", "data_driven_blocks.nbt", "item_components.nbt")
 
     destinationDir = "$projectDir/src/main/resources/bedrock"
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -145,6 +145,7 @@ import org.geysermc.geyser.entity.type.living.monster.VexEntity;
 import org.geysermc.geyser.entity.type.living.monster.WardenEntity;
 import org.geysermc.geyser.entity.type.living.monster.WitherEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZoglinEntity;
+import org.geysermc.geyser.entity.type.living.monster.FrostbiteEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZombieEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZombieVillagerEntity;
 import org.geysermc.geyser.entity.type.living.monster.ZombifiedPiglinEntity;
@@ -225,6 +226,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<FishingHookEntity> FISHING_BOBBER;
     public static final VanillaEntityType<FoxEntity> FOX;
     public static final VanillaEntityType<FrogEntity> FROG;
+    public static final VanillaEntityType<FrostbiteEntity> FROSTBITE;
     public static final VanillaEntityType<FurnaceMinecartEntity> FURNACE_MINECART; // Not present on Bedrock
     public static final VanillaEntityType<GhastEntity> GHAST;
     public static final VanillaEntityType<GiantEntity> GIANT;
@@ -237,6 +239,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<MinecartEntity> HOPPER_MINECART;
     public static final VanillaEntityType<HorseEntity> HORSE;
     public static final VanillaEntityType<ZombieEntity> HUSK;
+    public static final VanillaEntityType<ThrowableItemEntity> ICE_BALL;
     public static final VanillaEntityType<SpellcasterIllagerEntity> ILLUSIONER; // Not present on Bedrock
     public static final VanillaEntityType<InteractionEntity> INTERACTION;
     public static final VanillaEntityType<IronGolemEntity> IRON_GOLEM;
@@ -510,6 +513,10 @@ public final class VanillaEntities {
                     .heightAndWidth(0.25f)
                     .bedrockIdentifier("minecraft:xp_bottle")
                     .build();
+            ICE_BALL = VanillaEntityType.inherited(ThrowableItemEntity::new, throwableItemBase)
+                .type(EntityType.ICE_BALL)
+                .heightAndWidth(0.25f)
+                .build();
             SPLASH_POTION = VanillaEntityType.inherited(ThrownPotionEntity::new, throwableItemBase)
                     .type(EntityType.SPLASH_POTION)
                     .heightAndWidth(0.25f)
@@ -623,7 +630,7 @@ public final class VanillaEntities {
                     .build();
 
             // Bedrock exclusive entity
-            Identifier dangerousSkull = Identifier.of("wither_skull_dangerous");
+            Identifier dangerousSkull = WitherSkullEntity.DANGEROUS_SKULL;
             BedrockEntityDefinition bedrockDefinition = BedrockEntityDefinition.builder()
                 .identifier(dangerousSkull)
                 .build();
@@ -888,7 +895,13 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setZombieBaby)
                     .addTranslator(null) // "set special type", doesn't do anything
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToDrowned)
+                    .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setConvertingToFrostbite)
                     .build();
+            FROSTBITE = VanillaEntityType.inherited(FrostbiteEntity::new, ZOMBIE)
+                .type(EntityType.FROSTBITE)
+                .height(1.95f).width(0.6f)
+                .property(FrostbiteEntity.IS_RANGED_MODE_PROPERTY)
+                .build();
             ZOMBIE_VILLAGER = VanillaEntityType.inherited(ZombieVillagerEntity::new, ZOMBIE)
                     .type(EntityType.ZOMBIE_VILLAGER)
                     .height(1.8f).width(0.6f)

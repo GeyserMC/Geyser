@@ -27,6 +27,7 @@ package org.geysermc.geyser.translator.protocol.bedrock;
 
 import org.cloudburstmc.protocol.bedrock.packet.BookEditPacket;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.WrittenBookItem;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
@@ -55,7 +56,7 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
         }
 
         GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand();
-        if (itemStack != null) {
+        if (itemStack != null && itemStack.is(Items.WRITABLE_BOOK)) {
             DataComponents components = itemStack.getOrCreateComponents();
             ItemStack bookItem = new ItemStack(itemStack.getJavaId(), itemStack.getAmount(), components);
             List<String> pages = new LinkedList<>();
@@ -74,6 +75,10 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
             }
             switch (packet.getAction()) {
                 case ADD_PAGE: {
+                    // Inserting shifts every later page along, so the book can only grow up to the Java limit
+                    if (pages.size() >= WrittenBookItem.MAXIMUM_PAGE_COUNT) {
+                        return;
+                    }
                     // Add empty pages in between
                     for (int i = pages.size(); i < page; i++) {
                         pages.add(i, "");
@@ -84,6 +89,13 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
                 // Called whenever a page is modified
                 case REPLACE_PAGE: {
                     if (page < pages.size()) {
+                        if (pages.get(page).length() > WrittenBookItem.MAXIMUM_BEDROCK_PAGE_LENGTH) {
+                            // The client only ever saw this page's truncated projection, so applying
+                            // its edit would silently drop the rest of the page. Resync the held
+                            // item instead; raw length is a close proxy for the converted length.
+                            session.getPlayerInventoryHolder().updateSlot(36 + session.getPlayerInventory().getHeldItemSlot());
+                            return;
+                        }
                         pages.set(page, MessageTranslator.convertIncomingToPlainText(packet.getText()));
                     } else {
                         // Add empty pages in between
@@ -102,7 +114,7 @@ public class BedrockBookEditTranslator extends PacketTranslator<BookEditPacket> 
                 }
                 case SWAP_PAGES: {
                     int page2 = packet.getSecondaryPageNumber();
-                    if (page < pages.size() && page2 < pages.size()) {
+                    if (page < pages.size() && page2 >= 0 && page2 < pages.size()) {
                         Collections.swap(pages, page, page2);
                     }
                     break;

@@ -46,7 +46,9 @@ import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.registry.java.JavaRegistryKey;
 import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.util.MinecraftKey;
+import org.geysermc.geyser.util.SoundUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.Holder;
+import org.geysermc.mcprotocollib.protocol.data.game.KeyHolder;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.ModifierOperation;
@@ -136,10 +138,10 @@ public interface RegistryHasher<DirectType> extends MinecraftHasher<Integer> {
 
     // Java data-driven registries
 
-    MinecraftHasher<BuiltinSound> BUILTIN_SOUND = KEY.cast(sound -> MinecraftKey.key(sound.getName()));
+    MinecraftHasher<BuiltinSound> BUILTIN_SOUND = KEY.cast(SoundUtils::getKey);
 
     MinecraftHasher<CustomSound> CUSTOM_SOUND = MinecraftHasher.mapBuilder(builder -> builder
-        .accept("sound_id", KEY, sound -> MinecraftKey.key(sound.getName()))
+        .accept("sound_id", KEY, SoundUtils::getKey)
         .optionalTypePredicate("range", FLOAT, CustomSound::getRange, CustomSound::isNewSystem));
 
     MinecraftHasher<Sound> SOUND_EVENT = (sound, encoder) -> {
@@ -259,6 +261,9 @@ public interface RegistryHasher<DirectType> extends MinecraftHasher<Integer> {
         .accept("id", ITEM, ItemStack::getId)
         .optional("count", INT, ItemStack::getAmount, 1)
         .optionalNullable("components", DATA_COMPONENTS, ItemStack::getDataComponentsPatch));
+
+    MinecraftHasher<KeyHolder> KEY_HOLDER = MinecraftHasher.either(MinecraftHasher.KEY, KeyHolder::key,
+        MinecraftHasher.NBT_TAG, KeyHolder::value);
 
     MinecraftHasher<ResolvableInt> RESOLVABLE_INT = MinecraftHasher.either(
         MinecraftHasher.INT, resolvableInt -> resolvableInt.isConstant() ? resolvableInt.value() : null,
