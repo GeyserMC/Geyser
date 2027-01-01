@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -575,6 +575,11 @@ public interface GeyserConfig {
                 IF YOU DON'T KNOW WHAT THIS IS, DON'T TOUCH IT!""")
         @DefaultBoolean
         boolean preferSignalingProxyAddress();
+
+        @Comment("""
+                Whether players who join through built-in signaling download resource packs over HTTP from the signaling port.""")
+        @DefaultBoolean(true)
+        boolean signalingResourcePacks();
 
         @Comment("""
                Should be enabled if this Geyser instance is behind a WaterdogPE proxy. If enabled, Geyser will
