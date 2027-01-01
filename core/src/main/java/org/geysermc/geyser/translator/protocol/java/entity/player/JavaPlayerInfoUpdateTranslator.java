@@ -39,6 +39,7 @@ import org.geysermc.geyser.util.PlayerListUtils;
 import org.geysermc.mcprotocollib.auth.GameProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.PlayerListEntry;
 import org.geysermc.mcprotocollib.protocol.data.game.PlayerListEntryAction;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundPlayerInfoUpdatePacket;
 
 import java.util.ArrayList;
@@ -76,6 +77,15 @@ public class JavaPlayerInfoUpdateTranslator extends PacketTranslator<Clientbound
                     // It's a new player
                     playerEntity = new PlayerEntity(EntitySpawnContext.DUMMY_CONTEXT.apply(session, id, VanillaEntities.PLAYER), profile);
                     session.getEntityCache().addPlayerEntity(playerEntity);
+                }
+            }
+        }
+
+        if (actions.contains(PlayerListEntryAction.UPDATE_GAME_MODE)) {
+            for (PlayerListEntry entry : packet.getEntries()) {
+                PlayerEntity player = session.getEntityCache().getPlayerEntity(entry.getProfileId());
+                if (player != null) {
+                    player.setSpectator(entry.getGameMode() == GameMode.SPECTATOR);
                 }
             }
         }

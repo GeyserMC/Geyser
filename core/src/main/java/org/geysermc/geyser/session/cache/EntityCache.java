@@ -37,6 +37,8 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import lombok.Getter;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.geysermc.geyser.entity.EntitySpectateHelper;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.Leashable;
@@ -44,6 +46,7 @@ import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.waypoint.GeyserWaypoint;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -80,7 +83,6 @@ public class EntityCache {
     /**
      * A list of all entities that must be ticked.
      */
-    @Getter
     private final List<Tickable> tickableEntities = new ObjectArrayList<>();
     private final Int2LongMap entityIdTranslations = new Int2LongOpenHashMap();
     private final Object2LongMap<UUID> entityUuidTranslations = new Object2LongOpenHashMap<>();
@@ -113,6 +115,33 @@ public class EntityCache {
      */
     public Long2ObjectMap<Entity> getEntitiesUnsafe() {
         return entities;
+    }
+
+    public void tickEntities(boolean gameShouldUpdate) {
+        var player = session.getPlayerEntity();
+        boolean canPush = gameShouldUpdate && session.isSpawned() && session.getUnconfirmedTeleport() == null
+            && session.getGameMode() != GameMode.SPECTATOR && !session.isNoClip() && !session.isFlying()
+            && player.isAlive() && player.getBedPosition() == null
+            && player.getVehicle() == null && player.getPassengers().isEmpty();
+        var playerBox = canPush ? session.getCollisionManager().getPlayerBoundingBox() : null;
+        Vector3f push = Vector3f.ZERO;
+        for (Tickable entity : tickableEntities) {
+            entity.drawTick();
+            if (gameShouldUpdate) {
+                entity.tick();
+                if (playerBox != null && entity instanceof PlayerEntity other) {
+                    push = other.addPushToSessionPlayer(push, playerBox);
+                }
+            }
+        }
+
+        // SetEntityMotion replaces velocity. Combine all pushes before sending it once.
+        if (!push.equals(Vector3f.ZERO) && !player.isOnClimbableBlock()) {
+            SetEntityMotionPacket packet = new SetEntityMotionPacket();
+            packet.setRuntimeEntityId(player.geyserId());
+            packet.setMotion(player.getMotion().add(push));
+            session.sendUpstreamPacket(packet);
+        }
     }
 
     public void spawnEntity(Entity entity) {

@@ -63,6 +63,7 @@ public class JavaSetPlayerTeamTranslator extends PacketTranslator<ClientboundSet
                 packet.getPlayerPrefix(),
                 packet.getPlayerSuffix(),
                 packet.getNameTagVisibility(),
+                packet.getCollisionRule(),
                 packet.getColor()
             );
         } else {
@@ -82,6 +83,7 @@ public class JavaSetPlayerTeamTranslator extends PacketTranslator<ClientboundSet
                         packet.getPlayerPrefix(),
                         packet.getPlayerSuffix(),
                         packet.getNameTagVisibility(),
+                        packet.getCollisionRule(),
                         packet.getColor()
                     );
                 }
