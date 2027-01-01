@@ -457,7 +457,7 @@ public final class VanillaEntities {
                     .addTranslator(MetadataTypes.QUATERNION, DisplayBaseEntity::setLeftRotation) // Left rotation
                     .addTranslator(MetadataTypes.QUATERNION, DisplayBaseEntity::setRightRotation) // Right rotation
                     .addTranslator(MetadataTypes.BYTE, DisplayBaseEntity::setBillboard) // Billboard render constraints
-                    .addTranslator(null) // Brightness override
+                    .addTranslator(MetadataTypes.INT, DisplayBaseEntity::setBrightness) // Brightness override
                     .addTranslator(MetadataTypes.FLOAT, DisplayBaseEntity::setViewDistance) // View range
                     .addTranslator(null) // Shadow radius
                     .addTranslator(null) // Shadow strength

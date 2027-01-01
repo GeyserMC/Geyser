@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -34,6 +34,7 @@ import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 import java.util.Objects;
 
@@ -95,6 +96,10 @@ public class DisplayBaseEntity extends Entity {
     public void setBillboard(ByteEntityMetadata metadata) {
         this.billboard = Billboard.getById(metadata.getPrimitiveValue());
         setDisplayDataDirty();
+    }
+
+    public void setBrightness(IntEntityMetadata metadata) {
+        // no-op
     }
 
     public void setViewDistance(FloatEntityMetadata metadata) {
