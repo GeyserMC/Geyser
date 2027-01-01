@@ -228,9 +228,7 @@ public interface CameraData {
     void setCamera(CameraPreset preset);
 
     /**
-     * Switches to a camera. Everything in the set is sent to the client together. A set that differs from the
-     * current camera only in looking at or following another entity changes only that, without setting the camera
-     * again. A set that stops looking at or following an entity is set in full.
+     * Switches to a camera. Everything in the set is sent to the client together.
      *
      * @param camera the camera to switch to, created with {@link CameraSet#free(FreePreset)},
      *     {@link CameraSet#follow(FollowPreset)} or {@link CameraSet#perspective(PerspectivePreset)}
@@ -257,7 +255,7 @@ public interface CameraData {
     /**
      * Makes the current camera look at an entity, or stop looking at one. The current camera has to be a
      * {@link FreeCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without its
-     * ease and fade. When only the entity changes, only the entity is sent to the client.
+     * ease and fade. The field of view is kept.
      *
      * @param entity the entity to look at, or null to stop looking at it
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
@@ -270,10 +268,11 @@ public interface CameraData {
     void lookAt(@Nullable GeyserEntity entity);
 
     /**
-     * Makes the current camera look at a point relative to the center of an entity.
+     * Makes the current camera look at a point relative to the feet of an entity, or the eyes of a player.
      *
      * @param entity the entity to look at
-     * @param offset the offset from the center of the entity
+     * @param offset the offset from the feet of the entity, or the eyes of a player, with the axes of
+     *     {@link FreeCameraSet#lookAtOffset()}
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, or a value of the offset is not finite
      * @throws IllegalStateException if the current camera is not a free camera set
@@ -286,7 +285,7 @@ public interface CameraData {
     /**
      * Makes the current camera follow an entity instead of the player, or the player again. The current camera has to
      * be a {@link FollowCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without
-     * its ease and fade. When only the entity changes, only the entity is sent to the client.
+     * its ease and fade. The field of view is kept.
      *
      * @param entity the entity to follow, or null to follow the player again
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
@@ -348,7 +347,8 @@ public interface CameraData {
      * Plays a camera animation. The camera switches to the animation's preset and stops looking at an entity. Once the
      * animation ends, the camera stays at the last point of the path with the last rotation, or at the first point if
      * the progress finishes below one half. An animation whose progress finishes between the two ends jumps to that
-     * point when it ends.
+     * point when it ends. An animation played over the view of a spectated entity does not stay: the view comes back, or
+     * the camera from before if spectating ended meanwhile.
      * <p>
      * Only one animation can play at a time. The client merges a new animation into one that is still playing, even
      * after {@link #clearCameraInstructions()}, so a new one is not played until the previous one has run out.
