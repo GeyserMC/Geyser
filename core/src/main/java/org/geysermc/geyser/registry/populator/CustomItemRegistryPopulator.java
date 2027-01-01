@@ -84,6 +84,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.UseEffects;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -652,7 +653,7 @@ public class CustomItemRegistryPopulator {
     private static void computeConsumableProperties(Consumable consumable, @Nullable FoodProperties foodProperties, NbtMapBuilder itemProperties, NbtMapBuilder componentBuilder) {
         String animationName = switch (consumable.animation()) {
             case TRIDENT -> "spear"; // Bedrock's name for the trident's use animation
-            default -> consumable.animation().toString().toLowerCase();
+            default -> consumable.animation().toString().toLowerCase(Locale.ROOT);
         };
         Integer animationId = BEDROCK_ANIMATIONS.get(consumable.animation());
         if (animationId != null) {
