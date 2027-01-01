@@ -27,6 +27,7 @@ package org.geysermc.geyser.platform.neoforge;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
@@ -72,15 +73,16 @@ public class PermissionUtils {
                 case TRUE -> true;
                 case FALSE -> false;
                 case NOT_SET -> {
-                    System.out.println("target: " + (target == null ? null : target.getClass().getName()));
+                    if (target instanceof PermissionSetSupplier supplier) {
+                        ServerPlayer player = supplier.player();
 
-                    if (target instanceof ServerPlayer player) {
-                        yield player.createCommandSourceStack().permissions().hasPermission(
+                        if (player != null) {
+                            yield player.createCommandSourceStack().permissions().hasPermission(
                                 new Permission.HasCommandLevel(
-                                        Objects.requireNonNull(player.level())
-                                                .getServer().operatorUserPermissions().level()
+                                       player.level().getServer().operatorUserPermissions().level()
                                 )
-                        );
+                            );
+                        }
                     }
                     yield false; // NeoForge javadocs say player is null in the case of an offline player.
                 }
