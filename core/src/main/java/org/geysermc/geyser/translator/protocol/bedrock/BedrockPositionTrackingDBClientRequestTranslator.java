@@ -50,6 +50,7 @@ public class BedrockPositionTrackingDBClientRequestTranslator extends PacketTran
         // If we don't have data for that ID tell the client its not found
         if (pos == null) {
             broadcastPacket.setAction(PositionTrackingDBServerBroadcastPacket.Action.NOT_FOUND);
+            broadcastPacket.setTag(NbtMap.EMPTY);
             session.sendUpstreamPacket(broadcastPacket);
             return;
         }
