@@ -39,6 +39,11 @@ import org.geysermc.geyser.util.InventoryUtils;
 @Translator(packet = ContainerClosePacket.class)
 public class BedrockContainerCloseTranslator extends PacketTranslator<ContainerClosePacket> {
 
+    /**
+     * Bedrock 26.70 closes a replacement container by itself if it opens right after the close acknowledgement.
+     */
+    private static final int CONTAINER_REOPEN_DELAY_MS = 300;
+
     @Override
     public void translate(GeyserSession session, ContainerClosePacket packet) {
         GeyserImpl.getInstance().getLogger().debug(session, packet.toString());
@@ -85,6 +90,24 @@ public class BedrockContainerCloseTranslator extends PacketTranslator<ContainerC
             if (bedrockId == holder.bedrockId()) {
                 InventoryUtils.sendJavaContainerClose(holder);
                 InventoryUtils.closeInventory(session, holder, false);
+                return;
+            }
+
+            if (session.getPendingInventoryOpenFuture() != null) {
+                // Another close arrived during the delay; treat it as a client close so nothing gets stuck.
+                InventoryUtils.sendJavaContainerClose(holder);
+                InventoryUtils.closeInventory(session, holder, false);
+                return;
+            }
+
+            if (holder.pending() && holder.delayAfterCloseAck()) {
+                holder.delayAfterCloseAck(false);
+                session.setPendingInventoryOpenFuture(session.scheduleInEventLoop(() -> {
+                    session.setPendingInventoryOpenFuture(null);
+                    if (session.getInventoryHolder() == holder && holder.pending()) {
+                        InventoryUtils.openPendingInventory(session);
+                    }
+                }, CONTAINER_REOPEN_DELAY_MS, TimeUnit.MILLISECONDS));
                 return;
             }
 

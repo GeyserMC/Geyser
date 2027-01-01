@@ -53,6 +53,13 @@ public final class InventoryHolder<T extends Inventory> {
     private boolean pending;
 
     /**
+     * Whether this pending inventory replaces a displayed inventory that could not be reused.
+     * The pending open waits for the close acknowledgement and a short delay before opening.
+     */
+    @Setter
+    private boolean delayAfterCloseAck;
+
+    /**
      * Stores the number of attempts to open virtual inventories.
      * Capped at 3, and isn't used in ideal circumstances.
      * Used to resolve <a href="https://github.com/GeyserMC/Geyser/issues/5426">container closing issues.</a>
@@ -86,6 +93,7 @@ public final class InventoryHolder<T extends Inventory> {
         // Also mirror other properties - in case we're e.g. dealing with a pending virtual inventory
         Inventory existingInventory = existing.inventory;
         this.pending = existing.pending();
+        this.delayAfterCloseAck = existing.delayAfterCloseAck;
         inventory.setDisplayed(existingInventory.isDisplayed());
         inventory.setHolderPosition(existingInventory.getHolderPosition());
         inventory.setHolderId(existingInventory.getHolderId());
