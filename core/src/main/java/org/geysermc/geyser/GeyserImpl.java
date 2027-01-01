@@ -157,6 +157,9 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
 
     private static final Pattern IP_REGEX = Pattern.compile("\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\b");
 
+    private static final int MOJANG_AUTH_LOAD_ATTEMPTS = 3;
+    private static final long MOJANG_AUTH_RETRY_DELAY_MILLIS = 2000;
+
     private final SessionManager sessionManager = new SessionManager();
 
     private FloodgateCipher cipher;
@@ -221,16 +224,42 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
         this.eventBus.fire(new GeyserPreInitializeEvent(this.extensionManager, this.eventBus));
     }
 
+    /**
+     * Loads the Minecraft services auth configuration used to validate Bedrock logins, retrying with an
+     * increasing delay so that a transient failure of the Minecraft services does not stop Geyser from starting.
+     *
+     * @return whether the configuration was loaded
+     */
+    private boolean loadMojangAuth() {
+        long retryDelay = MOJANG_AUTH_RETRY_DELAY_MILLIS;
+        for (int attempt = 1; ; attempt++) {
+            try {
+                EncryptionUtils.loadMojangAuth();
+                return true;
+            } catch (IOException e) {
+                if (attempt >= MOJANG_AUTH_LOAD_ATTEMPTS) {
+                    getLogger().error("Unable to set up encryption! This can be caused by your internet connection or the Minecraft api being unreachable. ", e);
+                    return false;
+                }
+                getLogger().warning("Unable to set up encryption (attempt " + attempt + "/" + MOJANG_AUTH_LOAD_ATTEMPTS
+                    + "), retrying in " + retryDelay / 1000 + "s: " + e.getMessage());
+            }
+
+            try {
+                Thread.sleep(retryDelay);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            retryDelay *= 2;
+        }
+    }
+
     public void initialize() {
         // Setup encryption early so we don't start if we can't auth
-        if (config().advanced().bedrock().validateBedrockLogin()) {
-            try {
-                EncryptionUtils.getMojangPublicKey();
-            } catch (Throwable t) {
-                GeyserImpl.getInstance().getLogger().error("Unable to set up encryption! This can be caused by your internet connection or the Minecraft api being unreachable. ", t);
-                this.disable();
-                return;
-            }
+        if (config().advanced().bedrock().validateBedrockLogin() && !loadMojangAuth()) {
+            this.disable();
+            return;
         }
 
         long startupTime = System.currentTimeMillis();
