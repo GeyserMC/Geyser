@@ -25,10 +25,12 @@
 
 package org.geysermc.geyser.network.translators.chat;
 
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
@@ -131,6 +133,10 @@ public class MessageTranslatorTest {
         messages.put(Component.text("§r§eGame Selector"), "§r§eGame Selector");
         // Duplicate/redundant reset removal
         messages.put(Component.text("§r§r§d[Test]§r"), "§r§d[Test]");
+        // Object contents such as atlas sprites cannot be rendered on Bedrock; keep their text instead of the
+        // "[sprite@atlas]" placeholder the default flattener produces
+        messages.put(Component.object(ObjectContents.sprite(Key.key("minecraft:items"), Key.key("minecraft:item/barrier")))
+            .append(Component.text(" Hello world")), "§r Hello world");
 
         MessageTranslator.init();
     }
