@@ -25,10 +25,13 @@
 
 package org.geysermc.geyser.session;
 
+import io.netty.channel.Channel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetChannel;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
@@ -36,6 +39,7 @@ import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
 
 import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.ArrayDeque;
 import java.util.Queue;
 
@@ -99,6 +103,14 @@ public class UpstreamSession {
     public InetSocketAddress getAddress() {
         // Will always be an InetSocketAddress. See ProxyChannel#remoteAddress
         return (InetSocketAddress) ((GeyserBedrockPeer) session.getPeer()).getRealAddress();
+    }
+
+    public @Nullable SocketAddress netherNetListenerAddress() {
+        if (!(session.getPeer().getChannel() instanceof NetherNetChannel channel)) {
+            return null;
+        }
+        Channel listener = channel.parent();
+        return listener == null ? null : listener.localAddress();
     }
 
     public void setInetAddress(InetSocketAddress address) {
