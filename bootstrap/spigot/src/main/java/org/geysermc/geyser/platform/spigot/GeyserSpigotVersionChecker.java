@@ -93,7 +93,8 @@ public final class GeyserSpigotVersionChecker {
     }
 
     private static void checkViaVersionSupportedVersions(GeyserLogger logger) {
-        // Run after ViaVersion has obtained the server protocol version
+        // On Folia Via's immediate runSync is asynchronous. Its tick scheduler starts
+        // after RegionizedServerInitEvent, when Via has populated the supported versions.
         Via.getPlatform().runSync(() -> {
             if (Via.getAPI().getSupportedVersions().contains(GameProtocol.getJavaProtocolVersion())) {
                 // Via supports this protocol version; we will be able to connect.
@@ -106,7 +107,7 @@ public final class GeyserSpigotVersionChecker {
             }
             // Else, presumably, ViaVersion is not updated.
             sendOutdatedViaVersionMessage(logger);
-        });
+        }, 1L);
     }
 
     public static void sendOutdatedViaVersionMessage(GeyserLogger logger) {
