@@ -30,7 +30,10 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.junit.jupiter.api.Test;
 
+import static org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator.isToolBlockedByOffhandShield;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedrockInventoryTransactionTranslatorTest {
 
@@ -54,5 +57,35 @@ class BedrockInventoryTransactionTranslatorTest {
         assertEquals(expected.getX(), direction.getX(), 0.01);
         assertEquals(expected.getY(), direction.getY(), 0.01);
         assertEquals(expected.getZ(), direction.getZ(), 0.01);
+    }
+
+    @Test
+    void toolWithShieldWhileStanding() {
+        assertTrue(isToolBlockedByOffhandShield(false, false, true, true, false));
+    }
+
+    @Test
+    void sneakingAlreadyWorks() {
+        assertFalse(isToolBlockedByOffhandShield(true, false, true, true, false));
+    }
+
+    @Test
+    void notWhileRiding() {
+        assertFalse(isToolBlockedByOffhandShield(false, true, true, true, false));
+    }
+
+    @Test
+    void onlyToolsThatTransformBlocks() {
+        assertFalse(isToolBlockedByOffhandShield(false, false, false, true, false));
+    }
+
+    @Test
+    void onlyWithAShieldInTheOffhand() {
+        assertFalse(isToolBlockedByOffhandShield(false, false, true, false, false));
+    }
+
+    @Test
+    void interactiveBlocksKeepTheirInteraction() {
+        assertFalse(isToolBlockedByOffhandShield(false, false, true, true, true));
     }
 }

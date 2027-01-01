@@ -37,6 +37,7 @@ import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.geysermc.geyser.entity.EntitySpectateHelper;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundPlayerInputPacket;
 
 import java.util.Set;
@@ -160,6 +161,23 @@ public final class InputCache {
         }
 
         session.setShouldSendSneak(false);
+    }
+
+    /**
+     * Sends a packet to the Java server while the shift key is held for just that packet.
+     * The previous input is sent again right after, so the server only sees shift for this one action.
+     *
+     * @param packet the packet the server should handle as if the player was sneaking
+     */
+    public void sendWithShiftHeld(Packet packet) {
+        if (this.inputPacket.isShift()) {
+            session.sendDownstreamGamePacket(packet);
+            return;
+        }
+
+        session.sendDownstreamGamePacket(this.inputPacket.withShift(true));
+        session.sendDownstreamGamePacket(packet);
+        session.sendDownstreamGamePacket(this.inputPacket);
     }
 
     public boolean wasJumping() {
