@@ -31,12 +31,14 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.skin.ImageData;
 import org.cloudburstmc.protocol.bedrock.data.skin.SerializedSkin;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerSkinPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.skin.Cape;
 import org.geysermc.geyser.api.skin.Skin;
 import org.geysermc.geyser.api.skin.SkinData;
 import org.geysermc.geyser.api.skin.SkinGeometry;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.auth.BedrockClientData;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -118,9 +120,7 @@ public class SkinManager {
         Cape cape = skinData.cape();
         SkinGeometry geometry = skinData.geometry();
 
-        // Since 1.21.130 the client takes a player's skin from their player list entry, which means a
-        // PlayerSkinPacket no longer applies to listed players (still broken as of 26.51). Always go through
-        // the player list instead, as that works for both listed and unlisted entities.
+        // Keep the list update for clients that only read skins from the player list.
         PlayerListPacket.Entry entry = PlayerListUtils.buildEntryManually(
             session,
             entity.uuid(),
@@ -133,6 +133,25 @@ public class SkinManager {
         session.scheduleInEventLoop(() -> {
             PlayerListUtils.sendSkinUsingPlayerList(session, entry, entity, entity.isListed());
         }, 100, TimeUnit.MILLISECONDS);
+
+        // Since 26.70 a spawned player can keep the initial fallback skin after the list update.
+        // Refresh the actor separately, unless its profile was replaced while the skin was loading.
+        if (GameProtocol.is26_70orHigher(session.protocolVersion()) && entity != session.getPlayerEntity() && entity.isListed()) {
+            var textures = entity.getTextures();
+            session.executeInEventLoop(() -> {
+                if (!entity.isValid() || !entity.isListed() || entity.getTextures() != textures
+                        || session.getEntityCache().getPlayerEntity(entity.uuid()) != entity) {
+                    return;
+                }
+
+                PlayerSkinPacket packet = new PlayerSkinPacket();
+                packet.setUuid(entity.uuid());
+                packet.setSkin(entry.getSkin());
+                packet.setOldSkinName("");
+                packet.setNewSkinName("");
+                session.sendUpstreamPacket(packet);
+            });
+        }
     }
 
     private static SerializedSkin getSkin(GeyserSession session, String skinId, Skin skin, Cape cape, SkinGeometry geometry) {
