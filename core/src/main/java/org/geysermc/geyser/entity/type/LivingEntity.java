@@ -284,10 +284,16 @@ public class LivingEntity extends Entity implements Tickable {
         long visibleEffects = 0L;
         for (Particle particle : particles) {
             EffectType effectType = null;
+            boolean ambient = false;
 
             // Some particles are unique types on java, so we have to map them manually
             switch (particle.getType()) {
-                case ENTITY_EFFECT -> effectType = EffectType.fromColor(((ColorParticleData) particle.getData()).getColor());
+                case ENTITY_EFFECT -> {
+                    int color = ((ColorParticleData) particle.getData()).getColor();
+                    effectType = EffectType.fromColor(color);
+                    // Java uses 15% opacity for ambient entity effect particles.
+                    ambient = (color >>> 24) == 38;
+                }
                 case INFESTED -> effectType = EffectType.INFESTED;
                 case ITEM_SLIME -> effectType = EffectType.OOZING;
                 case ITEM_COBWEB -> effectType = EffectType.WEAVING;
@@ -303,8 +309,7 @@ public class LivingEntity extends Entity implements Tickable {
             }
 
             int bedrockEffectId = effectType.getBedrockId();
-            int ambient = 0; // We don't get this passed from java so assume false. BDS does the same.
-            int effectBits = (bedrockEffectId & 0x3F) << 1 | ambient;
+            int effectBits = (bedrockEffectId & 0x3F) << 1 | (ambient ? 1 : 0);
 
             // Add the new effect to the bitfield, not sure why they are 7 not 8 but Mojank I guess
             visibleEffects = (visibleEffects << 7) | effectBits;
