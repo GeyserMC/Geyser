@@ -27,9 +27,11 @@ package org.geysermc.geyser.network.bedrock.nethernet;
 
 import io.netty.channel.Channel;
 import org.cloudburstmc.protocol.bedrock.BedrockSessionFactory;
+import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
 
 import javax.crypto.SecretKey;
+import java.util.concurrent.TimeUnit;
 
 public class NetherNetPeer extends GeyserBedrockPeer {
     /**
@@ -37,8 +39,20 @@ public class NetherNetPeer extends GeyserBedrockPeer {
      */
     private static final int EQUIVALENT_RAK_VERSION = 11;
 
+    private volatile long lastPacketNanos = System.nanoTime();
+
     public NetherNetPeer(Channel channel, BedrockSessionFactory sessionFactory) {
         super(channel, sessionFactory);
+    }
+
+    @Override
+    protected void onBedrockPacket(BedrockPacketWrapper wrapper) {
+        lastPacketNanos = System.nanoTime();
+        super.onBedrockPacket(wrapper);
+    }
+
+    public long inboundIdleMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastPacketNanos);
     }
 
     @Override
