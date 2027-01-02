@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.item;
 
 import it.unimi.dsi.fastutil.ints.IntList;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -43,11 +44,14 @@ import org.geysermc.geyser.session.cache.tags.EnchantmentTag;
 import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.mcprotocollib.auth.GameProfile;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.ModifierOperation;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Filterable;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemAttributeModifiers;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ItemEnchantments;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.PotionContents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.TooltipDisplay;
@@ -117,6 +121,8 @@ class ItemNameStyleTest {
     static void loadTestLocale() {
         // Must run outside the mock context: MinecraftLocale only skips its file setup when no GeyserImpl exists.
         MinecraftLocale.LOCALE_MAPPINGS.put(LOCALE, Map.of(
+            "item.modifiers.saddle", "When saddled:",
+            "attribute.name.armor", "Armor",
             "item.minecraft.test_item", "Test Item",
             "block.minecraft.player_head", "Player Head",
             "block.minecraft.player_head.named", "%s's Head",
@@ -149,6 +155,21 @@ class ItemNameStyleTest {
     @Test
     void customNameRarityColour() {
         assertName("§dcustom", components(customName(Component.text("custom")), Rarity.EPIC));
+    }
+
+    @Test
+    void saddleModifiersIncludeSlotAndAmount() {
+        run(() -> {
+            var armor = new ItemAttributeModifiers.Entry(AttributeType.Builtin.ARMOR.getId(),
+                new ItemAttributeModifiers.AttributeModifier(Key.key("test:armor"), 2, ModifierOperation.ADD),
+                ItemAttributeModifiers.EquipmentSlotGroup.SADDLE,
+                new ItemAttributeModifiers.Display(ItemAttributeModifiers.DisplayType.DEFAULT, null));
+            var builder = new BedrockItemBuilder();
+
+            ItemTranslator.addAttributeLore(session, new ItemAttributeModifiers(List.of(armor)), builder, LOCALE);
+
+            assertEquals(List.of("§r§7\n§7When saddled:", "§r§9+2 Armor"), builder.getOrCreateLore());
+        });
     }
 
     @Test
