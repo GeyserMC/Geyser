@@ -141,6 +141,7 @@ public class DimensionUtils {
     private static void finalizeDimensionSwitch(GeyserSession session, Entity player) {
         //let java server handle portal travel sound
         StopSoundPacket stopSoundPacket = new StopSoundPacket();
+        session.getSoundCache().clear();
         stopSoundPacket.setStoppingAllSound(true);
         stopSoundPacket.setSoundName("");
         session.sendUpstreamPacket(stopSoundPacket);

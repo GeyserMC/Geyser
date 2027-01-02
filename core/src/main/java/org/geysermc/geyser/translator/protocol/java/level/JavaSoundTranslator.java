@@ -41,7 +41,9 @@ public class JavaSoundTranslator extends PacketTranslator<ClientboundSoundPacket
     @Override
     public void translate(GeyserSession session, ClientboundSoundPacket packet) {
         Vector3f position = Vector3f.from(packet.getX(), packet.getY(), packet.getZ());
-        SoundUtils.playSound(session, packet.getSound(), position, packet.getVolume(), packet.getPitch());
+        var sound = SoundUtils.translatePlaySound(SoundUtils.getKey(packet.getSound()), position, packet.getVolume(), packet.getPitch());
+        session.getSoundCache().record(packet.getCategory(), sound.getSound());
+        session.sendUpstreamPacket(sound);
 
         // A brushing player's own dust is client-side on Java and never sent over the network, and
         // the server only sends the recurring brush sound for other players' strokes. That makes
