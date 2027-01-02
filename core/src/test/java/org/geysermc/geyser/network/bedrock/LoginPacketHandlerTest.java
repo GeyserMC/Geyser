@@ -187,7 +187,7 @@ class LoginPacketHandlerTest {
         Connection next = reconnect();
         verify(next.upstream, never()).setPacketHandler(any());
         verify(reconnect().session).disconnect(anyString());
-        next.channel.advanceTimeBy(18, TimeUnit.SECONDS);
+        next.channel.advanceTimeBy(22, TimeUnit.SECONDS);
         next.channel.runScheduledPendingTasks();
         verify(old.session, never()).disconnect(anyString());
         geyser.getSessionManager().removeSession(old.session);
@@ -222,7 +222,7 @@ class LoginPacketHandlerTest {
     void timeoutDoesNotRemoveTheOriginalOrAdmitTheRetryLater() {
         Connection old = previous(8000);
         Connection next = reconnect();
-        next.channel.advanceTimeBy(21, TimeUnit.SECONDS);
+        next.channel.advanceTimeBy(26, TimeUnit.SECONDS);
         next.channel.runScheduledPendingTasks();
         verify(next.session).disconnect(anyString());
         verify(old.session, never()).disconnect(anyString());

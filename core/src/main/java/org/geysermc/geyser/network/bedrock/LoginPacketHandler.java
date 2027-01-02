@@ -229,7 +229,7 @@ public class LoginPacketHandler extends LoggingPacketHandler {
     }
 
     private void waitForPrevious(Channel channel, Promise<Boolean> signal) {
-        var timeout = channel.eventLoop().schedule(() -> signal.trySuccess(false), 20, TimeUnit.SECONDS);
+        var timeout = channel.eventLoop().schedule(() -> signal.trySuccess(false), 25, TimeUnit.SECONDS);
         channel.closeFuture().addListener(closed -> signal.cancel(false));
         signal.addListener(done -> {
             timeout.cancel(false);
