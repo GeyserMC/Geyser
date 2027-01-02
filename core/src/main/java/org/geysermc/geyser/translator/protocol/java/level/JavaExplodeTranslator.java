@@ -56,16 +56,21 @@ public class JavaExplodeTranslator extends PacketTranslator<ClientboundExplodePa
 
         // As of Bedrock 1.21 - particles will only be created by the above packet if there are blocks to blow up?
         // Not sure if the packet does anything - sending it just in case, because BDS still sends it.
-        ParticleMapping particleMapping = Registries.PARTICLES.get(packet.getExplosionParticle().getType());
-        if (particleMapping != null) {
-            session.sendUpstreamPacket(particleMapping.mapParticle(session, packet.getExplosionParticle().getData()).apply(ParticleRandomization.ofStatic(vector)));
+        var particle = packet.getExplosionParticle();
+        if (particle != null) {
+            ParticleMapping mapping = Registries.PARTICLES.get(particle.getType());
+            if (mapping != null) {
+                session.sendUpstreamPacket(mapping.mapParticle(session, particle.getData()).apply(ParticleRandomization.ofStatic(vector)));
+            }
         }
 
         levelEventPacket.setTag(builder.build());
         session.sendUpstreamPacket(levelEventPacket);
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        float pitch = (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f; // As of 1.21, Explosion#finalizeExplosion
-        SoundUtils.playSound(session, packet.getExplosionSound(), vector, 4.0f, pitch);
+        if (packet.getExplosionSound() != null) {
+            ThreadLocalRandom random = ThreadLocalRandom.current();
+            float pitch = (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f;
+            SoundUtils.playSound(session, packet.getExplosionSound(), vector, 4.0f, pitch);
+        }
     }
 }
