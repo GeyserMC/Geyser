@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2027 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -35,6 +35,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.ping.GeyserPingInfo;
 import org.geysermc.geyser.ping.IGeyserPingPassthrough;
+import org.geysermc.geyser.platform.spigot.ReflectedNames.PaperPingEventSignature;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -46,9 +47,10 @@ import java.net.SocketAddress;
  * applied.
  */
 public final class GeyserPaperPingPassthrough implements IGeyserPingPassthrough {
-    private static final Constructor<PaperServerListPingEvent> EVENT_CONSTRUCTOR = ReflectedNames.paperServerListPingEventConstructor();
-    // https://jd.papermc.io/paper/1.19.2/com/destroystokyo/paper/event/server/PaperServerListPingEvent.html
-    private static final boolean CHAT_PREVIEWS = EVENT_CONSTRUCTOR.getParameters()[2].getType() == boolean.class;
+    // Not null: this class is only used if ReflectedNames#checkPaperPingEvent found a signature
+    private static final PaperPingEventSignature SIGNATURE = PaperPingEventSignature.find(PaperServerListPingEvent.class);
+    private static final Constructor<PaperServerListPingEvent> EVENT_CONSTRUCTOR = SIGNATURE.constructor(PaperServerListPingEvent.class);
+    private static final @Nullable Method CONTACT_GETTER = SIGNATURE == PaperPingEventSignature.CONTACT ? ReflectedNames.contactGetter() : null;
     private static final Method MOTD_COMPONENT_GETTER = ReflectedNames.motdGetter();
 
     private final GeyserSpigotLogger logger;
@@ -62,16 +64,17 @@ public final class GeyserPaperPingPassthrough implements IGeyserPingPassthrough 
     @Override
     public GeyserPingInfo getPingInformation(InetSocketAddress inetSocketAddress) {
         try {
-            PaperServerListPingEvent event;
-            if (CHAT_PREVIEWS) {
-                event = EVENT_CONSTRUCTOR.newInstance(new GeyserStatusClient(inetSocketAddress),
-                    MOTD_COMPONENT_GETTER.invoke(null), false, Bukkit.getOnlinePlayers().size(),
-                    Bukkit.getMaxPlayers(), Bukkit.getVersion(), GameProtocol.getJavaProtocolVersion(), null);
-            } else {
-                event = EVENT_CONSTRUCTOR.newInstance(new GeyserStatusClient(inetSocketAddress),
-                    MOTD_COMPONENT_GETTER.invoke(null), Bukkit.getOnlinePlayers().size(),
-                    Bukkit.getMaxPlayers(), Bukkit.getVersion(), GameProtocol.getJavaProtocolVersion(), null);
-            }
+            StatusClient client = new GeyserStatusClient(inetSocketAddress);
+            Object motd = MOTD_COMPONENT_GETTER.invoke(null);
+            int online = Bukkit.getOnlinePlayers().size();
+            int max = Bukkit.getMaxPlayers();
+            String version = Bukkit.getVersion();
+            int protocol = GameProtocol.getJavaProtocolVersion();
+            PaperServerListPingEvent event = EVENT_CONSTRUCTOR.newInstance(switch (SIGNATURE) {
+                case CONTACT -> new Object[]{client, motd, online, max, version, protocol, null, CONTACT_GETTER.invoke(Bukkit.getServer())};
+                case DEFAULT -> new Object[]{client, motd, online, max, version, protocol, null};
+                case CHAT_PREVIEWS -> new Object[]{client, motd, false, online, max, version, protocol, null};
+            });
             Bukkit.getPluginManager().callEvent(event);
             if (event.isCancelled()) {
                 // We have to send a ping, so not really sure what else to do here.

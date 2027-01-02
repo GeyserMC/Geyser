@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2027 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,12 +27,16 @@ package org.geysermc.geyser.platform.spigot;
 
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.event.server.ServerListPingEvent;
+import org.bukkit.util.CachedServerIcon;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * A utility class for checking on the existence of classes, constructors, fields, methods
@@ -41,9 +45,7 @@ public final class ReflectedNames {
 
     static boolean checkPaperPingEvent() {
         try {
-            Class.forName("com.destroystokyo.paper.event.server.PaperServerListPingEvent");
-            paperServerListPingEventConstructor();
-            return true;
+            return PaperPingEventSignature.find(Class.forName("com.destroystokyo.paper.event.server.PaperServerListPingEvent")) != null;
         } catch (Throwable ignored) {
             return false;
         }
@@ -62,18 +64,55 @@ public final class ReflectedNames {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    static Constructor<PaperServerListPingEvent> paperServerListPingEventConstructor() {
-        var constructors = PaperServerListPingEvent.class.getConstructors();
-        for (var constructor : constructors) {
-            // We want to get the constructor with the adventure component motd, but without referencing the
-            // component class as that's relocated
-            if (constructor.getParameters()[1].getType() != String.class) {
-                return (Constructor<PaperServerListPingEvent>) constructor;
-            }
+    static Method contactGetter() {
+        try {
+            return Server.class.getMethod("getContact");
+        } catch (Throwable e) {
+            throw new RuntimeException("Could not find server contact method! Please report this issue.", e);
+        }
+    }
+
+    /**
+     * The PaperServerListPingEvent constructors Geyser can call, newest first. Each lists the parameter types after
+     * the client and the motd component, by name: adventure is relocated, so the component class can't be referenced.
+     */
+    enum PaperPingEventSignature {
+        // Paper 26.4+
+        CONTACT(int.class, int.class, String.class, int.class, CachedServerIcon.class, String.class),
+        DEFAULT(int.class, int.class, String.class, int.class, CachedServerIcon.class),
+        // 1.19 versions with chat previews
+        CHAT_PREVIEWS(boolean.class, int.class, int.class, String.class, int.class, CachedServerIcon.class);
+
+        private final List<String> parameters;
+
+        PaperPingEventSignature(Class<?>... parameters) {
+            this.parameters = Arrays.stream(parameters).map(Class::getName).toList();
         }
 
-        throw new IllegalStateException("Could not find component motd method!");
+        /**
+         * @return the newest signature the given PaperServerListPingEvent class has, or null if it has none of them
+         */
+        static @Nullable PaperPingEventSignature find(Class<?> eventClass) {
+            for (PaperPingEventSignature signature : values()) {
+                if (signature.constructor(eventClass) != null) {
+                    return signature;
+                }
+            }
+            return null;
+        }
+
+        @SuppressWarnings("unchecked")
+        @Nullable <T> Constructor<T> constructor(Class<T> eventClass) {
+            for (Constructor<?> constructor : eventClass.getConstructors()) {
+                List<String> types = Arrays.stream(constructor.getParameterTypes()).map(Class::getName).toList();
+                // Skips the constructors that take the motd as a String
+                if (types.size() == parameters.size() + 2 && !types.get(1).equals(String.class.getName())
+                    && types.subList(2, types.size()).equals(parameters)) {
+                    return (Constructor<T>) constructor;
+                }
+            }
+            return null;
+        }
     }
 
     /**
