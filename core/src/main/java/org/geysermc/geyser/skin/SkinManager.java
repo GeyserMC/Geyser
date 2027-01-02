@@ -138,7 +138,7 @@ public class SkinManager {
         // Refresh the actor separately, unless its profile was replaced while the skin was loading.
         if (GameProtocol.is26_70orHigher(session.protocolVersion()) && entity != session.getPlayerEntity() && entity.isListed()) {
             var textures = entity.getTextures();
-            session.scheduleInEventLoop(() -> {
+            session.executeInEventLoop(() -> {
                 if (!entity.isValid() || !entity.isListed() || entity.getTextures() != textures
                         || session.getEntityCache().getPlayerEntity(entity.uuid()) != entity) {
                     return;
@@ -150,7 +150,7 @@ public class SkinManager {
                 packet.setOldSkinName("");
                 packet.setNewSkinName("");
                 session.sendUpstreamPacket(packet);
-            }, 1500, TimeUnit.MILLISECONDS);
+            });
         }
     }
 
