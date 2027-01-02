@@ -42,7 +42,7 @@ public class JavaEntityPositionSyncTranslator extends PacketTranslator<Clientbou
     @Override
     public void translate(GeyserSession session, ClientboundEntityPositionSyncPacket packet) {
         Entity entity = session.getEntityCache().getEntityByJavaId(packet.getId());
-        if (entity == null) return;
+        if (entity == null || session.getPlayerEntity().controlsPredictedVehicle(entity)) return;
 
         Vector3d pos = packet.getEndPosition();
         if (pos == null) {

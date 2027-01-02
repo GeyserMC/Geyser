@@ -38,7 +38,7 @@ public class JavaMoveEntityPosRotTranslator extends PacketTranslator<Clientbound
     @Override
     public void translate(GeyserSession session, ClientboundMoveEntityPosRotPacket packet) {
         Entity entity = session.getEntityCache().getEntityByJavaId(packet.getEntityId());
-        if (entity == null) return;
+        if (entity == null || session.getPlayerEntity().controlsPredictedVehicle(entity)) return;
 
         // TODO lerp through the steps
         Vector3d move;

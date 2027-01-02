@@ -37,7 +37,7 @@ public class JavaMoveEntityRotTranslator extends PacketTranslator<ClientboundMov
     @Override
     public void translate(GeyserSession session, ClientboundMoveEntityRotPacket packet) {
         Entity entity = session.getEntityCache().getEntityByJavaId(packet.getEntityId());
-        if (entity == null) return;
+        if (entity == null || session.getPlayerEntity().controlsPredictedVehicle(entity)) return;
 
         entity.updateRotation(packet.getYaw(), packet.getPitch(), packet.isOnGround());
     }
