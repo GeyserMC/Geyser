@@ -42,6 +42,7 @@ import org.geysermc.geyser.inventory.recipe.GeyserStonecutterData;
 import org.geysermc.geyser.inventory.updater.UIInventoryUpdater;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.util.InventoryUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundContainerButtonClickPacket;
@@ -107,11 +108,10 @@ public class StonecutterInventoryTranslator extends AbstractBlockInventoryTransl
                             plan.add(Click.LEFT_SHIFT, 1);
                             plan.execute(true);
 
-                            // slot 0 = stonecutter input, special logic here as getGridSize is non existent! yay!
-                            // from my testing, this seems to cause ClickPlan#reduceCraftingGrid to return early which is
-                            // why we have to handle this logic ourselves...
-                            // to do, check in to the mental asylum
-                            container.setItem(0, GeyserItemStack.EMPTY, session); // assume that all input was used. server will resync
+                            int crafted = quickMoveCrafts(container, input, container.getItem(1));
+                            if (crafted > 0) {
+                                container.setItem(0, input.copy(input.getAmount() - crafted), session);
+                            }
 
                             // we need to ALWAYS update slot 0 as well so that the client knows the new input count
                             IntSet reportedSlots = plan.getAffectedSlots();
@@ -126,6 +126,24 @@ public class StonecutterInventoryTranslator extends AbstractBlockInventoryTransl
         
         // translate the request normally as it's a plain single craft. no shift-click transfer actions found
         return translateRequest(session, container, request);
+    }
+
+    private static int quickMoveCrafts(StonecutterContainer container, GeyserItemStack input, GeyserItemStack output) {
+        if (output.isEmpty()) {
+            return 0;
+        }
+
+        int space = 0;
+        for (int slot = 2; slot < container.getSize(); slot++) {
+            GeyserItemStack item = container.getItem(slot);
+            if (item.isEmpty()) {
+                space += output.getMaxStackSize();
+            } else if (InventoryUtils.canStack(item, output)) {
+                space += Math.max(0, item.getMaxStackSize() - item.getAmount());
+            }
+        }
+        // Java consumes one input even when only part of the last result fits.
+        return Math.min(input.getAmount(), Math.ceilDiv(space, output.getAmount()));
     }
 
     @Override
