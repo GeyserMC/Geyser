@@ -120,7 +120,7 @@ public interface ComponentHasher {
         } else if (action == HoverEvent.Action.SHOW_ITEM) {
             return builder -> builder
                 .accept("id", MinecraftHasher.KEY, event -> ((HoverEvent.ShowItem) event.value()).item())
-                .accept("count", MinecraftHasher.INT, event -> ((HoverEvent.ShowItem) event.value()).count()); // Data components are probably not possible
+                .optional("count", MinecraftHasher.INT, event -> ((HoverEvent.ShowItem) event.value()).count(), 1);
         }
         return builder -> builder
             .accept("id", MinecraftHasher.KEY, event -> ((HoverEvent.ShowEntity) event.value()).type())
@@ -153,10 +153,18 @@ public interface ComponentHasher {
         return FULL_TEXT_COMPONENT;
     });
 
+    MinecraftHasher<TranslationArgument> TRANSLATION_ARGUMENT = (argument, encoder) -> switch (argument.value()) {
+        // NBT carries boolean translation arguments as bytes.
+        case Byte value when value == 0 || value == 1 -> encoder.bool(value != 0);
+        case Number number -> encoder.number(number);
+        case Boolean bool -> encoder.bool(bool);
+        default -> COMPONENT_LIKE.hash(argument, encoder);
+    };
+
     MinecraftHasher<TranslatableComponent> TRANSLATABLE_COMPONENT = component(builder -> builder
         .accept("translate", MinecraftHasher.STRING, TranslatableComponent::key)
         .optionalNullable("fallback", MinecraftHasher.STRING, TranslatableComponent::fallback)
-        .optionalList("with", COMPONENT_LIKE.cast(TranslationArgument::asTranslationArgument), TranslatableComponent::arguments));
+        .optionalList("with", TRANSLATION_ARGUMENT, TranslatableComponent::arguments));
 
     MinecraftHasher<KeybindComponent> KEYBIND_COMPONENT = component(builder -> builder
         .accept("keybind", MinecraftHasher.STRING, component -> component.keybind()));
@@ -174,11 +182,13 @@ public interface ComponentHasher {
     MinecraftHasher<NBTComponent<?>> NBT_COMPONENT = component(builder -> builder
         .accept("nbt", MinecraftHasher.STRING, NBTComponent::nbtPath)
         .optional("interpret", MinecraftHasher.BOOL, NBTComponent::interpret, false)
+        .optional("plain", MinecraftHasher.BOOL, NBTComponent::plain, false)
         .optionalNullable("separator", COMPONENT, NBTComponent::separator)
         .accept(NbtComponentType.NBT_COMPONENT_SOURCE_MAP_BUILDER, Function.identity()));
 
     MinecraftHasher<ObjectComponent> OBJECT_COMPONENT = component(builder -> builder
-        .accept(ObjectContentsType.OBJECT_CONTENTS_MAP_BUILDER, ObjectComponent::contents));
+        .accept(ObjectContentsType.OBJECT_CONTENTS_MAP_BUILDER, ObjectComponent::contents)
+        .optionalNullable("fallback", COMPONENT, ObjectComponent::fallback));
 
     MinecraftHasher<Component> ACTUAL_COMPONENT = (component, encoder) -> {
         if (component instanceof TextComponent text) {

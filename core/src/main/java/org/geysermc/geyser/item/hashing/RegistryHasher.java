@@ -62,7 +62,9 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.BlocksAttack
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Consumable;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ConsumeEffect;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponent;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentMatchers;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentType;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Fireworks;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.HolderSet;
@@ -87,10 +89,13 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.sound.CustomSound;
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.Sound;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -273,13 +278,15 @@ public interface RegistryHasher<DirectType> extends MinecraftHasher<Integer> {
         MinecraftHasher.FLOAT, resolvableFloat -> resolvableFloat.isConstant() ? resolvableFloat.value() : null,
         MinecraftHasher.KEY, ResolvableFloat::key);
 
-    // Encoding of hidden effects is unfortunately not possible
+    MinecraftHasher<MobEffectDetails> HIDDEN_EFFECT = MinecraftHasher.lazyInitialize(() -> MinecraftHasher.mapBuilder(RegistryHasher.MOB_EFFECT_DETAILS));
+
     MapBuilder<MobEffectDetails> MOB_EFFECT_DETAILS = builder -> builder
         .optional("amplifier", BYTE, instance -> (byte) instance.getAmplifier(), (byte) 0)
         .optional("duration", INT, MobEffectDetails::getDuration, 0)
         .optional("ambient", BOOL, MobEffectDetails::isAmbient, false)
         .optional("show_particles", BOOL, MobEffectDetails::isShowParticles, true)
-        .accept("show_icon", BOOL, MobEffectDetails::isShowIcon); // Yes, this is not an optional. I checked. Maybe it will be in the future and break everything!
+        .accept("show_icon", BOOL, MobEffectDetails::isShowIcon)
+        .optionalNullable("hidden_effect", HIDDEN_EFFECT, MobEffectDetails::getHiddenEffect);
 
     MinecraftHasher<MobEffectInstance> MOB_EFFECT_INSTANCE = MinecraftHasher.mapBuilder(builder -> builder
         .accept("id", RegistryHasher.EFFECT, MobEffectInstance::getEffect)
@@ -310,9 +317,38 @@ public interface RegistryHasher<DirectType> extends MinecraftHasher<Integer> {
         return slots;
     });
 
+    MinecraftHasher<AdventureModePredicate.PropertyMatcher> PROPERTY_RANGE = MinecraftHasher.mapBuilder(builder -> builder
+        .optionalNullable("min", STRING, AdventureModePredicate.PropertyMatcher::getMinValue)
+        .optionalNullable("max", STRING, AdventureModePredicate.PropertyMatcher::getMaxValue));
+
+    MinecraftHasher<Collection<AdventureModePredicate.PropertyMatcher>> BLOCK_STATE = MinecraftHasher.mapSet(
+        STRING.cast(AdventureModePredicate.PropertyMatcher::getName),
+        MinecraftHasher.either(STRING, AdventureModePredicate.PropertyMatcher::getValue, PROPERTY_RANGE, Function.identity()));
+
+    // Network order of DataComponentPredicates. Checked against the Java registry by the hashing GameTest.
+    List<String> PREDICATE_NAMES = List.of(
+        "damage", "enchantments", "stored_enchantments", "potion_contents", "custom_data", "container", "bundle_contents",
+        "firework_explosion", "fireworks", "writable_book_content", "written_book_content", "attribute_modifiers",
+        "trim", "jukebox_playable", "villager/variant"
+    );
+
+    MinecraftHasher<DataComponentMatchers.PredicateType> PREDICATE_KEY = KEY.cast(type -> type.isPredicate()
+        ? MinecraftKey.key(PREDICATE_NAMES.get(type.id()))
+        : DataComponentTypes.from(type.id()).getKey());
+
+    MinecraftHasher<Map<DataComponentMatchers.PredicateType, ?>> PARTIAL_MATCHERS = (matchers, encoder) ->
+        encoder.map(matchers.entrySet().stream().collect(Collectors.toMap(
+            entry -> PREDICATE_KEY.hash(entry.getKey(), encoder),
+            entry -> encoder.nbtTag(entry.getValue()))));
+
     MinecraftHasher<AdventureModePredicate.BlockPredicate> BLOCK_PREDICATE = MinecraftHasher.mapBuilder(builder -> builder
         .optionalNullable("blocks", BLOCK.holderSet(), AdventureModePredicate.BlockPredicate::getBlocks)
-        .optionalNullable("nbt", NBT_STRING, AdventureModePredicate.BlockPredicate::getNbt)); // Property and data component matchers are, unfortunately, too complicated to include here
+        .optionalNullable("state", BLOCK_STATE, AdventureModePredicate.BlockPredicate::getProperties)
+        .optionalNullable("nbt", NBT_STRING, AdventureModePredicate.BlockPredicate::getNbt)
+        .optionalPredicate("components", MinecraftHasher.map(DATA_COMPONENT_TYPE, DATA_COMPONENT_VALUE),
+            predicate -> predicate.getComponents().exactMatchers(), map -> !map.isEmpty())
+        .optionalPredicate("predicates", PARTIAL_MATCHERS,
+            predicate -> predicate.getComponents().partialMatchers(), map -> !map.isEmpty()));
 
     // Encode as a single element if the list only has one element
     MinecraftHasher<AdventureModePredicate> ADVENTURE_MODE_PREDICATE = MinecraftHasher.either(BLOCK_PREDICATE,
