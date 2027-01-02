@@ -27,6 +27,7 @@ package org.geysermc.geyser.util;
 
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.Attribute;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeModifier;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.ModifierOperation;
 
 public class AttributeUtils {
@@ -53,6 +54,9 @@ public class AttributeUtils {
             if (modifier.getOperation() == ModifierOperation.ADD_MULTIPLIED_TOTAL) {
                 value *= 1.0D + modifier.getAmount();
             }
+        }
+        if (attribute.getType() instanceof AttributeType.Builtin type) {
+            return Double.isNaN(value) ? type.getMin() : Math.clamp(value, type.getMin(), type.getMax());
         }
         return value;
     }
