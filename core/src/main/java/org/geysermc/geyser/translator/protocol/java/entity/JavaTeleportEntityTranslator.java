@@ -65,7 +65,7 @@ public class JavaTeleportEntityTranslator extends PacketTranslator<ClientboundTe
         );
 
         boolean hasRelative = packet.getRelatives().contains(PositionElement.X) || packet.getRelatives().contains(PositionElement.Y) || packet.getRelatives().contains(PositionElement.Z);
-        boolean interpolate = (entity instanceof LivingEntity || hasRelative) && entity.position().distance(position.toFloat()) < 4096.0;
+        boolean interpolate = (entity instanceof LivingEntity || hasRelative) && entity.position().toDouble().distanceSquared(position) <= 4096.0;
 
         float newPitch = MathUtils.clamp(packet.getXRot() + (packet.getRelatives().contains(PositionElement.X_ROT) ? entity.getPitch() : 0), -90, 90);
         float newYaw = packet.getYRot() + (packet.getRelatives().contains(PositionElement.Y_ROT) ? entity.getYaw() : 0);
