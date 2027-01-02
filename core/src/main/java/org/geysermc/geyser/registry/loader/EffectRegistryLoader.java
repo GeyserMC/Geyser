@@ -25,7 +25,7 @@
 
 package org.geysermc.geyser.registry.loader;
 
-import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import org.geysermc.geyser.GeyserImpl;
 
@@ -39,11 +39,11 @@ import java.io.InputStreamReader;
  */
 public abstract class EffectRegistryLoader<T> implements RegistryLoader<String, T> {
 
-    public JsonObject loadFile(String input) {
+    public JsonElement loadFile(String input) {
         try (InputStream stream = GeyserImpl.getInstance().getBootstrap().getResourceOrThrow(input);
          InputStreamReader reader = new InputStreamReader(stream)) {
             //noinspection deprecation
-            return new JsonParser().parse(reader).getAsJsonObject();
+            return new JsonParser().parse(reader);
         } catch (Exception e) {
             throw new AssertionError("Unable to load registrations for " + input, e);
         }
