@@ -262,14 +262,16 @@ public final class ClickPlan {
         simulatedCursor = item;
     }
 
-    private void add(int slot, GeyserItemStack itemStack, int amount) {
-        itemStack.add(amount);
+    private int add(int slot, GeyserItemStack itemStack, int amount) {
+        int add = itemStack.add(amount);
         onSlotItemChange(slot, itemStack);
+        return add;
     }
 
-    private void sub(int slot, GeyserItemStack itemStack, int amount) {
-        itemStack.sub(amount);
+    private int sub(int slot, GeyserItemStack itemStack, int amount) {
+        int sub = itemStack.sub(amount);
         onSlotItemChange(slot, itemStack);
+        return sub;
     }
 
     private void setAmount(int slot, GeyserItemStack itemStack, int amount) {
@@ -320,11 +322,17 @@ public final class ClickPlan {
             switch (action.click) {
                 case LEFT:
                     if (!InventoryUtils.canStack(cursor, clicked)) {
-                        setCursor(clicked);
-                        setItem(action.slot, cursor);
+                        // java will not swap an oversized stack into a slot
+                        int maxStack = cursor.getMaxStackSize();
+                        if (cursor.getAmount() <= maxStack) {
+                            setCursor(clicked);
+                            setItem(action.slot, cursor);
+                        } else if (clicked.isEmpty()) {
+                            setItem(action.slot, cursor.copy(maxStack));
+                            cursor.sub(maxStack);
+                        }
                     } else {
-                        setCursor(GeyserItemStack.EMPTY);
-                        add(action.slot, clicked, cursor.getAmount());
+                        cursor.sub(add(action.slot, clicked, cursor.getAmount()));
                     }
                     break;
                 case RIGHT:
@@ -333,11 +341,10 @@ public final class ClickPlan {
                         setCursor(clicked.copy(clicked.getAmount() - half)); //larger half
                         setAmount(action.slot, clicked, half);
                     } else if (!cursor.isEmpty() && clicked.isEmpty()) {
-                        cursor.sub(1);
                         setItem(action.slot, cursor.copy(1));
-                    } else if (InventoryUtils.canStack(cursor, clicked)) {
                         cursor.sub(1);
-                        add(action.slot, clicked, 1);
+                    } else if (InventoryUtils.canStack(cursor, clicked)) {
+                        cursor.sub(add(action.slot, clicked, 1));
                     } else {
                         // Can't stack, but both the cursor and the slot have an item
                         // (Called for bundles)

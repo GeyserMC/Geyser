@@ -255,7 +255,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
     }
 
     public final void translateRequests(GeyserSession session, Type inventory, List<ItemStackRequest> requests) {
-        boolean refresh = false;
+        inventory.setRefreshPending(false);
         ItemStackResponsePacket responsePacket = new ItemStackResponsePacket();
         for (ItemStackRequest request : requests) {
             ItemStackResponse response;
@@ -285,14 +285,14 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
             if (response.getResult() != ItemStackResponseStatus.OK) {
                 // Sync our copy of the inventory with Bedrock's to prevent desyncs
-                refresh = true;
+                inventory.setRefreshPending(true);
             }
 
             responsePacket.getEntries().add(response);
         }
         session.sendUpstreamPacket(responsePacket);
 
-        if (refresh) {
+        if (inventory.isRefreshPending()) {
             InventoryUtils.updateCursor(session);
             updateInventory(session, inventory);
         }
@@ -415,8 +415,10 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     if (isSourceCursor && isDestCursor) { //???
                         return rejectRequest(request);
                     } else if (isSourceCursor) { //releasing cursor
+                        GeyserItemStack destItem = plan.getItem(destSlot);
                         int sourceAmount = cursor.getAmount();
-                        if (transferAction.getCount() == sourceAmount) { //release all
+                        if ((InventoryUtils.canStack(cursor, destItem) && transferAction.getCount() == destItem.getRemainingSpace()) // fill dest stack to max size
+                            || transferAction.getCount() == sourceAmount) { //release all
                             plan.add(Click.LEFT, destSlot);
                         } else { //release some
                             for (int i = 0; i < transferAction.getCount(); i++) {

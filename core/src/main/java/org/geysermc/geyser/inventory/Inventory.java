@@ -102,6 +102,13 @@ public abstract class Inventory {
     @Setter
     private boolean displayed;
 
+    /**
+     * Flag to resync Bedrock inventory after current batch of item stack requests.
+     */
+    @Getter
+    @Setter
+    private boolean refreshPending;
+
     protected Inventory(GeyserSession session, int id, int size, @Nullable ContainerType containerType) {
         this(session, "Inventory", id, size, containerType);
     }

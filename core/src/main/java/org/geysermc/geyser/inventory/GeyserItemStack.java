@@ -86,13 +86,15 @@ public class GeyserItemStack {
         }
 
         @Override
-        public void add(int add) {
+        public int add(int add) {
             dropChange();
+            return 0;
         }
 
         @Override
-        public void sub(int sub) {
+        public int sub(int sub) {
             dropChange();
+            return 0;
         }
 
         @Override
@@ -312,12 +314,34 @@ public class GeyserItemStack {
         }
     }
 
-    public void add(int add) {
-        amount += add;
+    /**
+     * Gets the maximum amount that can be added to this stack without exceeding the max stack size.
+     * @return the difference between the max stack size and the current amount
+     */
+    public int getRemainingSpace() {
+        return Math.max(getMaxStackSize() - amount, 0);
     }
 
-    public void sub(int sub) {
+    /**
+     * Increase the amount of this item stack, without exceeding the max stack size.
+     * @param add amount to add
+     * @return the amount actually added
+     */
+    public int add(int add) {
+        add = Math.min(add, getRemainingSpace());
+        amount += add;
+        return add;
+    }
+
+    /**
+     * Decrease the amount of this item stack, without going below 0.
+     * @param sub the amount to subtract
+     * @return the amount actually subtracted
+     */
+    public int sub(int sub) {
+        sub = Math.min(sub, amount);
         amount -= sub;
+        return sub;
     }
 
     public ItemStack getItemStack() {
