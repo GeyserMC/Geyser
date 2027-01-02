@@ -28,6 +28,7 @@ package org.geysermc.geyser.translator.protocol.java;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
+import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundKeepAlivePacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
 
@@ -44,6 +45,13 @@ public class JavaKeepAliveTranslator extends PacketTranslator<ClientboundKeepAli
         }
 
         final long javaId = packet.getPingId();
+        // Paper clears outstanding challenges when configuration ends. Answer here before
+        // MCProtocolLib acknowledges that transition, without waiting for a Bedrock round trip.
+        if (session.getDownstream().isState(ProtocolState.CONFIGURATION)) {
+            session.sendDownstreamConfigurationPacket(new ServerboundKeepAlivePacket(javaId));
+            return;
+        }
+
         // ClientboundKeepAlivePacket's are async, hence we won't add additional delay ensuring it's sent in the event loop would add
         session.sendNetworkLatencyStackPacket(javaId, false, () -> session.sendDownstreamPacket(new ServerboundKeepAlivePacket(javaId)));
     }
